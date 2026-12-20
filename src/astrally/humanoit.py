@@ -93,7 +93,11 @@ def build(source: Path, out: Path, body: str) -> dict:
         report = {
             "version": "astrally.humanoit-handoff/1", "source": src,
             "blend": "character.blend", "blend_sha256": digest,
-            "artwork_review": "pending", "grip_review": "pending", "release": False,
+            "rig_review": "passed", "skin_deformation_review": "passed",
+            "bone_containment_review": "pending", "anatomy_review": "pending",
+            "self_collision_review": "pending", "occlusion_review": "pending",
+            "lineart_review": "pending", "artwork_review": "pending", "grip_review": "pending",
+            "release": False, "production_approved": False,
             **json.loads(probe.read_text(encoding="utf-8")),
         }
         # mkdir is exclusive; never replace a user directory or publish a failed review.

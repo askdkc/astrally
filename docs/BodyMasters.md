@@ -39,6 +39,39 @@ To rebuild the editable source from the exact bundle identified in the descripto
 run `blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/gym_fitness_master.py -- --cycles-device METAL human.blend new-master.blend`.
 Register the new file with its own hash and revision.
 
+## Articulated hands
+
+Use `gym-fitness-hands` revision `1.0.0` when a drawing needs independently
+posed fingers. The original `gym-fitness-ladies` file and its pins remain valid.
+
+```sh
+astrally master install gym-fitness-hands --library library
+astrally master fit examples/body-masters/gym-fitness-hands.json --library library --out hands-fit
+astrally master verify examples/body-masters/gym-fitness-hands.json --library library --out hands-fit
+```
+
+This variant uses the same source cage and nine editable muscle controls.
+One subdivision level is baked into the bind mesh and each key before skinning
+(42,342 body vertices). The wrist names are `hand_l` and `hand_r`. Each digit
+has three deform bones. This is a separate 46-bone asset, with different vertex
+indices and group names. Rebind any mesh landmarks, surface strokes and weights
+before reuse. The old 16-bone version is still available for existing projects.
+
+Frames 1, 13 and 25 preserve the neutral, lift and return timing. Frames 25–29
+are independent pose studies with a neutral reset at 30. Study props are hidden
+from rendering. They represent measured shaft sections and a static, open-ended
+opposing forearm. See [the hand workflow](HumanoitHands.md#同梱モデルから原画ガイドを作る)
+for generating the depth and contact diagnostics and transparent camera guides.
+The shapes, finger angles and contact pressure require shot-specific review.
+
+Rebuild in a fresh location from a checkout with Blender 5.3.1. Inspect the saved
+asset and register a fresh descriptor and pin after changes.
+
+```sh
+blender -b --factory-startup -Y --python-exit-code 1 -P tools/articulated_hands.py -- \
+  src/astrally/master/data/gym-fitness-ladies/master.blend tools/articulated_hands.json hands-new.blend
+```
+
 ## Freeze a source
 
 Use a local, self-contained, trusted Blender scene with one Blender unit per metre, Z up and X across the shoulders. Publish the rest pose first in the sample list. Confirm provenance, asset-specific rights, anatomy, hair and clothing ownership, transforms, modifiers and any pre-existing keys. An asset credit is a declaration by the author. The CLI cannot grant rights or validate a license. A SHA-256 pin checks identity. It cannot make an untrusted file safe. Inspect archives before extraction and import only required data into a clean scene. Never execute downloaded scripts or instructions in a manifest.

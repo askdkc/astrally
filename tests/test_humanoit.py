@@ -60,6 +60,9 @@ def test_real_skinned_glb_survives_import(tmp_path):
     report = cli(path, output)
     assert report.returncode == 0, report.stderr
     saved = json.loads((output / "receipt.json").read_text())
+    assert saved["rig_review"] == saved["skin_deformation_review"] == "passed"
+    assert saved["bone_containment_review"] == saved["anatomy_review"] == "pending"
+    assert saved["production_approved"] is False
     assert saved["artwork_review"] == "pending"
     assert saved["grip_review"] == "pending"
     assert "Fixture bend" in saved["actions"]
@@ -69,6 +72,23 @@ def test_real_skinned_glb_survives_import(tmp_path):
     for hand in saved["hands"].values():
         assert len(hand["fingers"]) == 5
         assert all(r["moved_mm"] > 0.05 for r in hand["fingers"].values())
+    # The fixture consists of open triangles. Articulation cannot establish containment.
+    review = tmp_path / "hand-evidence"
+    result = subprocess.run([
+        sys.executable, "-m", "astrally.cli", "--json", "hand", "review", str(output),
+        str(review), "--size", "96",
+    ], capture_output=True, text=True, timeout=120)
+    assert result.returncode == 0, result.stderr
+    checks = json.loads(result.stdout)["reviews"]
+    assert len(checks) == 2
+    for row in checks:
+        assert row["skin_deformation_review"] == "passed"
+        assert row["bone_containment_review"] == "pending"
+        assert row["outside"] is None
+        assert row["anatomy_review"] == "pending"
+        detail = json.loads((review / row["report"]).read_text())
+        assert detail["reason"] == "invalid_surface" and not detail["production_approved"]
+    assert saved["blend_sha256"] == hashlib.sha256((output / "character.blend").read_bytes()).hexdigest()
     again = cli(path, output)
     assert again.returncode != 0 and "already exists" in again.stderr
     for flag, error in (("no-weight", "pinky_03_r"), ("cross-weight", "opposite hand")):

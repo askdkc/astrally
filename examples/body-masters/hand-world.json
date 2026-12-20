@@ -1,0 +1,11 @@
+{
+  "intent": "手首に固定した握りの原画ガイドを撮影カメラから確認する",
+  "fps": 60, "start": 0, "endExclusive": 1,
+  "size": [960, 720],
+  "nodes": {"wrist_r": {"position": [0, 0, 0], "yaw": 35}},
+  "characters": {"lead": {"anchor": "wrist_r", "joints": ["wrist_r"]}},
+  "camera": {
+    "name": "hand-study", "position": [0, 0.07, 0.52],
+    "target": [0, 0.07, 0], "lens_mm": 60
+  }
+}

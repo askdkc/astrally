@@ -355,7 +355,7 @@ def _registration(row: Data, source: Data, key: str) -> list[float]:
     return offset.tolist() if offset is not None else [0.0, 0.0]
 
 
-def _draw(folder: Path, scene: World, row: Data, surfaces: Data) -> None:
+def _draw(folder: Path, scene: World, row: Data, surfaces: Data, hands=None, index=0) -> None:
     canvas = Image.new("RGBA", (scene.size[0], scene.size[1]))
     pen = ImageDraw.Draw(canvas)
     width = max(1, round(scene.size[0] / 960))
@@ -376,6 +376,10 @@ def _draw(folder: Path, scene: World, row: Data, surfaces: Data) -> None:
             pen.ellipse(
                 (x - width * 2, y - width * 2, x + width * 2, y + width * 2), fill="#eaf4ff"
             )
+    if hands:
+        from astrally.hand.world import project_guides
+
+        project_guides(canvas, hands, row, index)
     canvas.save(folder / f"frame-{row['frame']:06d}.png", compress_level=1)
 
 
@@ -444,12 +448,20 @@ def _compose(
             )
             source = rows[exposures[i] - scene.start]
             row["characters"][key]["registration_px"] = _registration(row, source, key)
+    bindings = getattr(args, "hand_guide", None)
+    if bindings and not args.guides:
+        raise ValueError("--hand-guide requires --guides")
     if args.guides:
         folder = work / "guides"
         folder.mkdir()
         stride = MOTION_HZ // args.output_fps if args.output_fps else 1
-        for row in rows[::stride]:
-            _draw(folder, scene, row, surfaces)
+        hands = {}
+        if bindings:
+            from astrally.hand.world import bind_guides
+
+            hands = bind_guides(bindings, scene, len(rows[::stride]), inputs)
+        for index, row in enumerate(rows[::stride]):
+            _draw(folder, scene, row, surfaces, hands, index)
             src = folder / f"frame-{row['frame']:06d}.png"
             dest = folder / f"frame-{row['frame'] // stride:06d}.png"
             if src != dest:

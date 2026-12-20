@@ -17,7 +17,10 @@ from astrally.production.records import save
 
 from .schema import Asset, Fit
 
-BUNDLED = {"gym-fitness-ladies": Path(__file__).with_name("data") / "gym-fitness-ladies"}
+BUNDLED = {
+    name: Path(__file__).with_name("data") / name
+    for name in ("gym-fitness-ladies", "gym-fitness-hands")
+}
 
 
 def register(sub):

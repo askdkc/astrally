@@ -122,6 +122,10 @@ def register(sub: argparse._SubParsersAction[Any]) -> None:
     world.add_argument("--reuse", type=Path, help="Reuse matching hair and cloth from a world take")
     world.add_argument("--guides", action="store_true", help="Write transparent drawing guides")
     world.add_argument(
+        "--hand-guide", nargs=3, action="append", metavar=("WRIST", "SIDE", "REVIEW"),
+        help="Project the 3D hand review on a character wrist in --guides",
+    )
+    world.add_argument(
         "--device", choices=("cpu", "native", "metal"), default="cpu", help="Contact solver"
     )
     v3 = ops.add_parser("continuous", help="Bidirectional strokes on evaluated Blender geometry")
