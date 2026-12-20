@@ -57,8 +57,33 @@ python tools/benchmark_fiber_live.py fabric-pattern examples/fiber/tear.json
 - バッチでは最終状態の `panel.blend` を開き直して形状と繊維の位置を検査し、`preview.png` を出力する。再現には `job.json` の元の型紙とマスター、操作用の JSON を使う。保存したシーンにタイマーやアニメーションは含まれない。`observed.json` の時間はシミュレーションと依存グラフ更新を含み、描画時間は含まない。
 - `astrally.fabric-live/1` の `frames` は1〜3600、`fps` は30〜240。`grip_uv` は固定辺以外の最寄り頂点を指定し、`grip` の `frame` と `offset_m` を線形補間する。両端では最寄りの値を維持する。`acceleration` は m/s²、既定値はゼロ。操作例なしのバッチは無荷重の1コマ。`brushes` の区間は両端を含み重複不可。`uv` と `radius_uv` は正規化した型紙上の中心と半径。`axis` は warp、weft、both。辺の中点までの距離で摩耗率 `abrasion_per_s` を減衰させる。`cut` は範囲内を即時に破断する。
 - `response` で経緯の限界伸び率 `warp_limit`、`weft_limit`、疲労率 `fatigue_per_s`、拘束の強さ `tension`、`shear`、`bend`、速度の減衰 `drag_per_s`、反復回数 `iterations` を指定できる。すべて演出用で、既存の Blender Cloth 設定とは別に調整する。固定刻みの予測位置で正の伸びを測り、限界の25%を超えた負荷に応じて疲労を蓄積する。摩耗と疲労で強度が下がり、破断した辺をまたぐ拘束を外す。表示面の穴、粗さ、透過、圧縮時の光沢にも反映する。
-- 通常は mid。near で縫い目、macro で撚り糸と毛羽が加わる。開口部は計算セル単位で、内周を平滑化する。接写で輪郭が粗いときは型紙の `simulation_refine` を上げて同じ操作を再試験する。計算密度や刻みで破断位置が変わり得る。糸の切断はカーブの区間単位で、糸端の反りは近似。切断後も糸は共通の計算面に追従する。開いた規則格子1枚が対象で、自己衝突、身体との衝突、ほつれた単糸の独立した運動は解かない。[ThreadFit](ThreadFitContact.md) の2層間の補正は固定トポロジ専用の別工程。
+- 通常は mid。near で縫い目、macro で撚り糸と毛羽が加わる。開口部は計算セル単位で、内周を平滑化する。接写で輪郭が粗いときは型紙の `simulation_refine` を上げて同じ操作を再試験する。計算密度や刻みで破断位置が変わり得る。糸の切断はカーブの区間単位で、糸端の反りは近似。切断後も糸は共通の計算面に追従する。開いた規則格子1枚が対象で、自己衝突、身体との衝突、ほつれた単糸の独立した運動は解かない。内側の面を指定して接触を解く場合は次の手順を使う。
 - 既定は NumPy。`--backend lispect` は Lispect、Z3、C コンパイラが必要。Lispect の `emit-c --shared --verified` で整数の損傷更新を検証し、C の距離拘束ループと一緒にコンパイルする。損傷は百万分率で単調増加し、上限を超えず、破断後はリセットまで戻らない。浮動小数点の力学と描画は証明の対象外。ベンチマークは全コマの座標と損傷の一致を確認し、コンパイルと描画を除く反復時間を比較する。
+
+### ThreadFit と破断の連成
+
+[ThreadFit の固定リビジョンと入力形式](ThreadFitContact.md)を使う。内側を動かし、外側を型紙から解く。
+[衝突試験](../examples/fiber/impact.py)は小さな板を40コマ動かす。切断ブラシは使わない。
+`TF` に固定コミットを含むローカルの Git リポジトリを指定する。
+
+```sh
+TF="$HOME/src/ThreadFit"
+python examples/fiber/impact.py impact
+astrally surface fiber live impact/cotton impact-take --recipe impact/impact.json \
+  --contact impact/impact.npz --upstream "$TF" --gap 0.0003 --search 0.006 --backend lispect --lod macro
+astrally surface fiber verify impact-take --source impact/cotton
+python tools/benchmark_fiber_live.py impact/cotton impact/impact.json \
+  --contact impact/impact.npz --upstream "$TF" --gap 0.0003 --search 0.006
+```
+
+別の出力先で `--interactive` を付けると一時停止で開く。Astrally タブの Replay で再生する。
+手で動かす場合は Fabric running を有効にし、Contact を G で移動する。
+これは内側の全頂点に加える平行移動で、回転・拡縮は使わない。最終サンプルの後は内側の姿勢を保持する。
+Reset で初期姿勢に戻る。接触を解消できない場合はそのステップを取り消して停止する。
+
+- NPZ は静止1コマまたは操作と同じコマ数。先頭の `outer_xyz` と `outer_tri` に Simulation の静止形状、頂点順、固定対角線を指定する。以降は外側を毎ステップ計算する。`inner_xyz`、`inner_tri`、`escape_xyz` は共通のメートル座標。外側の固定辺と把持点は補正で動かさない。`mobility` は接触補正の可動率。Gap は計算面間の間隔なので厚みも考慮する。既定の間隔は3 mm、探索幅は30 mm。
+- 破断したセルは接触面から除外する。接触補正で伸びた辺の損傷を再判定し、新たな破断があれば同じ時刻の予測位置から再計算する。疲労・摩耗は重複加算しない。16回で収束しない場合や補正後に未解決の接触が残る場合はエラー。最後の補正を位置と速度に反映する。内側は指定した動きのままで、反力、自己衝突、連続衝突検出、糸1本ごとの接触は対象外。探索範囲外やコマ間の貫通は別途検査する。
+- `contact.npz` を保存し、ソースの SHA-256 と ThreadFit のコミットを記録する。`observed.json` の `threadfit.steps` に各コマの有効な三角形数、接触による追加破断、再計算回数、最終補正と残差を記録する。Lispect は接触セルの有効判定と整数の損傷更新を検証する。ThreadFit の幾何計算は C++、浮動小数点の伸び計算と拘束の反復はネイティブ版では C で行う。
 
 ### 既存の衣装を取り込む
 

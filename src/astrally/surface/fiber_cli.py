@@ -44,7 +44,7 @@ CHECKS = {
 }
 
 
-def worker(root, name, *, timeout=240):
+def worker(root, name, *, timeout=240, extra=()):
     script = Path(__file__).with_name(f"fiber_{name}.py")
     cmd = [
         resolve_blender(),
@@ -56,7 +56,7 @@ def worker(root, name, *, timeout=240):
         "--python-exit-code",
         "31",
         *blender_worker(
-            script, str(root.resolve()), render=name == "inspect_blender", device="metal"
+            script, *extra, str(root.resolve()), render=name == "inspect_blender", device="metal"
         ),
     ]
     with (root / "blender.log").open("xb") as log:
@@ -107,6 +107,11 @@ def verify(out, pin=None, source=None):
         required = {"job.json", "observed.json", "panel.blend"}
     elif body["kind"] == "live":
         required = {"job.json", "session.json", "observed.json", "panel.blend", "preview.png"}
+        contact = read_json(out / "session.json").get("contact")
+        if contact is not None:
+            required.add("contact.npz")
+            if contact["sha256"] != body["artifacts"].get("contact.npz"):
+                raise ValueError("ThreadFit contact digest mismatch")
     elif body["kind"] == "inspection":
         required = {"inspection.json", "exposures.json", "metrics.json", "comparison.png"}
         required.update(
@@ -253,6 +258,10 @@ def run(args):
                 args.backend,
                 args.interactive,
                 args.sourced,
+                contact=args.contact,
+                upstream=args.upstream,
+                gap=args.gap,
+                search=args.search,
             )
         elif args.op == "compare":
             with Image.open(args.before) as a, Image.open(args.after) as b:
@@ -343,6 +352,10 @@ def register(ops):
     live.add_argument(
         "--interactive", action="store_true", help="Open a fresh live Blender session"
     )
+    live.add_argument("--contact", type=Path, help="ThreadFit inner motion and outer grid NPZ")
+    live.add_argument("--upstream", type=Path, help="Local pinned ThreadFit Git checkout")
+    live.add_argument("--gap", type=float, help="Directional clearance in metres (default 0.003)")
+    live.add_argument("--search", type=float, help="Inward search in metres (default 0.03)")
     live.add_argument("--sourced", action="store_true", help="Reject artistic master values")
     pair = actions.add_parser("compare", help="Compare registered RGBA subject plates")
     pair.add_argument("before", type=Path)

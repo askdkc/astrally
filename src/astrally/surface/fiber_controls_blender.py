@@ -20,6 +20,10 @@ class ASTRALLY_PT_fabric(bpy.types.Panel):  # noqa: N801
     def draw(self, context):
         layout = self.layout
         scene = context.scene
+        if "Contact error" in scene:
+            layout.label(text=scene["Contact error"], icon="ERROR")
+        if "ThreadFit inner" in scene.objects:
+            layout.label(text="Move Contact with G to shift the inner surface.")
         layout.label(text="Move Grip with G to pull.")
         for key in ("Fabric running", "Reset", "Replay", "Hold grip"):
             layout.prop(scene, f'["{key}"]', toggle=True)
@@ -55,6 +59,11 @@ def interactive(view, session):
     bpy.context.view_layer.objects.active = grip
     for name in ("Fabric running", "Reset", "Replay", "Hold grip", "Cut", "Rub"):
         scene[name] = name in ("Fabric running", "Hold grip")
+    if fabric.contact is not None:
+        scene["Fabric running"] = False
+        scene["Hold grip"] = session["grip_uv"] is not None
+        center = fabric.contact.inner.mean(axis=0)
+        handle("Contact", center, "CUBE")
     for name, default, lo, hi in (
         ("Direction", 0, 0, 2),
         ("Radius UV", 0.08, 0.001, 1.0),
@@ -86,7 +95,16 @@ def interactive(view, session):
             return 0.1
         if not all(name in objects for name in ("Grip", "Brush", "Simulation", "Render")):
             return None
+        if fabric.contact is not None and (
+            "Contact" not in objects or "ThreadFit inner" not in objects
+        ):
+            fabric.contact.close()
+            return None
         if sc["Reset"] or sc["Replay"]:
+            if "Contact error" in sc:
+                del sc["Contact error"]
+            if fabric.contact is not None:
+                objects["Contact"].location = center
             fabric.reset()
             view.last = None
             view.refresh()
@@ -105,6 +123,8 @@ def interactive(view, session):
             objects["Grip"].location = anchor + args["offset_m"]
         else:
             args = dict(acceleration=session["acceleration"])
+            if fabric.contact is not None:
+                args["inner_offset_m"] = np.asarray(objects["Contact"].location) - center
             if sc["Hold grip"]:
                 args.update(grip_uv=uv, offset_m=np.asarray(objects["Grip"].location) - anchor)
             if sc["Cut"] or sc["Rub"]:
@@ -117,7 +137,15 @@ def interactive(view, session):
                     abrasion_per_s=sc["Wear per second"] if sc["Rub"] else 0,
                     axis=("both", "warp", "weft")[sc["Direction"]],
                 )
-        view.advance(args)
+        try:
+            view.advance(args)
+        except ValueError as exc:
+            sc["Fabric running"] = False
+            sc["Contact error"] = str(exc)
+            playback = None
+            return 0.05
+        if "Contact error" in sc:
+            del sc["Contact error"]
         return max(0.001, view.dt - (time.perf_counter() - start))
 
     bpy.app.timers.register(update)

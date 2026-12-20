@@ -66,4 +66,25 @@ def library():
         vector,
     ]
     lib.project_links.restype = None
+    integers = array(np.int64, flags="C_CONTIGUOUS")
+    lib.evaluate_edges.argtypes = [
+        ct.c_size_t,
+        vector,
+        array(np.int32, flags="C_CONTIGUOUS"),
+        vector,
+        vector,
+        ct.c_double,
+        integers,
+        integers,
+        integers,
+        vector,
+        vector,
+        ct.c_int,
+    ]
+    lib.contact_cells.argtypes = [
+        ct.c_int,
+        ct.c_int,
+        integers,
+        array(np.bool_, flags="C_CONTIGUOUS"),
+    ]
     return lib

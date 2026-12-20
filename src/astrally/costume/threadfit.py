@@ -13,8 +13,6 @@ from zipfile import ZipFile
 
 import numpy as np
 
-from astrally.movie.project import sha256
-
 COMMIT = "86bfe66fdc68c14f5b1c242f3240ece11d40c523"
 SOURCES = {
     "Surfaces.cpp": "b441c5276d3a3da7bb1cda9df11e7877f64174980e97ed5e6619f202166efefd",
@@ -252,6 +250,8 @@ def publish(folder, destination, shot, outer, source_sha256):
 
 
 def main(args):
+    from astrally.movie.project import sha256
+
     try:
         if args.out.exists() or args.out.is_symlink():
             raise ValueError("output already exists; choose a new revision")

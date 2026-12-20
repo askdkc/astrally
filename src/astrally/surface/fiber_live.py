@@ -82,6 +82,7 @@ class Fabric:
             raise ValueError("degenerate rest panel")
         self.mass_kg = float(areas.sum() * job["properties"]["areal_density"])
         self.weights = (~self.pins).astype(float).ravel() * self.pins.size / self.mass_kg
+        self.contact = None
         self._links()
         self.reset()
 
@@ -117,7 +118,8 @@ class Fabric:
         p, q = self.pairs.T
         xyz = self.rest.reshape(-1, 3)
         self.length = _length(xyz[p] - xyz[q])
-        self.edges = pairs[: self.count].T
+        self.structural = pairs[: self.count]
+        self.edges = self.structural.T
         a, b = self.edges
         self.rest_length = _length(xyz[a] - xyz[b])
         uv = self.uv.reshape(-1, 2)
@@ -126,6 +128,9 @@ class Fabric:
         self.limit[: self.nu] = self.response.warp_limit
 
     def reset(self):
+        self.steps = 0
+        if self.contact is not None:
+            self.contact.reset()
         self.xyz = self.rest.copy(order="C")
         self.velocity = np.zeros_like(self.xyz)
         self.damage = np.zeros(self.count, np.int64)
@@ -153,6 +158,26 @@ class Fabric:
             compression=np.maximum(-strains.min(axis=0), 0),
         )
 
+    def split_cells(self):
+        """Identify cells whose UV interpolation would bridge disconnected pieces."""
+        if not np.any(self.damage == FULL):
+            return np.zeros((self.rows - 1, self.cols - 1), dtype=bool)
+        a, b = self.edges[:, self.damage != FULL]
+        labels = np.arange(self.pins.size, dtype=np.int32)
+        # Hook each higher component to its lowest neighbour, then compress paths.
+        while True:
+            left, right = labels[a], labels[b]
+            changed = left != right
+            if not changed.any():
+                break
+            left, right = left[changed], right[changed]
+            np.minimum.at(labels, np.maximum(left, right), np.minimum(left, right))
+            while not np.array_equal(labels, labels[labels]):
+                labels = labels[labels]
+        grid = labels.reshape(self.pins.shape)
+        corner = grid[:-1, :-1]
+        return (corner != grid[1:, :-1]) | (corner != grid[:-1, 1:]) | (corner != grid[1:, 1:])
+
     def _measure(self, x):
         a, b = self.edges
         return _length(x[a] - x[b]) / self.rest_length - 1
@@ -170,6 +195,35 @@ class Fabric:
             snapped = self.damage + load >= FULL
             self.damage[:] = np.minimum(FULL, self.damage + fatigue + abrasion)
             self.damage[snapped] = FULL
+
+    def _accumulate(self, x, dt, abrasion, prior, peak, before=None):
+        """Update once per step from peak strain, returning newly failed links."""
+        if self.native:
+            count = self.native.evaluate_edges(
+                self.count,
+                x,
+                self.structural,
+                self.rest_length,
+                self.limit,
+                self.response.fatigue_per_s * dt,
+                abrasion,
+                prior,
+                self.damage,
+                peak,
+                x if before is None else before,
+                before is not None,
+            )
+            if count < 0:
+                raise RuntimeError("Lispect rejected the contact damage transition")
+            return count
+        previously = np.count_nonzero(self.damage == FULL)
+        strain = self._measure(x)
+        if before is not None:
+            strain[strain <= self._measure(before)] = 0
+        np.maximum(peak, strain, out=peak)
+        self.damage[:] = prior
+        self._damage(peak, dt, abrasion)
+        return int(np.count_nonzero(self.damage == FULL) - previously)
 
     def _gains(self):
         u, v = self._split(1 - self.damage / FULL)
@@ -225,6 +279,7 @@ class Fabric:
         abrasion_per_s=0.0,
         cut=False,
         axis="both",
+        inner_offset_m=None,
     ):
         """Advance one fixed step. Grip offsets are absolute relative to rest."""
         if not 0 < dt <= 1 / 30 or not 0 < radius_uv <= 2 or not 0 <= abrasion_per_s <= 1e4:
@@ -232,6 +287,10 @@ class Fabric:
         if axis not in ("warp", "weft", "both") or ((cut or abrasion_per_s) and brush_uv is None):
             raise ValueError("invalid brush axis or missing brush position")
         acceleration = _vector(acceleration)
+        if inner_offset_m is not None:
+            if self.contact is None:
+                raise ValueError("inner_offset_m needs ThreadFit contact")
+            inner_offset_m = _vector(inner_offset_m).astype(np.float32)
         abrasion = np.zeros(self.count, np.int64)
         if brush_uv is not None:
             dist = _length(self.edge_uv - _uv(brush_uv)) / radius_uv
@@ -255,8 +314,12 @@ class Fabric:
             weights.reshape(self.pins.shape)[pin] = 0
             x[pin] = self.rest[pin] + _vector(offset_m)
         flat = x.reshape(-1, 3)
-        self._damage(self._measure(flat), dt, abrasion)
-        self._solve(flat, weights)
+        if self.contact is None:
+            self._damage(self._measure(flat), dt, abrasion)
+            self._solve(flat, weights)
+        else:
+            self.contact.solve(self, flat, weights, dt, abrasion, self.steps, inner_offset_m)
+        self.steps += 1
         self.strain = self._measure(flat)
         self.velocity = (x - self.xyz) / dt
         self.xyz = x
@@ -304,6 +367,8 @@ class ThreadCuts:
         mask = fields.get(b.role.lower())
         if mask is None:
             mask = fields["warp"] | fields["weft"]
+        elif "split" in fields:
+            mask = mask | fields["split"]
         live = np.ones(n * (m - 1), bool)
         live[self.segments[mask.ravel()[self.cells]]] = False
         live = live.reshape(n, m - 1)

@@ -32,3 +32,48 @@ void project_links(size_t count, int iterations, double *xyz, const int32_t *pai
         }
     }
 }
+
+// Use the same policy before and after contact. Keep peak strain across
+// retries but integrate abrasion and fatigue just once from the old state.
+int evaluate_edges(size_t n, const double *x, const int32_t *edges,
+                   const double *length, const double *limit, double fatigue_step,
+                   const int64_t *abrasion, const int64_t *prior, int64_t *damage,
+                   double *peak, const double *before, int projected) {
+    int breaks = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (damage[i] == 1000000) continue;
+        const double *a = x + 3*edges[2*i], *b = x + 3*edges[2*i+1];
+        double dx=a[0]-b[0], dy=a[1]-b[1], dz=a[2]-b[2];
+        double squared = dx*dx + dy*dy + dz*dz;
+        if (projected) {
+            const double *p = before + 3*edges[2*i], *q = before + 3*edges[2*i+1];
+            double u=p[0]-q[0], v=p[1]-q[1], w=p[2]-q[2];
+            if (squared <= u*u + v*v + w*w) continue;
+        }
+        double strain = sqrt(squared) / length[i] - 1.;
+        if (strain <= peak[i] && !abrasion[i]) continue;
+        peak[i] = fmax(peak[i], strain);
+        double load = fmin(peak[i] / limit[i], 1.);
+        double excess = fmax(load-.25, 0.) / .75;
+        double fatigue = fmin(fatigue_step*(excess*excess), 1.);
+        if (lispect_call_damage(prior[i], (int64_t)nearbyint(load*1000000.),
+                                (int64_t)nearbyint(fatigue*1000000.), abrasion[i],
+                                damage+i)) return -1;
+        breaks += damage[i] == 1000000;
+    }
+    return breaks;
+}
+
+int contact_cells(int rows, int cols, const int64_t *damage, uint8_t *keep) {
+    const int64_t *v = damage + rows*(cols-1);
+    for (int y=0; y<rows-1; y++) {
+        for (int x=0; x<cols-1; x++) {
+            int u=y*(cols-1)+x, j=y*cols+x;
+            int64_t alive;
+            if (lispect_call_supported(damage[u], damage[u+cols-1], v[j], v[j+1], &alive))
+                return 1;
+            keep[u] = (uint8_t)alive;
+        }
+    }
+    return 0;
+}

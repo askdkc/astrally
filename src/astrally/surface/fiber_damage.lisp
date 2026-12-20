@@ -18,3 +18,16 @@
 (defthm resting ((prior i64))
   (requires (and (>= prior 0) (<= prior 1000000)))
   (= (damage prior 0 0 0) prior))
+
+; Two collision triangles share one cell. A cut on any side removes both.
+(defun supported ((a i64) (b i64) (c i64) (d i64)) i64
+  (ensures (or (= result 0) (= result 1)))
+  (if (and (< a 1000000) (< b 1000000) (< c 1000000) (< d 1000000)) 1 0))
+
+(defthm open-cell-has-no-contact ((a i64) (b i64) (c i64) (d i64))
+  (requires (or (= a 1000000) (= b 1000000) (= c 1000000) (= d 1000000)))
+  (= (supported a b c d) 0))
+
+(defthm intact-cell-has-contact ((a i64) (b i64) (c i64) (d i64))
+  (requires (and (< a 1000000) (< b 1000000) (< c 1000000) (< d 1000000)))
+  (= (supported a b c d) 1))

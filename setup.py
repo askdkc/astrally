@@ -84,6 +84,7 @@ def production_files():
         Path("examples/fiber/parting.json"),
         Path("examples/fiber/study.py"),
         Path("examples/fiber/tear.json"),
+        Path("examples/fiber/impact.py"),
         Path("tools/benchmark_fiber_live.py"),
         Path("examples/procedural/sections.json"),
         Path("examples/procedural/cinematic-district.json"),
