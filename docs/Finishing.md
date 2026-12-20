@@ -34,26 +34,34 @@ python -m pytest -q tests/test_finish.py tests/test_finish_contacts.py
 `transparent` は EXR と照合済みの半精度のアルファが 1 未満の画素を数える。
 例えば 1 をわずかに超えた赤が保存時に 1 に丸められても、色域外の記録は残る。
 
-連続した RGBA32F と RGBA16F には、Lispect 0.7 から生成した判定を使う。
-初回に C++17 で共有ライブラリをビルドし、Astrally の既存のキャッシュを使う。
-コンパイラやライブラリが使えない場合、非連続の配列や別の型の場合は NumPy で
-チャンネルごとに集計する。通常のレンダリングに Lispect や Z3 のインストールは不要。
+連続した RGBA32F と RGBA16F の集計には Lispect の共有ライブラリを使用できる。
+`LISPECT` でコンパイラを指定するか、PATH または仮想環境の bin に配置する。
+単体版をソースツリーの外に移した場合は `LISPECT_RUNTIME_DIR` に
+`lispect.h` のあるディレクトリを指定する。Cargo 版はヘッダーを内蔵している。
+
+初回は Z3 で検証し、Clang で共有ライブラリをビルドする。以降は既存のキャッシュを使う。
+色域と透明度を最大8スレッドで集計する。黒判定は保存した RGB に正の値が見つかった時点で終了する。
+正の値がなければゼロを探す。全成分が負なら黒と判定しない。
+重複判定は保存した RGBA の最初の不一致で終了し、正負のゼロを同じ値として扱う。
+これらは EXR の有限値検査と読み戻し照合を終えた画像に適用する。
+共有ライブラリが利用できない場合は従来の C++ 集計と NumPy に戻る。
 
 ```sh
+export LISPECT="$(cd ../lispect && pwd)/target/selfhost/lispect"
 python tools/benchmark_finish_counts.py
-LISPECT=../lispect/target/selfhost/lispect python -m pytest -q tests/test_finish_counts.py
+python -m pytest -q tests/test_finish_counts.py
 ```
 
 ベンチマークは合成画像のフル HD と 4K、EXR 入出力を含むフル HD 3 フレームで、
 予熱後に各方式を順番を変えて6回ずつ測る。集計値と、マスター3枚、`mix.wav`、
 `frames.json` の SHA-256 が一致しなければ停止する。初回ビルドを含む読み込み時間は
-`kernel_load_ms` に分けて記録する。キャッシュが空の場合、短い処理では初回の負担が
-短縮分を上回ることがある。`lispect` の測定欄はライブラリが使えるときだけ出力する。
+`kernel_load_ms` に分けて記録する。`previous_cpp` が従来の同梱版、`lispect` が新しい共有版。
+黒判定と重複判定は、先頭・中央・末尾で判定できる場合と、最後まで一致する場合を分けて測る。
+先頭の判定時間から全フレームの処理時間は推定できない。
 
-Lispect と Z3 がある環境では、テストが `src/astrally/direct/finish_counts.lisp` の
-有限値の判定と、2つの32ビット集計値を1回加算しても相互に干渉しないことを検証する。
-検証済みの C 出力と同梱した判定本体も照合する。C++ のスタック領域、整数演算の実装、
-配列の読み出し、Python との接続、機械語は形式証明の範囲外で、実行結果を別途比較する。
+`src/astrally/direct/finish_counts.lisp` の定理は有限値の分類、集計の加算、
+半精度の符号付きゼロの扱いを検査する。
+配列の読み出し、スレッドの実行、Python との接続、機械語は形式証明の範囲外で、実行結果を別途比較する。
 
 ## 色台本と領域
 

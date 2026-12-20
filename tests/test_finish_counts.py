@@ -135,14 +135,20 @@ def test_render_records_pre_rounding_rgb_and_stored_alpha(tmp_path, count):
 def test_verified_lispect_body(tmp_path):
     source = Path(host_cache.__file__).with_name("finish_counts.lisp")
     proof = json.loads(subprocess.check_output([LISPECT, "--json", "verify", source], timeout=60))
-    assert proof["ok"] and proof["theorems"] == 2 and proof["obligations"] == 6
+    assert proof["ok"] and proof["theorems"] == 4 and proof["obligations"] == 10
     code = subprocess.check_output([LISPECT, "emit-c", "--verified", source], text=True, timeout=60)
     # Pin the allocation-free leaf. Only slot lifetime and error propagation
     # differ from Lispect's checked translation. Never override the global GC.
-    start = "static V f0(V self,V *a){V *s=enter(54);\n"
-    end = 'if(!s[41].n)p_error(lit("'
+    if "{V s[54]={0};" in code:
+        start = "static V f0(V self,V *a){V s[54]={0};\n"
+        end = 'if(!s[41].n)LP_FAIL(lit("'
+        tail = "return s[0];}"
+    else:
+        start = "static V f0(V self,V *a){V *s=enter(54);\n"
+        end = 'if(!s[41].n)p_error(lit("'
+        tail = "return leave(s,s[0]);}"
     body = code.split(start)[1].split(end)[0]
-    assert code.split(end)[1].splitlines()[1] == "return leave(s,s[0]);}"
+    assert code.split(end)[1].splitlines()[1] == tail
     expected = (
         "inline V flags(const V *a) { V s[54]{};\n"
         + body
@@ -157,3 +163,48 @@ def test_verified_lispect_body(tmp_path):
     assert (
         result.returncode and "counterexample" in result.stderr and "r=1065353216" in result.stderr
     )
+
+
+@pytest.mark.parametrize("shared", [False, True])
+def test_black_frame_rounded_channels(monkeypatch, shared):
+    if not shared:
+        monkeypatch.setattr(counts, "_shared", lambda: None)
+    elif not LISPECT or not shutil.which("z3"):
+        pytest.skip("Needs Lispect and Z3")
+    else:
+        assert counts._shared() is not None
+    half = np.full((5, 81, 4), -0.25, dtype="e")
+    half[..., 3] = 1
+    for value in (-0.25, -0.0, 0.0, 2**-24, 1.0, 65504.0):
+        for k in range(3):
+            half[..., :3] = -0.25
+            half[-1, -1, k] = value
+            for view in (half, half[:, ::-1], half.astype("f")):
+                assert counts.black_frame(view) == bool(np.max(view[..., :3]) == 0)
+    half[:] = 0
+    assert counts.black_frame(half)
+    half[0, 0, 0] = 1
+    assert not counts.black_frame(half)
+
+
+@pytest.mark.skipif(not LISPECT or not shutil.which("z3"), reason="needs Lispect and Z3")
+def test_shared_large_tail_and_rounded_boundary():
+    assert counts._shared() is not None
+    frame = np.random.default_rng(44).uniform(-0.5, 1.5, (257, 261, 4)).astype("f")
+    half = frame.astype("e")
+    assert counts.count_pixels(frame, half) == reference(frame, half)
+
+
+def test_stored_duplicate_and_signed_zero():
+    x = np.zeros((3, 103, 4), dtype="e")
+    y = x.copy()
+    y[0, 0, 0] = -0.0
+    assert not counts.same_frame(x, None)
+    assert counts.same_frame(x, y)
+    assert not counts.same_frame(x, y[:2])
+    for k in range(4):
+        y[-1, -1, k] = 2**-24
+        assert not counts.same_frame(x, y)
+        assert not counts.same_frame(x[:, ::-1], y[:, ::-1])
+        y[-1, -1, k] = 0.0
+    assert counts.same_frame(x, y)

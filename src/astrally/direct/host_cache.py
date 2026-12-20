@@ -6,6 +6,7 @@ import os
 import platform
 import shutil
 import subprocess
+import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -43,6 +44,7 @@ def compiled_host(
         "fields_gpu",
         "school",
         "finish_counts",
+        "finish_lispect",
     ],
     log: Path | None = None,
 ) -> Iterator[Path]:
@@ -56,6 +58,7 @@ def compiled_host(
         "fields_gpu",
         "school",
         "finish_counts",
+        "finish_lispect",
     ):
         raise ValueError("unknown packaged host")
     source = Path(__file__).with_name(name + ".mm")
@@ -79,11 +82,45 @@ def compiled_host(
             "-shared",
             "-fPIC",
         ]
+    env = None
+    dependencies = []
+    if name == "finish_lispect":
+        source = source.with_name("finish_counts.lisp")
+        tool = shutil.which(os.getenv("LISPECT") or "lispect")
+        if not tool and not os.getenv("LISPECT") and sys.prefix != sys.base_prefix:
+            tool = shutil.which(str(Path(sys.prefix) / "bin" / "lispect"))
+        if not tool:
+            raise RuntimeError("Lispect unavailable")
+        exe = Path(tool).resolve()
+        # The standalone compiler needs its matching runtime. The Cargo CLI embeds it.
+        runtime = os.getenv("LISPECT_RUNTIME_DIR")
+        header = (Path(runtime) if runtime else exe.parent.parent.parent / "compiler") / "lispect.h"
+        env = os.environ.copy()
+        dependencies.append(sha256(exe))
+        if header.is_file():
+            env["LISPECT_RUNTIME_DIR"] = str(header.parent.resolve())
+            dependencies.append(sha256(header))
+        clang = shutil.which("clang")
+        if clang:
+            dependencies.extend([clang, Path(clang).stat().st_mtime_ns])
+        flags = [
+            str(exe),
+            "build",
+            "--shared",
+            "--verified",
+            "--jobs",
+            "8",
+            "--batch",
+            "(sum flags (u32 4 0 1 2) (u16 4 3)) "
+            "(any positive (u16 4 0 1 2)) (any zero (u16 4 0 1 2)) "
+            "(any different (u16 1 0) (u16 1 0))",
+        ]
     key = fingerprint(
         [
             name,
             sha256(source),
             flags,
+            *dependencies,
             platform.machine(),
             platform.release(),
             Path(flags[0]).stat().st_mtime_ns,
@@ -115,7 +152,9 @@ def compiled_host(
             [*flags, str(source), "-o", str(binary)],
             capture_output=True,
             text=True,
-            timeout=1200,
+            timeout=60 if env else 1200,
+            env=env,
+            cwd=stage if env else None,
         )
         if log:
             with log.open("x") as stream:

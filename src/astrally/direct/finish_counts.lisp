@@ -39,3 +39,23 @@
     (and (= (logand total 4294967295) (+ lo (logand delta 4294967295)))
          (= (logand (shr total 32) 4294967295) (+ hi (shr delta 32)))
          (not (= total -1)))))
+
+; Inputs are the finite, rounded RGB words from the saved master.
+; max(rgb) == 0 iff no channel is positive and at least one is +/-0.
+(defun positive ((r i64) (g i64) (b i64)) bool
+  (or (and (> r 0) (< r 32768)) (and (> g 0) (< g 32768)) (and (> b 0) (< b 32768))))
+(defun zero ((r i64) (g i64) (b i64)) bool
+  (or (= (logand r 32767) 0) (= (logand g 32767) 0) (= (logand b 32767) 0)))
+(defthm half-classification ((u i64))
+  (requires (and (<= 0 u) (<= u 65535) (not (= (logand u 31744) 31744))))
+  (let ((is-zero (and (= (logand u 31744) 0) (= (logand u 1023) 0))))
+    (and (= (positive u u u) (and (= (shr u 15) 0) (not is-zero)))
+         (= (zero u u u) is-zero))))
+
+; Equality of finite half words identifies the two signed zeros.
+(defun different ((x i64) (y i64)) bool
+  (and (/= x y) (/= (logand (logior x y) 32767) 0)))
+(defthm half-equality ((x i64) (y i64))
+  (requires (and (<= 0 x) (<= x 65535) (<= 0 y) (<= y 65535)
+                 (/= (logand x 31744) 31744) (/= (logand y 31744) 31744)))
+  (= (different x y) (/= (if (= x 32768) 0 x) (if (= y 32768) 0 y))))
