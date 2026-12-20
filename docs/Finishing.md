@@ -27,6 +27,34 @@ python -m pytest -q tests/test_finish.py tests/test_finish_contacts.py
 各レートで位置を計算する。画面は320×180。実作品の画質や人物の動作を判定する素材には使わない。
 `check.png` は各カットの確認画像。生成した `paint.json` と `edit.json` を個別に編集できる。
 
+## マスターの画素検査
+
+`finish render` は EXR を読み戻して照合した後に、各フレームの画素数を記録する。
+`outside_sdr` は丸める前の RGB のいずれかが 0 未満または 1 超の画素を一度だけ数える。
+`transparent` は EXR と照合済みの半精度のアルファが 1 未満の画素を数える。
+例えば 1 をわずかに超えた赤が保存時に 1 に丸められても、色域外の記録は残る。
+
+連続した RGBA32F と RGBA16F には、Lispect 0.7 から生成した判定を使う。
+初回に C++17 で共有ライブラリをビルドし、Astrally の既存のキャッシュを使う。
+コンパイラやライブラリが使えない場合、非連続の配列や別の型の場合は NumPy で
+チャンネルごとに集計する。通常のレンダリングに Lispect や Z3 のインストールは不要。
+
+```sh
+python tools/benchmark_finish_counts.py
+LISPECT=../lispect/target/selfhost/lispect python -m pytest -q tests/test_finish_counts.py
+```
+
+ベンチマークは合成画像のフル HD と 4K、EXR 入出力を含むフル HD 3 フレームで、
+予熱後に各方式を順番を変えて6回ずつ測る。集計値と、マスター3枚、`mix.wav`、
+`frames.json` の SHA-256 が一致しなければ停止する。初回ビルドを含む読み込み時間は
+`kernel_load_ms` に分けて記録する。キャッシュが空の場合、短い処理では初回の負担が
+短縮分を上回ることがある。`lispect` の測定欄はライブラリが使えるときだけ出力する。
+
+Lispect と Z3 がある環境では、テストが `src/astrally/direct/finish_counts.lisp` の
+有限値の判定と、2つの32ビット集計値を1回加算しても相互に干渉しないことを検証する。
+検証済みの C 出力と同梱した判定本体も照合する。C++ のスタック領域、整数演算の実装、
+配列の読み出し、Python との接続、機械語は形式証明の範囲外で、実行結果を別途比較する。
+
 ## 色台本と領域
 
 ```sh

@@ -34,7 +34,15 @@ def _private_cache() -> Path | None:
 @contextmanager
 def compiled_host(
     name: Literal[
-        "character", "host", "contact", "sakuga", "sakuga_flow", "fields", "fields_gpu", "school"
+        "character",
+        "host",
+        "contact",
+        "sakuga",
+        "sakuga_flow",
+        "fields",
+        "fields_gpu",
+        "school",
+        "finish_counts",
     ],
     log: Path | None = None,
 ) -> Iterator[Path]:
@@ -47,6 +55,7 @@ def compiled_host(
         "fields",
         "fields_gpu",
         "school",
+        "finish_counts",
     ):
         raise ValueError("unknown packaged host")
     source = Path(__file__).with_name(name + ".mm")
@@ -57,14 +66,14 @@ def compiled_host(
         flags.extend(["-framework", "MetalPerformanceShaders"])
     if name in ("sakuga_flow", "fields_gpu", "school"):
         flags.append("-dynamiclib")
-    if name in ("contact", "sakuga", "fields"):
+    if name in ("contact", "sakuga", "fields", "finish_counts"):
         source = source.with_suffix(".cpp")
         compiler = shutil.which("c++")
         if compiler is None:
             raise RuntimeError("Native solver requires a C++ compiler")
         flags = [
             compiler,
-            "-std=c++20" if name != "contact" else "-std=c++17",
+            "-std=c++17" if name in ("contact", "finish_counts") else "-std=c++20",
             "-O3",
             "-ffp-contract=off",
             "-shared",

@@ -8,6 +8,7 @@ import numpy as np
 from astrally.movie.project import fingerprint, read_json, sha256
 
 from .composite import blend, graph, processor, read, save_exr
+from .counts import count_pixels
 from .storage import Assets, ShotCache, new_take, write
 from .timeline import Edit, captions, compose, exchange, mix, title_layer
 
@@ -123,8 +124,8 @@ def run(
                     )
                     p = blend(p, layer, 1, over=True)
             dest = work / f"master/frame-{frame:06}.exr"
-            save_exr(dest, p)
-            half = p.astype("e")
+            half = save_exr(dest, p)
+            outside_sdr, transparent = count_pixels(p, half)
             black = bool(np.max(half[..., :3]) == 0)
             repeat = np.array_equal(half, previous)
             for flag, allowed, label in [
@@ -141,8 +142,8 @@ def run(
                     sample=edit.tick(frame),
                     black=black,
                     duplicate=repeat,
-                    outside_sdr=int(np.any((p[..., :3] < 0) | (p[..., :3] > 1), axis=-1).sum()),
-                    transparent=int((half[..., 3] < 1).sum()),
+                    outside_sdr=outside_sdr,
+                    transparent=transparent,
                 )
             )
         write(work / "frames.json", log)

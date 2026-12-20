@@ -67,6 +67,7 @@ def production_files():
         Path("SOUL.md"),
         Path("docs/assets/eyes-v1.png"),
         Path("tools/benchmark_finish.py"),
+        Path("tools/benchmark_finish_counts.py"),
         Path("tools/benchmark_threadfit.py"),
         Path("tools/benchmark_edit_schedule.py"),
         Path("examples/skychime-events.json"),

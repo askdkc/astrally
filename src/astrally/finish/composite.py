@@ -88,8 +88,10 @@ def save_exr(path, rgba):
         raise ValueError("Unrepresentable half float")
     planes = {k: np.ascontiguousarray(rgba[..., i], dtype="e") for i, k in enumerate("RGBA")}
     OpenEXR.File({}, planes).write(str(path))
-    if not np.array_equal(read(path), rgba.astype("e")):
+    half = rgba.astype("e")
+    if not np.array_equal(read(path), half):
         raise ValueError("EXR channel verification failed")
+    return half
 
 
 def blend(a, b, weight, *, over=False):
