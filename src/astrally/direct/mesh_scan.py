@@ -18,8 +18,11 @@ def library():
         ptr = ct.c_void_p
         lib.mask_samples.argtypes = [ct.c_int, ct.c_int, ct.c_size_t, ptr, ptr, ct.c_double, ptr]
         lib.mask_samples.restype = None
+        lib.atlas_visible.argtypes = [*dims, *([ptr] * 6)]
+        lib.atlas_median.argtypes = [ct.c_int, ct.c_int, ptr, ptr]
         lib.hand_scan.argtypes = [*dims, ptr, ptr, ct.c_int, *([ptr] * 5)]
         lib.hand_edges.argtypes = [ct.c_int, ct.c_int, ptr, ptr, ct.c_int, ct.c_int, ptr]
+        lib.resolve_surface.argtypes = [*dims, *([ptr] * 5)]
         lib.surface_scan.argtypes = [*dims, *([ptr] * 5)]
         return lib
     except (OSError, AttributeError, RuntimeError, TimeoutExpired):
@@ -159,3 +162,103 @@ def sample(field, xy, outside):
     out = np.empty(len(xy), np.float64)
     lib.mask_samples(w, h, len(xy), field.ctypes.data, xy.ctypes.data, outside, out.ctypes.data)
     return out
+
+
+def visible_samples(xy, faces, owner, mask):
+    """Return the observed texels and their source pixel rows and columns."""
+    h, w = mask.shape
+    n = len(faces)
+    arrays = (
+        (xy, (n, 2), np.float64),
+        (faces, (n,), np.int64),
+        (owner, (2 * h, 2 * w), np.int32),
+        (mask, (h, w), np.bool_),
+    )
+    if (
+        not 0 < n <= 65536
+        or not 0 < w * h <= (2**31 - 1) // 4
+        or any(
+            a.shape != shape or a.dtype != dtype or not a.flags.c_contiguous or not a.flags.aligned
+            for a, shape, dtype in arrays
+        )
+        or (lib := library()) is None
+    ):
+        return None
+    hits = np.empty(n, np.int64)
+    pixels = np.empty(n, np.int64)
+    count = lib.atlas_visible(
+        n,
+        w,
+        h,
+        xy.ctypes.data,
+        faces.ctypes.data,
+        owner.ctypes.data,
+        mask.ctypes.data,
+        hits.ctypes.data,
+        pixels.ctypes.data,
+    )
+    if count < 0:
+        return None
+    return hits[:count], np.divmod(pixels[:count], w)
+
+
+def median(votes):
+    if (
+        votes.ndim != 3
+        or votes.dtype != np.float32
+        or not 1 <= len(votes) <= 32
+        or votes.shape[2] != 3
+        or votes.shape[1] > 65536
+        or not votes.flags.c_contiguous
+        or not votes.flags.aligned
+        or (lib := library()) is None
+    ):
+        return None
+    result = np.empty(votes.shape[1:], np.float32)
+    if lib.atlas_median(len(votes), result.size, votes.ctypes.data, result.ctypes.data):
+        return None
+    return result
+
+
+def resolve(size, owner, weights, triangles, colors):
+    w, h = map(int, size)
+    if (
+        not 0 < min(w, h) <= max(w, h) <= 16384
+        or w * h < 4096
+        or owner.shape != (4 * h * w,)
+        or owner.dtype != np.int32
+        or not owner.flags.c_contiguous
+        or not owner.flags.aligned
+        or not 0 < len(triangles) < 2**31
+        or (lib := library()) is None
+    ):
+        return None
+    alpha = np.empty((h, w), np.float64)
+    rgb = None
+    taps = palette = output = None
+    if colors is not None:
+        if (
+            colors.ndim != 2
+            or colors.shape[1] != 3
+            or colors.dtype.kind not in "iu"
+            or colors.dtype.itemsize < 4
+            or not colors.size
+            or colors.min() < 0
+            or colors.max() > 255
+            or triangles.shape != (len(triangles), 3)
+            or triangles.dtype.kind not in "iu"
+            or weights is None
+            or weights.shape != (4 * h * w, 3)
+            or weights.dtype != np.float32
+            or not weights.flags.c_contiguous
+            or not weights.flags.aligned
+        ):
+            return None
+        table = np.ascontiguousarray(colors[triangles], np.uint8)
+        rgb = np.zeros((h, w, 3), np.uint8)
+        taps, palette, output = weights.ctypes.data, table.ctypes.data, rgb.ctypes.data
+    if lib.resolve_surface(
+        w, h, len(triangles), owner.ctypes.data, taps, palette, alpha.ctypes.data, output
+    ):
+        return None
+    return rgb, alpha

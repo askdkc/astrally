@@ -15,6 +15,7 @@ import numpy as np
 
 from astrally import sculta
 from astrally.creation import check_solids
+from astrally.direct import mesh_check
 from astrally.movie.project import fingerprint, read_json, sha256
 
 from . import dynamics, generators, profiles
@@ -38,6 +39,9 @@ def _mesh(vertices, faces):
     v = np.asarray(vertices, dtype=float)
     if v.ndim != 2 or v.shape[1] != 3 or len(v) < 3 or not np.isfinite(v).all():
         raise ValueError("empty or invalid mesh")
+    triangles = mesh_check.triangulate(faces, len(v))
+    if triangles is not None:
+        return dict(vertices=v.tolist(), faces=triangles)
     triangles = [[f[0], f[i], f[i + 1]] for f in faces for i in range(1, len(f) - 1)]
     indices = np.asarray(triangles)
     if not triangles or indices.min() < 0 or indices.max() >= len(v):
@@ -384,7 +388,11 @@ def build(path: Path, root: Path | None = None, *, detail=True):
             p.name: sha256(p)
             for p in (
                 *package.glob("*.py"),
-                *(package.parent / "direct" / f"placements.{ext}" for ext in ("py", "lisp", "c")),
+                *(
+                    package.parent / "direct" / f"{name}.{ext}"
+                    for name in ("placements", "mesh_check")
+                    for ext in ("py", "lisp", "c")
+                ),
             )
             if p.stem not in ("explore", "render", "blender_procedural", "cli", "audio", "inspect")
         }

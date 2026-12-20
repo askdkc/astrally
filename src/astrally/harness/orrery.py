@@ -13,6 +13,7 @@ from pathlib import Path
 from random import Random
 from typing import Any
 
+from astrally.direct import mesh_check
 from astrally.movie.project import sha256
 
 from .contracts import World
@@ -40,6 +41,8 @@ class _Mesh:
         self.faces: list[tuple[int, ...]] = []
 
     def _band(self, first: int, last: int, n: int) -> None:
+        if mesh_check.band(self.faces, first, last, n):
+            return
         for i in range(n):
             j = (i + 1) % n
             self.faces.append((first + i, first + j, last + j, last + i))
@@ -217,7 +220,7 @@ class _Workshop:
             faces=mesh.faces,
         )
         with path.open("x", encoding="utf-8") as stream:
-            json.dump(packet, stream, separators=(",", ":"), allow_nan=False)
+            stream.write(json.dumps(packet, separators=(",", ":"), allow_nan=False))
         self.models[name] = dict(
             geometry="mesh",
             material=paint,

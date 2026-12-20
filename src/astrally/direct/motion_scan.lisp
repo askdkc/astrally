@@ -33,3 +33,22 @@
 (defthm zero-in-hull ((a i64) (b i64) (c i64))
   (= (not (stable-axis a b c))
      (and (or (<= a 0) (<= b 0) (<= c 0)) (or (>= a 0) (>= b 0) (>= c 0)))))
+
+; Squared gradient norms for bend [1,-2,1] and stretch [-1,1].
+; The guide root has inverse mass zero.
+(defun guide-mass ((i i64) (bend bool)) i64
+  (+ (if bend 5 1) (if (= i 0) 0 1)))
+
+(defthm root-pinned ((i i64) (bend bool))
+  (requires (>= i 0))
+  (= (guide-mass i bend)
+     (+ (if bend 6 2) (if (> i 0) 0 -1))))
+
+; Binary64 bits for the nonnegative station distance. Reject values below
+; 1e-9 and every infinity or NaN before dividing by this length.
+(defun stable-length ((bits i64)) bool
+  (and (>= bits 4472406533629990549) (< bits 9218868437227405312)))
+
+(defthm valid-divisor ((bits i64))
+  (or (not (stable-length bits))
+      (and (> bits 0) (/= (logand bits 9218868437227405312) 9218868437227405312))))

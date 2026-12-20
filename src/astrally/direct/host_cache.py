@@ -54,6 +54,7 @@ def compiled_host(
         "placements",
         "mesh_check",
         "layer_scan",
+        "score_mix",
     ],
     log: Path | None = None,
 ) -> Iterator[Path]:
@@ -77,6 +78,7 @@ def compiled_host(
         "placements",
         "mesh_check",
         "layer_scan",
+        "score_mix",
     ):
         raise ValueError("unknown packaged host")
     source = Path(__file__).with_name(name + ".mm")
@@ -113,6 +115,7 @@ def compiled_host(
         "placements",
         "mesh_check",
         "layer_scan",
+        "score_mix",
     )
     if name == "finish_lispect" or name in bridges:
         source = source.with_name(
@@ -141,7 +144,7 @@ def compiled_host(
             bridge = source.with_suffix(".c")
             emit = [str(exe), "emit-c", "--shared", "--verified", str(source)]
             flags = [clang, "-O3", "-std=c11", "-shared", "-fPIC", "-x", "c"]
-            if name in ("mesh_scan", "motion_scan", "placements", "layer_scan"):
+            if name in ("mesh_scan", "motion_scan", "placements", "layer_scan", "score_mix"):
                 flags.insert(2, "-ffp-contract=off")
             if name == "mesh_check":
                 import sysconfig

@@ -138,3 +138,86 @@ void mask_samples(int w, int h, size_t n, const double *mask,
                     + fy*((1-fx)*mask[v*w+i] + fx*mask[v*w+u]);
     }
 }
+
+// Keep projection in NumPy to preserve einsum rounding on texel boundaries.
+// Emit compact indices in the same order as Boolean indexing.
+int atlas_visible(int n, int w, int h, const double xy[][2], const int64_t *face,
+                  const int32_t *owner, const uint8_t *mask, int64_t *hits, int64_t *pixels) {
+    int count = 0;
+    for (int i = 0; i < n; ++i) {
+        double x = xy[i][0], y = xy[i][1];
+        if (!(x >= 0 && x < w && y >= 0 && y < h)) continue;
+        int u = (int)(2*x), v = (int)(2*y);
+        int64_t pixel = (v/2)*w + u/2, sample;
+        if (lispect_call_observed(face[i],owner[v*(2*w)+u],mask[pixel],pixel,&sample))
+            return -1;
+        if (sample >= 0) {
+            hits[count] = i;
+            pixels[count++] = sample;
+        }
+    }
+    return count;
+}
+
+int atlas_median(int views, int n, const float *votes, float *out) {
+    if (views < 1 || views > 32) return 1;
+    int64_t lower[33], upper[33];
+    for (int count = 1; count <= views; ++count) {
+        if (lispect_call_middle(count,0,&lower[count]) ||
+            lispect_call_middle(count,1,&upper[count])) return 1;
+    }
+    for (int i = 0; i < n; ++i) {
+        float sorted[32];
+        int count = 0;
+        for (int j = 0; j < views; ++j) {
+            float x = votes[j*n+i];
+            if (isnan(x)) continue;
+            if (!isfinite(x)) return 1;
+            int k = count++;
+            while (k && x < sorted[k-1]) {
+                sorted[k] = sorted[k-1];
+                --k;
+            }
+            sorted[k] = x;
+        }
+        if (!count) return 1;
+        int lo = (int)lower[count], hi = (int)upper[count];
+        out[i] = lo == hi ? sorted[lo] : (sorted[lo]+sorted[hi])*0.5f;
+    }
+    return 0;
+}
+
+// Accumulate subpixels in the row order of the reference bincount.
+// Missing subpixels have no weights. Never read those uninitialized rows.
+int resolve_surface(int w, int h, int faces, const int32_t *owner,
+                    const float weights[][3], const uint8_t colors[][3][3],
+                    double *alpha, uint8_t rgb[][3]) {
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            int i = y*w+x, a = y*4*w+2*x, b = a+2*w;
+            int64_t n;
+            if (lispect_call_coverage_count(owner[a],owner[a+1],owner[b],owner[b+1],&n))
+                return 1;
+            alpha[i] = n*0.25;
+            if (!colors || !n) continue;
+            double total[3] = {0};
+            for (int k = 0; k < 4; ++k) {
+                int p = (k < 2 ? a : b)+(k&1), j = owner[p];
+                if (j < 0) continue;
+                if (j >= faces) return 1;
+                const float *t = weights[p];
+                for (int c = 0; c < 3; ++c) {
+                    total[c] += (double)t[0]*colors[j][0][c]
+                              + (double)t[1]*colors[j][1][c]
+                              + (double)t[2]*colors[j][2][c];
+                }
+            }
+            for (int c = 0; c < 3; ++c) {
+                double value = nearbyint(total[c]/n);
+                if (!(value >= 0 && value <= 255)) return 1;
+                rgb[i][c] = (uint8_t)value;
+            }
+        }
+    }
+    return 0;
+}

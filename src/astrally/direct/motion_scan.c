@@ -1,5 +1,6 @@
 #include <stdint.h>
 #include <math.h>
+#include <string.h>
 
 // Quantization is monotone. It can add candidates but cannot separate
 // intersecting intervals. Refuse to cull outside the numerical budget.
@@ -124,6 +125,67 @@ int pose_keys(int n, const int32_t *parent, const double rot[][4],
         if (normalize4(out[i])) return 1;
         for (int k = 0; k < 4; ++k)
             out[i][k] = fmin(1.0,fmax(-1.0,sign*out[i][k]));
+    }
+    return 0;
+}
+
+// Eight ordered XPBD iterations per substep. The first station is fixed.
+// The two lanes are the real and imaginary components of a screen position.
+int guide_project(int count, double p[][2], const double rest[][2], const double *length,
+                  double bend, double stretch, const double *width, int obstacles,
+                  const double capsule[][6], double rx, double ry, int fused) {
+    if (count < 3 || count > 128) return 1;
+    double bends[128][2] = {{0}}, stretches[128] = {0};
+    for (int step = 0; step < 8; ++step) {
+        for (int i = 0; i < count-2; ++i) {
+            int64_t mass;
+            lispect_call_guide_mass(i,1,&mass);
+            for (int c = 0; c < 2; ++c) {
+                double error = p[i][c]-2*p[i+1][c]+p[i+2][c]-rest[i][c];
+                double delta = -(error+bend*bends[i][c])/(mass+bend);
+                bends[i][c] += delta;
+                if (i) p[i][c] += delta;
+                p[i+1][c] -= 2*delta;
+                p[i+2][c] += delta;
+            }
+        }
+        for (int i = 0; i < count-1; ++i) {
+            double dx = p[i+1][0]-p[i][0], dy = p[i+1][1]-p[i][1];
+            double size = hypot(dx,dy);
+            int64_t bits, stable, mass;
+            memcpy(&bits,&size,sizeof(bits));
+            lispect_call_stable_length(bits,&stable);
+            if (!stable) return 1;
+            lispect_call_guide_mass(i,0,&mass);
+            double delta = (length[i]-size-stretch*stretches[i])/(mass+stretch);
+            stretches[i] += delta;
+            double scale = delta/size;
+            if (i) {
+                p[i][0] -= dx*scale;
+                p[i][1] -= dy*scale;
+            }
+            p[i+1][0] += dx*scale;
+            p[i+1][1] += dy*scale;
+        }
+        for (int j = 0; j < obstacles; ++j) {
+            const double *a = capsule[j];
+            double u = a[2]-a[0], v = a[3]-a[1];
+            double denom = a[5];
+            for (int i = 1; i < count; ++i) {
+                double px = p[i][0]-a[0], py = p[i][1]-a[1];
+                double dot = fused == 1 ? fma(px,u,py*v) :
+                             fused == 2 ? fma(py,v,px*u) : px*u + py*v;
+                double t = dot/denom;
+                t = fmax(0,fmin(1,t));
+                double x = a[0]+u*t, y = a[1]+v*t;
+                double dx = p[i][0]-x, dy = p[i][1]-y;
+                double size = hypot(dx,dy), radius = a[4]+width[i];
+                if (size < radius) {
+                    p[i][0] = x + (size ? dx/size : rx)*radius;
+                    p[i][1] = y + (size ? dy/size : ry)*radius;
+                }
+            }
+        }
     }
     return 0;
 }

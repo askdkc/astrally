@@ -213,8 +213,7 @@ def _triangles(faces):
     return np.array([(f[0], f[i], f[i + 1]) for f in faces for i in range(1, len(f) - 1)])
 
 
-def _visible(mesh, view, size, *, ownership=False):
-    """Return the visible triangle vertices and weights at 2x2 subpixel samples."""
+def _buffers(mesh, view, size, ownership):
     w, h = size
     vertices = np.asarray(mesh["vertices"])
     xy = view.project(vertices, size) * 2
@@ -224,11 +223,21 @@ def _visible(mesh, view, size, *, ownership=False):
     result = mesh_scan.surface(tri, z, triangles, 2 * w, 2 * h, ownership)
     if result is None:
         result = _numpy_visibility(tri, z, triangles, w, h)
-    owner, weights = result
+    return triangles, result[0], result[1]
+
+
+def _sample_indices(w, owner):
+    indices = np.flatnonzero(owner >= 0)
+    return indices, (indices // (4 * w)) * w + (indices % (2 * w)) // 2
+
+
+def _visible(mesh, view, size, *, ownership=False):
+    """Return the visible triangle vertices and weights at 2x2 subpixel samples."""
+    w, h = size
+    triangles, owner, weights = _buffers(mesh, view, size, ownership)
     if ownership:
         return owner.reshape(2 * h, 2 * w)
-    indices = np.flatnonzero(owner >= 0)
-    pixels = (indices // (4 * w)) * w + (indices % (2 * w)) // 2
+    indices, pixels = _sample_indices(w, owner)
     return pixels, triangles[owner[indices]], weights[indices]
 
 
@@ -289,21 +298,31 @@ def calibrate(mesh, views, masks, artwork, color):
     return dict(mesh, colors_srgb=np.rint(estimate).astype(int).tolist())
 
 
-def render(mesh, view, size, color):
-    """Render only the saved 3D surface, with no access to the reference images."""
+def _numpy_resolve(size, owner, weights, triangles, colors):
     w, h = size
-    pixels, vertices, weights = _visible(mesh, view, size)
+    indices, pixels = _sample_indices(w, owner)
     counts = np.bincount(pixels, minlength=w * h)
     alpha = counts.reshape(h, w) / 4
-    if "colors_srgb" in mesh:
-        colors = np.asarray(mesh["colors_srgb"])
-        rgb = np.zeros((h * w, 3))
-        for c in range(3):
-            values = (colors[vertices, c] * weights).sum(axis=1)
-            rgb[:, c] = np.bincount(pixels, weights=values, minlength=h * w) / np.maximum(counts, 1)
-        image = Image.fromarray(np.rint(rgb).astype("uint8").reshape(h, w, 3))
-    else:
-        image = Image.new("RGBA", size, tuple(color))
+    if colors is None:
+        return None, alpha
+    vertices = triangles[owner[indices]]
+    weights = weights[indices]
+    rgb = np.zeros((h * w, 3))
+    for c in range(3):
+        values = (colors[vertices, c] * weights).sum(axis=1)
+        rgb[:, c] = np.bincount(pixels, weights=values, minlength=h * w) / np.maximum(counts, 1)
+    return np.rint(rgb).astype("uint8").reshape(h, w, 3), alpha
+
+
+def render(mesh, view, size, color):
+    """Render only the saved 3D surface, with no access to the reference images."""
+    colors = np.asarray(mesh["colors_srgb"]) if "colors_srgb" in mesh else None
+    triangles, owner, weights = _buffers(mesh, view, size, colors is None)
+    result = mesh_scan.resolve(size, owner, weights, triangles, colors)
+    if result is None:
+        result = _numpy_resolve(size, owner, weights, triangles, colors)
+    rgb, alpha = result
+    image = Image.fromarray(rgb) if rgb is not None else Image.new("RGBA", size, tuple(color))
     image.putalpha(Image.fromarray(np.rint(alpha * 255).astype("uint8")))
     if view.background is not None:
         image = Image.alpha_composite(Image.new("RGBA", size, tuple(view.background)), image)

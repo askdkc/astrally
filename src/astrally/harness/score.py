@@ -9,6 +9,7 @@ import numpy as np
 from numpy.typing import NDArray
 from pydantic import Field
 
+from astrally.direct import score_mix
 from astrally.movie.project import Record
 
 _RATE = 48_000
@@ -139,21 +140,27 @@ def _voice(note: Note, length: int, seed: int) -> _Audio:
 
     direct = dry * (-np.expm1(-attack * t)) * (gain * note.level)
     reflected = shimmer * (-np.expm1(-12 * t)) * (gain * note.level * 0.37)
-    out = np.empty((length, 2))
+    taps = []
     for channel, side in enumerate((-1, 1)):
-        # Equal-power direct pan. Slightly different arrival times and a
-        # softer cross reflection keep the image open when notes coincide.
-        out[:, channel] = direct * math.sqrt(1 + side * note.pan)
-        delay = 563 if channel else 937
-        out[delay:, channel] += reflected[:-delay] * math.sqrt(1 - 0.6 * side * note.pan)
-        echo = 1879 if channel else 2521
-        out[echo:, channel] += 0.09 * direct[:-echo]
+        # Keep direct pan, softer opposite reflection and echo in this order.
+        track = [
+            (0, math.sqrt(1 + side * note.pan)),
+            (563 if channel else 937, math.sqrt(1 - 0.6 * side * note.pan)),
+            (1879 if channel else 2521, 0.09),
+        ]
         if note.voice == "glass":
-            # Scatter soft early reflections into the tail. Each tine uses
-            # its own delay pattern so no shared echo sets the rhythm.
             for k in range(32):
                 lag = round(_RATE * (0.05 + 0.021 * (k + rng.random())))
-                out[lag:, channel] += (0.15 * math.exp(-k / 21)) * direct[:-lag]
+                track.append((lag, 0.15 * math.exp(-k / 21)))
+        taps.append(track)
+    out = score_mix.stereo(direct, reflected, taps)
+    if out is None:
+        out = np.empty((length, 2))
+        for channel, track in enumerate(taps):
+            out[:, channel] = direct * track[0][1]
+            for i, (lag, scale) in enumerate(track[1:], 1):
+                source = reflected if i == 1 else direct
+                out[lag:, channel] += scale * source[:-lag]
     # Even a voice starting on the last frame releases smoothly at the cut.
     fade = min(length, round(_RATE * (0.58 if note.voice == "velvet" else 0.40)))
     out[-fade:] *= np.cos(np.linspace(0, math.pi / 2, fade))[:, None] ** 2

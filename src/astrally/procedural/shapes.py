@@ -2,6 +2,8 @@
 
 from math import cos, hypot, sin, tau
 
+from astrally.direct import mesh_check
+
 
 def _cross(a, b):
     x, y, z = a
@@ -30,6 +32,8 @@ class Mesh:
 
     def loft(self, rings):
         """Join convex cross sections, each CCW as seen from the end."""
+        if mesh_check.loft(self.vertices, self.faces, rings):
+            return
         offset = len(self.vertices)
         n = len(rings[0])
         self.faces.append(list(reversed(range(offset, offset + n))))

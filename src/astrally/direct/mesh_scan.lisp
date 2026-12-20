@@ -42,3 +42,33 @@
   (let ((i (tap index extent)))
     (and (<= 0 i) (< i extent)
          (or (< index 0) (>= index extent) (= i index)))))
+
+; An atlas texel receives pigment only from the visible face in the
+; registered foreground. Return -1 for a hidden or unregistered sample.
+(defun observed ((face i64) (owner i64) (foreground bool) (pixel i64)) i64
+  (if (and foreground (= face owner)) pixel -1))
+
+(defthm no-hidden-colour ((face i64) (owner i64) (foreground bool) (pixel i64))
+  (requires (>= pixel 0))
+  (= (>= (observed face owner foreground pixel) 0) (and foreground (= face owner))))
+
+; Zero-based lower and upper median ranks after skipping missing votes.
+(defun middle ((count i64) (upper bool)) i64
+  (shr (if upper count (- count 1)) 1))
+
+(defthm centre-pair ((count i64))
+  (requires (and (>= count 1) (<= count 32)))
+  (let ((a (middle count false)) (b (middle count true)))
+    (and (>= a 0) (<= a b) (< b count) (= (+ a b) (- count 1))
+         (<= (- b a) 1))))
+
+; Each 2x2 sample contributes independently, including a shared triangle.
+(defun coverage-count ((a i64) (b i64) (c i64) (d i64)) i64
+  (+ (if (>= a 0) 1 0) (if (>= b 0) 1 0)
+     (if (>= c 0) 1 0) (if (>= d 0) 1 0)))
+
+(defthm coverage-range ((a i64) (b i64) (c i64) (d i64))
+  (let ((n (coverage-count a b c d)))
+    (and (<= 0 n) (<= n 4)
+         (= (= n 0) (and (< a 0) (< b 0) (< c 0) (< d 0)))
+         (= (= n 4) (and (>= a 0) (>= b 0) (>= c 0) (>= d 0))))))

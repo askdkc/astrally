@@ -107,13 +107,19 @@ buffer loops and binary64 geometry. Explicit Metal requests stay in effect.
   outline filter reads the original depth jumps before expanding strokes.
   Large bilinear mask batches retain the camera projection, signed residuals,
   border clamping and outside-crop values of the NumPy sampler.
+  The surface pass combines four subpixels per pixel in row order. Texture
+  baking retains NumPy projection, gathers only visible foreground samples
+  and takes a channel median across up to 32 views. Unsupported inputs use
+  the original NumPy operations.
 * `motion_scan` rejects disjoint swept intervals before the ordinary hair and
   cloth contact test. In precise mode an additional check retains triangles
   that could collapse during the sweep. It checks the quadratic coefficients
   of the moving normal for a component safely separated from zero.
   Surviving faces retain their order. The reference motion path batches
   joint transforms and local rotation keys when NumPy's dot products match
-  the native reduction order.
+  the native reduction order. Screen-space hair guides keep eight ordered
+  bend, stretch and obstacle passes. The solver checks how the interpreter
+  rounds complex products before projecting capsule contacts.
 * `cel_paint` looks up palette entries and blends antialiased ink by pixel,
   then accumulates counts and temporal color changes by region. OpenCV
   still determines region ownership. Look boundaries and resets are preserved.
@@ -128,6 +134,10 @@ buffer loops and binary64 geometry. Explicit Metal requests stay in effect.
 * `mesh_check` checks large decoded world meshes on CPython with the GIL
   held. It needs matching Python development headers. The original parser
   still checks duplicate keys and the original validator diagnoses failures.
+  It also constructs regular lofts and triangle fans in the original order.
+* `score_mix` accumulates stereo reflections in 1,024-sample blocks on the
+  world score clock. Note generation, random draws and release envelopes
+  stay with the original synthesizer.
 
 Run the following from the checkout with the motion dependencies installed.
 The benchmark alternates the reference and native paths and checks their
@@ -155,6 +165,19 @@ The in-memory blend and the full PNG read and dissolve have separate timings.
 python -m pytest -q tests/test_native_passes.py
 "$OLD_PYTHON" tools/benchmark_native_passes.py --rounds 5 > before.json
 "$NEW_PYTHON" tools/benchmark_native_passes.py --rounds 5 --baseline before.json > after.json
+```
+
+Use a separate report for geometry, hair and score mixing. Each workload
+warms the process once before timing. The benchmark checks the generated
+meshes, all Solstice JSON files, surface pixels and coverage, the eight-view
+atlas PNG and UVs, every simulated hair position and the stereo samples.
+The Solstice export includes a batched JSON write in addition to native
+ring construction. The timings exclude output hashing and process startup.
+
+```sh
+python -m pytest -q tests/test_native_geometry.py
+"$OLD_PYTHON" tools/benchmark_native_geometry.py > geometry-before.json
+"$NEW_PYTHON" tools/benchmark_native_geometry.py --baseline geometry-before.json > geometry-after.json
 ```
 
 ## Optional Apple MLX

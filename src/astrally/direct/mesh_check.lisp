@@ -17,3 +17,22 @@
 
 (defthm local-storage ((n i64))
   (or (not (face-size n)) (and (> n 2) (< n 9))))
+
+; Keep polygon winding when turning a convex cap into a triangle fan.
+(defun fan-corner ((triangle i64) (lane i64)) i64
+  (if (= lane 0) 0 (+ triangle lane)))
+
+(defthm fan-in-bounds ((n i64) (i i64) (lane i64))
+  (requires (and (<= 3 n) (<= n 1000000) (<= 0 i) (< i (- n 2))
+                 (<= 0 lane) (<= lane 2)))
+  (let ((k (fan-corner i lane)))
+    (and (<= 0 k) (< k n) (= (= k 0) (= lane 0)))))
+
+; Close the seam on the final edge, including the last-to-first band of a torus.
+(defun next-ring-index ((i i64) (n i64)) i64
+  (if (= (+ i 1) n) 0 (+ i 1)))
+
+(defthm seam ((i i64) (n i64))
+  (requires (and (<= 3 n) (<= 0 i) (< i n)))
+  (let ((j (next-ring-index i n)))
+    (and (<= 0 j) (< j n) (/= i j) (= (= j 0) (= i (- n 1))))))

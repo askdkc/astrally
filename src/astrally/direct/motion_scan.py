@@ -17,6 +17,21 @@ def library():
         ptr = ct.c_void_p
         lib.swept_candidates.argtypes = [ct.c_int, *([ptr] * 4), ct.c_double, ct.c_int, ptr]
         lib.pose_globals.argtypes = [ct.c_int, *([ptr] * 5)]
+        d = ct.c_double
+        lib.guide_project.argtypes = [
+            ct.c_int,
+            ptr,
+            ptr,
+            ptr,
+            d,
+            d,
+            ptr,
+            ct.c_int,
+            ptr,
+            d,
+            d,
+            ct.c_int,
+        ]
         lib.pose_keys.argtypes = [ct.c_int, *([ptr] * 4)]
         return lib
     except (OSError, AttributeError, RuntimeError, TimeoutExpired):
@@ -122,3 +137,58 @@ def local_keys(joints, rot, previous):
     ):
         return None
     return keys
+
+
+@cache
+def _complex_rounding():
+    # In each cancellation only the inexact product can leave a residual.
+    # CPython builds may contract either lane, or neither.
+    x = 0.1
+    y = -(x * x)
+    first = (complex(x, y) * complex(x, -1)).real
+    second = (complex(y, x) * complex(1, -x)).real
+    return int(first != 0) + 2 * int(second != 0)
+
+
+def project_guide(points, curvature, lengths, bend, stretch, widths, obstacles, rotation):
+    n = len(points)
+    if (
+        not 3 <= n <= 128
+        or len(curvature) != n - 2
+        or len(lengths) != n - 1
+        or len(widths) != n
+        or len(obstacles) > 65536
+        or _complex_rounding() == 3
+        or (lib := library()) is None
+    ):
+        return None
+    pos = np.array(points, np.complex128)
+    rest = np.require(curvature, np.complex128, ["C", "A"])
+    length = np.require(lengths, np.float64, ["C", "A"])
+    width = np.require(widths, np.float64, ["C", "A"])
+    if any(a.ndim != 1 for a in (pos, rest, length, width)):
+        return None
+    bounds = np.array(
+        [
+            (a.real, a.imag, b.real, b.imag, r, max(1e-20, abs(b - a) ** 2))
+            for a, b, r, _ in obstacles
+        ],
+        np.float64,
+    )
+    if lib.guide_project(
+        n,
+        pos.ctypes.data,
+        rest.ctypes.data,
+        length.ctypes.data,
+        bend,
+        stretch,
+        width.ctypes.data,
+        len(obstacles),
+        bounds.ctypes.data,
+        rotation.real,
+        rotation.imag,
+        _complex_rounding(),
+    ):
+        # Recompute on the original positions to preserve the diagnostic.
+        return None
+    return pos.tolist()
