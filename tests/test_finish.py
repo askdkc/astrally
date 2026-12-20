@@ -215,7 +215,11 @@ def test_master_decode_and_tamper(tmp_path, fps):
     src = fixture(tmp_path, fps)
     out = tmp_path / "first"
     render.run(src, out)
-    stats = delivery.run(out, tmp_path / "delivery", ["ffv1"])
+    with pytest.raises(ValueError, match="production.json"):
+        delivery.run(out, tmp_path / "delivery", ["ffv1"])
+    assert not (tmp_path / "delivery").exists()
+    stats = delivery.candidate(out, tmp_path / "delivery", ["ffv1"])
+    assert not stats["certified"]
     assert stats["profiles"]["ffv1"]["frames"] == 12
     assert delivery.verify(out, tmp_path / "delivery")["profiles"] == stats["profiles"]
     movie = tmp_path / "delivery" / "ffv1.mkv"

@@ -111,6 +111,14 @@ def cmd_build(args: argparse.Namespace) -> int:
                 print("Force-over-budget enabled")
         return 0
 
+    if args.spec:
+        from astrally.production.gates import guard_work
+
+        try:
+            guard_work(Path(args.spec), Path(args.out), stage=5, method="3d")
+        except (ValueError, OSError) as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
     limit = args.max_tex or (0 if args.force_over_budget else budget.max_texture_resolution)
     # Native generators check the actual mesh in Blender.
     native = base in ("builtin", "portrait")
@@ -664,6 +672,7 @@ def main() -> int:
     from astrally.model import register as register_model
     from astrally.production.board import register as register_board
     from astrally.production.catalog_eyes import register as register_eye_catalog
+    from astrally.production.gates import register as register_gates
     from astrally.production.output_check import register as register_output_check
     from astrally.production.upscale import register as register_upscale
     from astrally.surface.cli import register as register_surface
@@ -676,6 +685,7 @@ def main() -> int:
     register_catalog(subparsers)
     register_surface(subparsers)
     register_board(subparsers)
+    register_gates(subparsers)
     register_output_check(subparsers)
     register_upscale(subparsers)
     register_eye_catalog(subparsers)

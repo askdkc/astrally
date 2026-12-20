@@ -250,6 +250,9 @@ def stage(recipe: Creation, root: Path, work: Path, timeout: int) -> tuple[dict,
 
 
 def assemble(recipe: Creation, root: Path, output: Path, blender: str | None, timeout: int) -> dict:
+    from astrally.production.gates import guard_work
+
+    guard_work(root, output, stage=5, method="3d")
     start = time.perf_counter()
     if output.suffix.lower() != ".blend" or output.exists() or output.is_symlink():
         raise ValueError("Choose a fresh .blend output path")

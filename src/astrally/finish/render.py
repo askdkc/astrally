@@ -53,6 +53,11 @@ def estimate(recipe, out, proxy=False, checkpoint=None):
 def run(
     recipe, out, reuse=None, proxy=False, backend="cpu", checkpoint=None, *, assets_type=Assets
 ):
+    from astrally.production.gates import guard_work
+
+    approval = None if proxy else guard_work(
+        recipe, out, stage=11, bindings={(10, "recipe"): sha256(recipe)}
+    )
     start = perf_counter()
     with new_take(out) as work:
         assets = assets_type(recipe, work, reuse)
@@ -169,8 +174,13 @@ def run(
                 )
             )
         write(work / "frames.json", log)
+        if approval:
+            from .delivery import approved_inputs
+
+            approved_inputs(assets.inputs, approval["files"][10])
         summary = assets.report(
             version="astrally.finish/1",
+            certified=False,
             device=device,
             **({"lispect_metal_frames": metal_frames} if backend == "metal" else {}),
             proxy=proxy,

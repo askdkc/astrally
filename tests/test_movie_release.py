@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 from PIL import Image
+from production_fixture import authorize, sign_movie, signed_cli
 from test_movie_workflow import approved, cli, ffmpeg, make_clip
 from test_movie_workflow import project as project
 
@@ -61,7 +62,7 @@ def finding(level: str) -> dict[str, str]:
     }
 
 
-def test_cli_release_and_rejection_history(project: Path) -> None:
+def test_cli_release_and_rejection_history(project: Path, monkeypatch) -> None:
     data = read_json(project)
     stage(project, data)
     screening = cli("rehearse", project)
@@ -74,11 +75,12 @@ def test_cli_release_and_rejection_history(project: Path) -> None:
     report = project.parent / "example.json"
     form = example_form(screening)
     write_json(report, form)
-    first = cli("assemble", project, "--review", report)
+    keys = sign_movie(project, screening, report, monkeypatch)
+    first = signed_cli("assemble", project, "--review", report)
     assert first["profile"] == "release"
     assert first["sha256"] == sha256(Path(screening["cut"]["path"]))
     assert Path(first["path"]).parent.name == "releases"
-    assert cli("verify", project)["review_sha256"] == first["review_sha256"]
+    assert signed_cli("verify", project)["review_sha256"] == first["review_sha256"]
     issue = finding("P1")
     form["shots"][0]["findings"] = [issue]
     write_json(report, form)
@@ -88,18 +90,22 @@ def test_cli_release_and_rejection_history(project: Path) -> None:
     cli("assemble", project, "--review", report, error="earlier review")
     issue.update(status="resolved", verification="Source and cut both start on the blue stripe")
     write_json(report, form)
-    assert cli("assemble", project, "--review", report)["reused"]
+    signed_cli("assemble", project, "--review", report, error="Stale or substituted")
+    (project.parent / "gates/13.receipt.json").rename(project.parent / "prior-receipt.json")
+    authorize(project.parent, 13, keys)
+    assert signed_cli("assemble", project, "--review", report)["reused"]
     Path(first["path"]).write_bytes(b"changed fixture")
-    cli("verify", project, error="Missing or changed file")
+    signed_cli("verify", project, error="Missing or changed file")
 
 
-def test_changed_brief_same_pixels_stale_review_and_reuse(project: Path) -> None:
+def test_changed_brief_same_pixels_stale_review_and_reuse(project: Path, monkeypatch) -> None:
     data = read_json(project)
     first = stage(project, data)
     form = example_form(first)
     report = project.parent / "earlier.json"
     write_json(report, form)
-    cli("assemble", project, "--review", report)
+    sign_movie(project, first, report, monkeypatch)
+    signed_cli("assemble", project, "--review", report)
     data["shots"][0]["direction"] = "Check the yellow bar before the cut"
     second = stage(project, data)
     assert first["cut"]["sha256"] == second["cut"]["sha256"]
@@ -215,7 +221,7 @@ def test_invalid_reports(screening: dict[str, Any], fault: str, reason: str) -> 
         validate(Review.model_validate(raw), screening, "hamr-local")
 
 
-def test_dark_still_silent_with_justified_hold(project: Path) -> None:
+def test_dark_still_silent_with_justified_hold(project: Path, monkeypatch) -> None:
     data = read_json(project)
     shot = data["shots"][0]
     shot["source"] = make_clip(project.parent / "hold.mov", "color")
@@ -251,7 +257,8 @@ def test_dark_still_silent_with_justified_hold(project: Path) -> None:
         validate(review, altered, data["producer"])
     form = project.parent / "intent.json"
     write_json(form, raw)
-    assert cli("assemble", project, "--review", form)["sha256"] == screen["cut"]["sha256"]
+    sign_movie(project, screen, form, monkeypatch)
+    assert signed_cli("assemble", project, "--review", form)["sha256"] == screen["cut"]["sha256"]
 
 
 def add_controls(directory: Path, shot: dict[str, Any]) -> None:
@@ -270,7 +277,7 @@ def add_controls(directory: Path, shot: dict[str, Any]) -> None:
         shot["rebuild"][key] = approved(scene)
 
 
-def test_portrait_rebuild_evidence_and_dependency_changes(project: Path) -> None:
+def test_portrait_rebuild_evidence_and_dependency_changes(project: Path, monkeypatch) -> None:
     from test_movie_workflow import EXAMPLES
 
     data = read_json(project)
@@ -312,7 +319,8 @@ def test_portrait_rebuild_evidence_and_dependency_changes(project: Path) -> None
             validate(Review.model_validate(form), screen, data["producer"])
     report = project.parent / "portrait-fixture.json"
     write_json(report, valid)
-    assert cli("assemble", project, "--review", report)["profile"] == "release"
+    sign_movie(project, screen, report, monkeypatch)
+    assert signed_cli("assemble", project, "--review", report)["profile"] == "release"
     package = cli("handoff", project, "welcome")
     root = Path(package["path"])
     brief = read_json(root / "brief.json")["shot"]

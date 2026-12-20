@@ -398,12 +398,17 @@ def mannequin():
 
 
 def command(args):
+    from astrally.production.gates import guard_work
+
     from . import sandbox
     from .ozz import validate_pair
 
     sources = (args.mesh, args.rig, args.joint_map)
     if any(sources) and not all(sources):
         raise ValueError("provide --mesh, --rig and --joint-map together")
+    approval = guard_work(args.project, *(p for p in sources if p), stage=8, method="3d")
+    if approval and not all(sources):
+        raise ValueError("Cannot substitute a diagnostic mannequin in a production")
     if sources[0] is not None:
         mesh, bind = validate_pair(args.mesh, args.rig)
         mapping = read_json(args.joint_map)

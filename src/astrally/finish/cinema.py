@@ -13,6 +13,9 @@ from .storage import new_take, write
 
 
 def run(take, out, name, ratio):
+    from astrally.production.gates import require
+
+    require(take, 13, bindings={(12, "master"): sha256(take / "report.json")})
     job = checked(take)
     fps = Fraction(job["fps"])
     if fps not in (24, 25, 30, 48, 50, 60):
@@ -63,6 +66,7 @@ def run(take, out, name, ratio):
             mezzanine=receipt,
             package=str(folder.relative_to(work)),
             review="pending",
+            certified=False,
             assets={
                 str(p.relative_to(folder)): sha256(p) for p in folder.rglob("*") if p.is_file()
             },

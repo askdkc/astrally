@@ -225,6 +225,15 @@ OTIOには時間を確定したEXR連番を編集点で分けて載せ、個別�
 
 ## マスターと納品検査
 
+[制作工程の署名と検証](ProductionGates.md)に従う。試写用の候補は次のコマンドで作る。
+
+```sh
+astrally finish encode take-b candidate --profile prores-hq --profile ffv1 --profile h264
+```
+
+工程12でマスターと候補の両方の `report.json` を指定し、工程13で実際に確認した映像を承認する。
+納品時は候補と同じ形式を指定する。承認済みのファイルをそのまま複製する。
+
 ```sh
 astrally finish deliver take-b files --profile prores-hq --profile ffv1 --profile h264
 astrally finish verify take-b files

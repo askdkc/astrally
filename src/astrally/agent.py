@@ -6,6 +6,7 @@ import argparse
 import json
 import subprocess
 import sys
+from pathlib import Path
 
 from astrally.docs import japanimation
 from astrally.docs.production import agent_context, production_root
@@ -18,8 +19,9 @@ def dispatch(args: argparse.Namespace) -> int:
         if args.action == "context":
             print(json.dumps(agent_context(), ensure_ascii=False))
             return 0
-        disposition = assess(args.task, operation=args.operation, target=args.target,
-                             prior_task=args.prior_task)
+        disposition = assess(
+            args.task, operation=args.operation, target=args.target, prior_task=args.prior_task
+        )
         if args.action == "preflight" or not disposition["dispatch"]:
             print(json.dumps(disposition, ensure_ascii=False))
             return 0 if disposition["dispatch"] else 3
@@ -28,6 +30,14 @@ def dispatch(args: argparse.Namespace) -> int:
             command = command[1:]
         if not command:
             raise ValueError("Supply an agent command after --")
+        from astrally.production.gates import check, contract, project_root
+
+        root = args.production or project_root(Path.cwd(), required=False)
+        if root:
+            root = root.resolve(strict=True)
+            if contract(root)[0].request != args.task:
+                raise ValueError("Task differs from the original director request")
+            check(root, 1)
         payload = {
             "agent_context": agent_context(),
             "task": disposition["task"],
@@ -53,18 +63,27 @@ def register(commands: argparse._SubParsersAction) -> None:
         "context", help="Print production instructions, SOUL, skills and prompts as JSON"
     )
     context.set_defaults(func=dispatch)
-    preflight = actions.add_parser("preflight", help="Check a verbatim request without starting an agent")
+    preflight = actions.add_parser(
+        "preflight", help="Check a verbatim request without starting an agent"
+    )
     run = actions.add_parser("run", help="Start an explicit agent only after request preflight")
     for parser in (preflight, run):
-        parser.add_argument("--task", required=True, help="The director's verbatim request, not a rewrite")
-        parser.add_argument("--target", help="Already verified cut/frame or candidate ID; never guess")
+        parser.add_argument(
+            "--task", required=True, help="The director's verbatim request, not a rewrite"
+        )
+        parser.add_argument(
+            "--target", help="Already verified cut/frame or candidate ID; never guess"
+        )
         parser.add_argument("--operation", choices=OPERATIONS, default="auto")
-        parser.add_argument("--prior-task", help="Earlier verbatim line-art approval gate, while still pending")
+        parser.add_argument(
+            "--prior-task", help="Earlier verbatim line-art approval gate, while still pending"
+        )
         parser.set_defaults(func=dispatch)
     run.add_argument(
         "--japanimation-character",
         action="store_true",
         help="Include the full JAPANIMATION avatar production prompt for this character",
     )
+    run.add_argument("--production", type=Path, help="Check task against the signed intent")
     run.add_argument("--genre", action="append", help="Override scene selection, repeatable")
     run.add_argument("program", nargs=argparse.REMAINDER, help="-- PROGRAM [ARG ...]")

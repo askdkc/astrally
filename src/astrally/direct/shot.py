@@ -503,6 +503,15 @@ def render(path: Path, out: Path, backend: str | None) -> Data:
         check(raw.setdefault("backend", backend) == backend, "backend conflicts with recipe")
     recipe = Recipe.model_validate(raw)
     inputs = recipe.inputs(path.parent)
+    from astrally.production import gates
+
+    scene_pin = recipe.source.scene.sha256 if isinstance(recipe.source, Blend) else ""
+    approval = gates.guard_work(path, out, *inputs, stage=11, method="3d",
+                                bindings={(10, "source"): scene_pin})
+    if approval:
+        pins = approval["files"][10]
+        if pins.get("render_recipe", pins["recipe"]) != initial_digest:
+            raise ValueError("Unapproved production render recipe")
     identity = _provenance(recipe)
     out.mkdir(parents=True, exist_ok=False)
     save(out / "job.json", dict(recipe=recipe.model_dump(), input=str(path), sha256=initial_digest))

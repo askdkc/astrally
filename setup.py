@@ -49,6 +49,7 @@ GUIDES = [
     "PortraitTextiles",
     "PortraitTurntablePrompt",
     "ProceduralWorld",
+    "ProductionGates",
     "PropSync",
     "ReferenceVideo",
     "Sakuga",

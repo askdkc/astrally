@@ -292,7 +292,12 @@ def strict_decode(path, job, p, hashes, audio_hash):
                 proc.kill()
 
 
-def run(take, out, profiles, hardware=False):
+def candidate(take, out, profiles, hardware=False):
+    from astrally.production.gates import guard_work
+
+    approval = guard_work(take, out, stage=11)
+    if approval:
+        approved_master(take, approval["files"][10])
     start = perf_counter()
     job = checked(take)
     with new_take(out) as work:
@@ -310,6 +315,7 @@ def run(take, out, profiles, hardware=False):
             hardware=hardware,
             seconds=perf_counter() - start,
             review="pending",
+            certified=False,
         )
         write(work / "report.json", result)
     return result
@@ -329,8 +335,28 @@ def raw(take, i, w, h, alpha):
 
 
 def verify(take, package):
-    job = checked(take)
     receipt = read_json(package / "report.json")
+    if receipt.get("certified") is True or receipt.get("review") == "approved":
+        _, approved = _approved_package(take)
+        if receipt != approved:
+            raise ValueError("Delivery differs from the approved production package")
+        result = _verify_bytes(take, package, receipt)
+        result.update(
+            certified=True, review="approved", production_receipt=approved["production_receipt"]
+        )
+        return result
+    return verify_candidate(take, package)
+
+
+def verify_candidate(take, package):
+    receipt = read_json(package / "report.json")
+    if receipt.get("certified", False) is not False or receipt.get("review") != "pending":
+        raise ValueError("Use an original review candidate for stage 12")
+    return _verify_bytes(take, package, receipt)
+
+
+def _verify_bytes(take, package, receipt):
+    job = checked(take)
     if receipt["master"] != sha256(take / "report.json") or not receipt["profiles"]:
         raise ValueError("Missing profiles or wrong master")
     hashes = [
@@ -346,3 +372,76 @@ def verify(take, package):
         if results[name]["sha256"] != record["sha256"]:
             raise ValueError(f"Changed during inspection: {name}")
     return dict(profiles=results, review="pending")
+
+
+def approved_inputs(inputs, approved):
+    """Allow pinned inputs and newly rendered frames of the pre-approved shot."""
+    from astrally.direct import shot
+
+    known = set(approved.values())
+    checked_takes = {}
+    for name, digest in inputs.items():
+        path = Path(name)
+        if sha256(path) != digest:
+            raise ValueError("Changed master dependency")
+        if digest in known:
+            continue
+        if "render_recipe" not in approved or path.parent.name != "blender":
+            raise ValueError("Unapproved master dependency")
+        folder = path.parent.parent
+        if folder not in checked_takes:
+            recipe, report = shot.verify(folder)
+            if (
+                not isinstance(recipe.source, shot.Blend)
+                or recipe.source.scene.sha256 != approved["source"]
+                or read_json(folder / "job.json")["sha256"] != approved["render_recipe"]
+            ):
+                raise ValueError("Unapproved shot in finish")
+            checked_takes[folder] = report["files"]
+        if path.suffix != ".png" or checked_takes[folder].get(f"blender/{path.name}") != digest:
+            raise ValueError("Unverified frame in finish")
+
+
+def approved_master(take, approved):
+    job = checked(take)
+    if sha256(take / "source.json") != approved["recipe"]:
+        # source.json can have different formatting from the original authored edit.
+        recipes = [Path(p) for p, pin in job["inputs"].items() if pin == approved["recipe"]]
+        if not recipes or read_json(recipes[0]) != read_json(take / "source.json"):
+            raise ValueError("Wrong production master recipe")
+    approved_inputs(job["inputs"], approved)
+
+
+def _approved_package(take):
+    from astrally.production.gates import local, project_root, require
+
+    root = project_root(take)
+    cert = require(take, 13, bindings={(12, "master"): sha256(take / "report.json")})
+    pin = cert["files"][12]["package"]
+    report = local(root, read_json(root / "gates/12.json")["files"]["package"])
+    if sha256(report) != pin:
+        raise ValueError("Candidate report changed")
+    package = read_json(report)
+    if sha256(report) != pin:
+        raise ValueError("Candidate report changed during publication")
+    return report, dict(
+        package, certified=True, review="approved", production_receipt=cert["receipt_sha256"]
+    )
+
+
+def run(take, out, profiles, hardware=False):
+    """Publish only the exact candidate encodes inspected by the reviewers."""
+    import shutil
+
+    report, package = _approved_package(take)
+    if set(profiles) != package["profiles"].keys() or hardware != package["hardware"]:
+        raise ValueError("Deliver the approved candidate profiles and encoding configuration")
+    with new_take(out) as work:
+        for name, row in package["profiles"].items():
+            filename = f"{name}.{PROFILES[name].ext}"
+            shutil.copyfile(report.parent / filename, work / filename)
+            if sha256(work / filename) != row["sha256"]:
+                raise ValueError("Changed candidate during publication")
+        write(work / "report.json", package)
+        _verify_bytes(take, work, package)
+    return package

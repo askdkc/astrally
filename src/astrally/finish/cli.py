@@ -17,7 +17,8 @@ def register(sub):
         ("revise", "Apply frame edits to a fresh JSON recipe"),
         ("paint", "Bind ink regions to a scene palette"),
         ("render", "Render an edit to EXR, OTIO, subtitles and PCM stems"),
-        ("deliver", "Encode and decode-check a full-resolution render"),
+        ("encode", "Encode and decode-check a review candidate"),
+        ("deliver", "Publish the reviewed files from a signed production"),
         ("verify", "Decode an existing delivery against its master"),
         ("cinema", "Build and verify a local SMPTE DCP"),
     ]:
@@ -56,7 +57,7 @@ def register(sub):
                 help="Recover and retain verified shot EXRs across interruptions",
             )
             parser.add_argument("--device", choices=["cpu", "metal"], default="cpu")
-        if name == "deliver":
+        if name in ("encode", "deliver"):
             from .profiles import PROFILES
 
             parser.add_argument("--profile", action="append", choices=list(PROFILES), required=True)
@@ -101,10 +102,11 @@ def main(args):
             from .delivery import verify
 
             result = verify(args.source, args.out)
-        elif args.operation == "deliver":
-            from .delivery import run
+        elif args.operation in ("deliver", "encode"):
+            from .delivery import candidate, run
 
-            result = run(args.source, args.out, args.profile, args.videotoolbox)
+            produce = run if args.operation == "deliver" else candidate
+            result = produce(args.source, args.out, args.profile, args.videotoolbox)
         else:
             from .cinema import run
 

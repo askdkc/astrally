@@ -32,6 +32,7 @@ dependencies = [
     "pyyaml>=6.0",
     "click>=8.1",
     "pydantic>=2.0",
+    "cryptography>=41",
     "rich>=13.0",
 ]
 

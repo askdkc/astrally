@@ -11,7 +11,7 @@ from typing import Any, Literal
 from pydantic import Field, field_validator
 
 from .assets import checked, write_json
-from .project import Name, Record, Sha, Text, fingerprint, read_json
+from .project import Name, Record, Sha, Text, fingerprint, read_json, sha256
 from .workflow import Movie, now
 
 
@@ -365,6 +365,16 @@ def release(movie: Movie, report: Path | None, *, verify_only: bool) -> dict[str
     current = Review.model_validate(approvals[key][-1]["report"])
     validate(current, screening, movie.p.producer)
     _check_history(approvals[key])
+    from astrally.production.gates import require
+
+    project = movie.root.with_suffix("")
+    certificate = require(project, 13, bindings={
+        (10, "recipe"): sha256(project),
+        (12, "cut"): cut["sha256"],
+    })
+    # A different assessment of the same pixels needs a new director decision.
+    if certificate["proof"].get("playback_review") != fingerprint(current.model_dump()):
+        raise ValueError("Unapproved production playback review")
     review_key = fingerprint(current.model_dump())
     target = movie.root / "releases" / (key + ".mov")
     reused = target.exists()
@@ -381,6 +391,8 @@ def release(movie: Movie, report: Path | None, *, verify_only: bool) -> dict[str
         "path": str(target),
         "reused": reused,
         "profile": "release",
+        "production_receipt": certificate["receipt_sha256"],
+        "certified": True,
         "review_sha256": review_key,
         "reviewer": current.reviewer,
         "screening": key,

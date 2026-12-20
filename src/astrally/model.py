@@ -37,6 +37,10 @@ def compile_model(
     blender: str | None = None,
 ) -> dict:
     """Compile into a fresh GLB or packed Blender scene, publishing only after validation."""
+    from astrally.production.gates import guard_work
+
+    extra = [p for p in (transfer, materials) if p is not None]
+    guard_work(source, target, *extra, stage=5, method="3d")
     source = source.resolve(strict=True)
     kind = source.suffix.lower()
     if kind not in {".glb", ".sculta", ".blend"} or target.suffix.lower() not in {

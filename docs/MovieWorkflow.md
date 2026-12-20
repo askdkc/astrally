@@ -254,6 +254,10 @@ ffmpeg -nostdin -v error -xerror -n -i "$CUT" -map 0:v -map 0:a -c:v libx264 -pr
 
 ## Rehearse and release
 
+Follow [strict production and release](ProductionGates.md) for new releases.
+Pin the project at stage 10, the rehearsed MOV at stage 12 and the completed
+playback form at stage 13. Release and verification require the signed chain.
+
 Set the top-level `"profile": "release"` on a working copy of the project. Pick the review requirements before accepting the shots. The profile alone preserves existing takes. A revised direction, control image or source scene changes that shot's candidate token. Only a change to render inputs or the renderer requires new pixels.
 
 ```sh

@@ -171,7 +171,11 @@ def _recipe(plan, target, out, root, scene_hash, report_hash):
 
 def bake(lock, args):
     plan = Motion.model_validate(read_json(args.plan))
+    from .gates import guard_work
+
     inputs = _inputs(lock, args, plan)
+    guard_work(lock, args.scene, args.plan, args.out, stage=8, method="3d",
+               bindings={(5, "board"): sha256(lock), (8, "source"): plan.scene_sha256})
     scene, target, fit, sources, rig = inputs
     out = args.out.resolve()
     saved = out / "motion.blend"

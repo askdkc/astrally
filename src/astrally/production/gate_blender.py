@@ -1,0 +1,217 @@
+"""Read-only worker for packed 3D scenes. Invoked on a saved file with autoexec disabled."""
+
+import json
+import re
+import sys
+from pathlib import Path
+
+import bpy
+import numpy as np
+
+PLACEHOLDER = re.compile(
+    r"(?:^|[._ -])(placeholder|proxy|dummy|blockout|standin)(?:$|[._ -])", re.I
+)
+
+
+def vertices(obj):
+    if obj.type != "MESH" or not obj.data.polygons:
+        raise ValueError(f"{obj.name}: missing evaluated mesh")
+    points = np.empty(len(obj.data.vertices) * 3, dtype=np.float32)
+    obj.data.vertices.foreach_get("co", points)
+    matrix = np.asarray(obj.matrix_world)
+    return points.reshape(-1, 3) @ matrix[:3, :3].T + matrix[:3, 3]
+
+
+def flat(points):
+    centered = points - points.mean(axis=0)
+    eigen = np.linalg.eigvalsh(centered.T @ centered)
+    return eigen[0] <= 1e-8 * eigen[-1]
+
+
+def images(tree):
+    return tree and any(
+        getattr(node, "image", None) or images(getattr(node, "node_tree", None))
+        for node in tree.nodes
+    )
+
+
+def check_rig(body, rig, hands):
+    if rig.type != "ARMATURE" or not any(
+        mod.type == "ARMATURE" and mod.object == rig and mod.show_render and mod.show_viewport
+        for mod in body.modifiers
+    ):
+        raise ValueError(f"{body.name}: require a bound armature")
+    deform = {b.name for b in rig.data.bones if b.use_deform}
+    weighted = set()
+    for vertex in body.data.vertices:
+        groups = {body.vertex_groups[g.group].name for g in vertex.groups if g.weight > 0}
+        if not groups & deform:
+            raise ValueError(f"{body.name}: unweighted vertex")
+        weighted.update(groups & deform)
+    if len(weighted) < 2:
+        raise ValueError("Missing skeletal deformation")
+    shapes = body.data.shape_keys
+    if not (shapes and len(shapes.key_blocks) > 1) and not any(
+        re.search("jaw|eye|mouth|lip|brow", name, re.I) for name in weighted
+    ):
+        raise ValueError("Missing facial deformation controls")
+    if hands:
+        for digit in ("thumb", "index", "middle", "ring", "little|pinky"):
+            bones = [rig.data.bones[n] for n in weighted if re.search(digit, n, re.I)]
+            if not any(b.parent in bones for b in bones):
+                raise ValueError(f"{body.name}: missing articulated {digit} chain")
+
+
+def in_view(scene, graph, points):
+    camera = scene.camera.evaluated_get(graph)
+    projection = camera.calc_matrix_camera(
+        graph, x=scene.render.resolution_x, y=scene.render.resolution_y
+    )
+    matrix = np.asarray(projection @ camera.matrix_world.normalized().inverted())
+    clip = points @ matrix[:, :3].T + matrix[:, 3]
+    return np.any((np.abs(clip[:, :3]) <= clip[:, 3:4]).all(axis=1))
+
+
+def check_contact(row, objects, scale):
+    def point(end):
+        name, index = end
+        if type(index) is not int or index < 0:
+            raise ValueError("Expected an evaluated mesh vertex index")
+        return vertices(objects[name])[index]
+
+    if row["a"][0] == row["b"][0]:
+        raise ValueError("Contact requires distinct surfaces")
+    gap = np.linalg.norm(point(row["a"]) - point(row["b"])) * scale
+    if not np.isfinite(gap) or gap > 0.005:
+        raise ValueError(f"Broken physical contact: {gap} m")
+
+
+def inspect(job):
+    scene = bpy.context.scene
+    plan, stage = job["intent"], job["stage"]
+    # Blender 5.3 links its own Grease Pencil brush library even in a fresh scene.
+    brushes = Path(bpy.utils.resource_path("LOCAL")) / "datafiles/assets/brushes"
+    if any(
+        not Path(path).is_relative_to(brushes)
+        for path in bpy.utils.blend_paths(absolute=True, packed=False)
+    ):
+        raise ValueError("Pack all external scene dependencies")
+    if scene.sequence_editor and scene.sequence_editor.strips and scene.render.use_sequencer:
+        raise ValueError("Sequencer substitution is not allowed")
+    tree = getattr(scene, "compositing_node_group", None) or getattr(scene, "node_tree", None)
+    if scene.render.use_compositing and tree and images(tree):
+        raise ValueError("Prerendered compositor image in 3D production")
+    for obj in scene.objects:
+        if PLACEHOLDER.search(obj.name) or obj.get("placeholder"):
+            raise ValueError(f"Placeholder object: {obj.name}")
+        if any(m.show_render != m.show_viewport for m in obj.modifiers):
+            raise ValueError(f"{obj.name}: different viewport and render modifiers")
+    cast = plan["cast"]
+    if stage >= 8:
+        for actor in cast.values():
+            check_rig(scene.objects[actor["body"]], scene.objects[actor["rig"]], actor["hands"])
+    count = plan["frames"] if stage >= 9 else 1
+    if stage >= 9 and (
+        scene.frame_end - scene.frame_start + 1 != count
+        or scene.render.fps / scene.render.fps_base != plan["fps"]
+    ):
+        raise ValueError("Scene clock differs from production")
+    motion = set()
+    deformation = set()
+    on_screen = set()
+    dynamics = set()
+    first = {}
+    camera_poses = set()
+    contacts = set()
+    for tick in range(count):
+        scene.frame_set(scene.frame_start + tick)
+        graph = bpy.context.evaluated_depsgraph_get()
+        visible = {
+            o.name: o.evaluated_get(graph)
+            for o in scene.objects
+            if o.visible_get() and not o.hide_render and (o.type == "LIGHT" or o.visible_camera)
+        }
+        for obj in scene.objects:
+            if (
+                obj.type == "MESH"
+                and not obj.hide_render
+                and obj.visible_camera
+                and obj.name not in visible
+            ):
+                raise ValueError(f"{obj.name}: render-only mesh needs inspection")
+        solids = set()
+        if stage == 10 and not scene.camera:
+            raise ValueError("Missing active camera")
+        for name, obj in visible.items():
+            if obj.type != "MESH":
+                continue
+            points = vertices(obj)
+            if not flat(points):
+                solids.add(name)
+                if stage == 10 and in_view(scene, graph, points):
+                    on_screen.add(name)
+            elif any(
+                slot.material and images(slot.material.node_tree) for slot in obj.material_slots
+            ):
+                raise ValueError(f"{name}: textured plane or flattened image in 3D production")
+        if not solids:
+            raise ValueError("Missing visible 3D geometry")
+        for name, actor in cast.items():
+            body = actor["body"]
+            if body not in solids:
+                raise ValueError(f"{name}: missing visible volumetric character")
+            if stage < 9:
+                continue
+            body_points = vertices(visible[body])
+            span = np.linalg.norm(body_points - body_points[0], axis=1)
+            if not np.allclose(first.setdefault((name, "body"), span), span, atol=1e-5):
+                deformation.add(name)
+            rig = scene.objects[actor["rig"]].evaluated_get(graph)
+            pose = np.array([np.asarray(b.matrix) for b in rig.pose.bones if b.bone.use_deform])
+            if not np.allclose(first.setdefault(name, pose), pose, atol=1e-5):
+                motion.add(name)
+            if actor["hair_dynamics"]:
+                hair = vertices(visible[actor["hair"]])
+                # Pair distances discard camera motion and rigid head travel.
+                distances = np.linalg.norm(hair - hair[0], axis=1)
+                if not np.allclose(
+                    first.setdefault((name, "hair"), distances), distances, atol=1e-5
+                ):
+                    dynamics.add(name)
+            row = job["contacts"][name][tick]
+            if row is not None:
+                if body not in (row["a"][0], row["b"][0]):
+                    raise ValueError("Contact does not involve the named character")
+                check_contact(row, visible, scene.unit_settings.scale_length)
+                contacts.add(name)
+        if stage == 10:
+            camera = scene.camera.evaluated_get(graph)
+            if camera.data.type != "PERSP" or camera.data.lens <= 0:
+                raise ValueError("Expected a perspective camera with a physical lens")
+            camera_poses.add(
+                tuple(round(v, 6) for row in camera.matrix_world.normalized() for v in row)
+            )
+            if not any(o.type == "LIGHT" and o.data.energy > 0 for o in visible.values()):
+                raise ValueError("Missing active production lighting")
+    if stage >= 9:
+        if contacts != cast.keys() or motion != cast.keys() or deformation != cast.keys():
+            raise ValueError("Missing evaluated contact or articulated motion")
+        if dynamics != {name for name, a in cast.items() if a["hair_dynamics"]}:
+            raise ValueError("Required hair remains static")
+    if stage == 10 and (not on_screen or any(a["body"] not in on_screen for a in cast.values())):
+        raise ValueError("Required 3D geometry is outside the camera frustum")
+    if stage == 10 and plan["moving_camera"] and len(camera_poses) < 2:
+        raise ValueError("Expected camera travel or rotation, not image scaling")
+    return dict(
+        frames=count,
+        first_frame=scene.frame_start,
+        contacts=sorted(contacts),
+        dynamic_hair=sorted(dynamics),
+        articulated=sorted(motion),
+        camera_poses=len(camera_poses),
+        on_screen=sorted(on_screen),
+    )
+
+
+request, output = sys.argv[sys.argv.index("--") + 1 :]
+Path(output).write_text(json.dumps(inspect(json.loads(Path(request).read_bytes()))))
