@@ -82,6 +82,8 @@ def production_files():
         Path("tools/check_finish.py"),
         Path("examples/fiber/parting.json"),
         Path("examples/fiber/study.py"),
+        Path("examples/fiber/tear.json"),
+        Path("tools/benchmark_fiber_live.py"),
         Path("examples/procedural/sections.json"),
         Path("examples/procedural/cinematic-district.json"),
         *(

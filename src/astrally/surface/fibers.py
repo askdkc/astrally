@@ -221,3 +221,25 @@ def textile(job):
             if np.any(valid):
                 append("Fuzz", paths[valid], p["fiber_diameter"] * 0.0005 * (1 - 0.9 * t), 0)
     return batches
+
+
+def uv_grid(shape, factor):
+    h, w = shape[:2]
+    return np.stack(
+        np.meshgrid(
+            np.linspace(0, 1, (w - 1) * factor + 1), np.linspace(0, 1, (h - 1) * factor + 1)
+        ),
+        axis=-1,
+    )
+
+
+def position(grid, uv, triangular):
+    """Independent CPU reference for the fixed lower-left to upper-right diagonal."""
+    extent = np.array([grid.shape[1] - 1, grid.shape[0] - 1])
+    xy = uv * extent
+    cell = np.minimum(xy.astype(int), extent - 1)
+    i, j = cell[..., 0], cell[..., 1]
+    a, b, c, d = grid[j, i], grid[j, i + 1], grid[j + 1, i + 1], grid[j + 1, i]
+    u, v = (xy - cell)[..., 0:1], (xy - cell)[..., 1:2]
+    diag = np.minimum(u, v) if triangular else u * v
+    return a + (b - a) * u + (d - a) * v + (a - b + c - d) * diag

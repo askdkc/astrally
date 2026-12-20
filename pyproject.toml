@@ -83,7 +83,7 @@ documentation = "https://github.com/askdkc/astrally#readme"
 ]
 "astrally.face.templates" = ["data/*.blend", "data/*.json"]
 "astrally.master" = ["data/*/asset.json", "data/*/master.blend"]
-"astrally.surface" = ["data/*.json", "data/samples/*/*", "*.mm", "*.metal"]
+"astrally.surface" = ["data/*.json", "data/samples/*/*", "*.mm", "*.metal", "*.lisp", "*.c"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

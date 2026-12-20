@@ -40,6 +40,26 @@ astrally surface master mtlx pattern/master.json satin.mtlx
 
 初期化は単位付きの**試験値**を明示的に作る。値の根拠は `artist_seed`、`artistic`、`unknown`、`reference`、`measured`、`calibrated` で管理する。未知値は null。資料を根拠にする場合はマスターの `sources` に同じディレクトリ以下のファイル、SHA-256、測定条件を登録し、各値の `source` にその ID を指定する。測定値の桁や測定方法まで自動認証する仕組みはない。`build --sourced` はマスターの既知値に試験値が残っている場合に中止する。型紙とソルバーの演出設定は別に点検する。
 
+### Eevee で布を引っ張る、擦る、切る
+
+既存の型紙とマスターを使う。出力先は実行ごとに新しいディレクトリを指定する。
+[90コマの操作例](../examples/fiber/tear.json)は小さい試験片用。実寸が異なる場合は移動量を調整する。
+
+```sh
+astrally surface fiber init fabric-pattern --material cotton
+astrally surface fiber live fabric-pattern fabric-ui --recipe examples/fiber/tear.json --backend lispect --lod macro --interactive
+astrally surface fiber live fabric-pattern fabric-take --recipe examples/fiber/tear.json --backend lispect --lod macro
+astrally surface fiber verify fabric-take --source fabric-pattern
+python tools/benchmark_fiber_live.py fabric-pattern examples/fiber/tear.json
+```
+
+- `--interactive` は専用の Blender を開く。3Dビューのサイドバー（N）の Astrally タブで操作する。Grip を G で動かし、Hold grip で保持を切り替える。Brush を移動し、Rub で摩耗、Cut で切断する。ブラシ中心は最寄りの計算頂点。Direction の 0 は両方、1 は経糸、2 は緯糸。Reset は初期化して一時停止、Fabric running は運転と停止、Replay は初期状態から操作例を再生して停止。操作はタイマー1回につき1ステップ。重い場面では実時間より遅くなる。アドオンはインストールされない。手動操作は記録されず、別名保存したシーンにはその時点の形状が残る。
+- バッチでは最終状態の `panel.blend` を開き直して形状と繊維の位置を検査し、`preview.png` を出力する。再現には `job.json` の元の型紙とマスター、操作用の JSON を使う。保存したシーンにタイマーやアニメーションは含まれない。`observed.json` の時間はシミュレーションと依存グラフ更新を含み、描画時間は含まない。
+- `astrally.fabric-live/1` の `frames` は1〜3600、`fps` は30〜240。`grip_uv` は固定辺以外の最寄り頂点を指定し、`grip` の `frame` と `offset_m` を線形補間する。両端では最寄りの値を維持する。`acceleration` は m/s²、既定値はゼロ。操作例なしのバッチは無荷重の1コマ。`brushes` の区間は両端を含み重複不可。`uv` と `radius_uv` は正規化した型紙上の中心と半径。`axis` は warp、weft、both。辺の中点までの距離で摩耗率 `abrasion_per_s` を減衰させる。`cut` は範囲内を即時に破断する。
+- `response` で経緯の限界伸び率 `warp_limit`、`weft_limit`、疲労率 `fatigue_per_s`、拘束の強さ `tension`、`shear`、`bend`、速度の減衰 `drag_per_s`、反復回数 `iterations` を指定できる。すべて演出用で、既存の Blender Cloth 設定とは別に調整する。固定刻みの予測位置で正の伸びを測り、限界の25%を超えた負荷に応じて疲労を蓄積する。摩耗と疲労で強度が下がり、破断した辺をまたぐ拘束を外す。表示面の穴、粗さ、透過、圧縮時の光沢にも反映する。
+- 通常は mid。near で縫い目、macro で撚り糸と毛羽が加わる。開口部は計算セル単位で、内周を平滑化する。接写で輪郭が粗いときは型紙の `simulation_refine` を上げて同じ操作を再試験する。計算密度や刻みで破断位置が変わり得る。糸の切断はカーブの区間単位で、糸端の反りは近似。切断後も糸は共通の計算面に追従する。開いた規則格子1枚が対象で、自己衝突、身体との衝突、ほつれた単糸の独立した運動は解かない。[ThreadFit](ThreadFitContact.md) の2層間の補正は固定トポロジ専用の別工程。
+- 既定は NumPy。`--backend lispect` は Lispect、Z3、C コンパイラが必要。Lispect の `emit-c --shared --verified` で整数の損傷更新を検証し、C の距離拘束ループと一緒にコンパイルする。損傷は百万分率で単調増加し、上限を超えず、破断後はリセットまで戻らない。浮動小数点の力学と描画は証明の対象外。ベンチマークは全コマの座標と損傷の一致を確認し、コンパイルと描画を除く反復時間を比較する。
+
 ### 既存の衣装を取り込む
 
 ```sh
