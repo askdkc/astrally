@@ -1002,6 +1002,10 @@ astrally direct inbetween keys takes/rife60 --character lead --fps 24 --output-f
 
 ### コマ間の動きと形を調べる
 
+Muse Video 2の参考映像からカット尺や静かな区間を調べ、次の作品の演出と編集に使うには、
+[計測・カット指示・音の同期](MuseVideo.md)を参照する。
+`direct muse-distill` で計測し、`direct muse-plan` で演出と確認項目をカットごとに分ける。
+
 Museなどが生成した映像の髪・口だけを直す場合は、
 [Muse映像の動作検査と局所修正](MuseMotionRepair.md)へ。
 元映像の時刻と演技を固定し、欠測を保留にしたうえで、毛束や発話ごとに監督票を分ける。

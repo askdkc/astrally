@@ -46,6 +46,7 @@ def compiled_host(
         "finish_counts",
         "finish_lispect",
         "temporal_parts",
+        "muse_rgb",
     ],
     log: Path | None = None,
 ) -> Iterator[Path]:
@@ -61,6 +62,7 @@ def compiled_host(
         "finish_counts",
         "finish_lispect",
         "temporal_parts",
+        "muse_rgb",
     ):
         raise ValueError("unknown packaged host")
     source = Path(__file__).with_name(name + ".mm")
@@ -87,7 +89,7 @@ def compiled_host(
     env = None
     dependencies = []
     bridge = None
-    if name in ("finish_lispect", "temporal_parts"):
+    if name in ("finish_lispect", "temporal_parts", "muse_rgb"):
         source = source.with_name(
             "finish_counts.lisp" if name == "finish_lispect" else name + ".lisp"
         )
@@ -108,9 +110,9 @@ def compiled_host(
         clang = shutil.which("clang")
         if clang:
             dependencies.extend([clang, Path(clang).stat().st_mtime_ns])
-        if name == "temporal_parts":
+        if name in ("temporal_parts", "muse_rgb"):
             if not clang:
-                raise RuntimeError("Temporal parts require Clang")
+                raise RuntimeError(f"{name} requires Clang")
             bridge = source.with_suffix(".c")
             emit = [str(exe), "emit-c", "--shared", "--verified", str(source)]
             flags = [clang, "-O3", "-std=c11", "-shared", "-fPIC", "-x", "c"]

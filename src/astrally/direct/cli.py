@@ -39,6 +39,24 @@ def _sequence(parser: argparse.ArgumentParser, frames: str) -> None:
 def register(sub: argparse._SubParsersAction[Any]) -> None:
     group = sub.add_parser("direct", help="Render authored shots or compare Metal and Cycles takes")
     ops = group.add_subparsers(dest="operation", required=True)
+    distill = ops.add_parser(
+        "muse-distill", help="Measure local Muse footage and export shot timing"
+    )
+    distill.set_defaults(func=main)
+    distill.add_argument("video", type=Path)
+    distill.add_argument("out", type=Path, help="New study directory")
+    distill.add_argument("--backend", choices=("auto", "lispect", "numpy"), default="auto")
+    cuts = distill.add_mutually_exclusive_group()
+    cuts.add_argument("--cut", action="append", metavar="SECONDS", help="Repeat for manual cuts")
+    cuts.add_argument("--single-shot", action="store_true")
+    cuts.add_argument("--threshold", type=float, default=0.30, help="Scene score in (0,1]")
+    muse = ops.add_parser(
+        "muse-plan", help="Compile Muse direction into shot briefs and a finish edit"
+    )
+    muse.set_defaults(func=main)
+    muse.add_argument("timing", type=Path)
+    muse.add_argument("direction", type=Path)
+    muse.add_argument("out", type=Path, help="New shot plan directory")
     events = ops.add_parser("review-events", help="Locate source changes and review edit windows")
     events.set_defaults(func=main)
     events.add_argument("plan", type=Path)
@@ -457,6 +475,10 @@ def main(args: argparse.Namespace) -> int:
                     print(json.dumps(evidence, indent=2))
                     return 1
             result = motion.command(args)
+        elif op in ("muse-distill", "muse-plan"):
+            from . import muse
+
+            result = muse.distill(args) if op == "muse-distill" else muse.plan(args)
         elif op == "review-events":
             from . import event_review
 

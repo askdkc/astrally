@@ -81,6 +81,15 @@ def test_nonzero_pts_variable_rate_and_silent_track(tmp_path: Path, offset_video
     assert shot["samples"]["last"]["time_s"] == 0.9
 
 
+def test_frame_edit_rejects_variable_clock_before_decode(
+    tmp_path: Path, offset_video: Path
+) -> None:
+    out = tmp_path / "variable-rate"
+    with pytest.raises(ValueError, match="constant presentation rate"):
+        analyze(offset_video, out, require_cfr=True, on_frame=lambda *_: pytest.fail("decoded"))
+    assert not out.exists()
+
+
 def test_embedded_mix_notes_cannot_replace_measurements(tmp_path: Path, offset_video: Path) -> None:
     tagged = tmp_path / "tagged.mkv"
     notes = 'archive {"input_i":"-10","input_tp":"-5"} ] silence_start: 0.7'
