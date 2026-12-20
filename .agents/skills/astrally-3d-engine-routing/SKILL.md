@@ -39,6 +39,9 @@ camera, time and exposure. Check indirect light and playback at delivery scale.
    extents, placements and master objects. Use [Blender specialists](../blender-core/SKILL.md)
    for topology, UVs, materials, grooming, rigging and animation. Bind attachments
    explicitly. Test a reverse view, a representative edit and the extreme pose.
+   For residual directional contact between two consistently ordered 3D cloth
+   panels after the Blender motion pass, use [ThreadFit contact finishing](../../../docs/ThreadFitContact.md).
+   Keep the source model and inspect the separate candidate on all shot frames.
 4. Review a cheap timed preview at delivery cadence. Choose Eevee for a suitable
    cel look or Cycles for physically based light. Verify Metal when required.
    Preserve established world and native render contracts. Inspect relighting,

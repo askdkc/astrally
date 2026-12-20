@@ -60,3 +60,21 @@ def feathered_patch(base, donor, regions, *, union_contours=False):
     delta = donor[crop].astype(np.float32) - start
     out[crop] = np.clip(np.round(start + delta*weight[...,None]),0,255).astype(np.uint8)
     return out
+
+
+def protected_patch(base, donor, regions, *, allowed, protected):
+    """Composite aligned originals only within approved matte bounds.
+
+    allowed includes the full approved feather footprint; protected wins.
+    Neither coordinates nor artwork are transformed. The caller supplies
+    native-resolution boolean masks and verifies donor clock/alignment.
+    """
+    shape = base.shape[:2]
+    if any(mask.dtype != np.bool_ or mask.shape != shape for mask in (allowed, protected)):
+        raise ValueError("Expected aligned boolean permission and protection masks")
+    permit = allowed & ~protected
+    if not permit.any():
+        raise ValueError("No pixels permitted for the scoped patch")
+    patched = feathered_patch(base, donor, regions, union_contours=True)
+    patched[~permit] = base[~permit]
+    return patched

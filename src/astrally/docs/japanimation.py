@@ -252,6 +252,19 @@ def show(args: argparse.Namespace) -> int:
     from astrally.docs.production import production_root
 
     try:
+        if getattr(args, "muse_track", None) is not None:
+            from astrally.production.muse_tracking import track
+            video_path, seeds_path = args.muse_track
+            seeds = json.loads(seeds_path.read_text(encoding="utf-8"))
+            print(json.dumps(track(video_path, seeds), ensure_ascii=False))
+            return 0
+        if getattr(args, "muse_motion", None) is not None:
+            from astrally.production.muse_motion import review
+            spec_path, observations_path = args.muse_motion
+            spec = json.loads(spec_path.read_text(encoding="utf-8"))
+            observations = json.loads(observations_path.read_text(encoding="utf-8"))
+            print(json.dumps(review(spec, observations), ensure_ascii=False, indent=2))
+            return 0
         if getattr(args,"director_brief",None) is not None:
             from astrally.production.director_packet import compile_packet
             packet=compile_packet(json.loads(args.director_brief.read_text(encoding="utf-8")))
@@ -274,7 +287,7 @@ def show(args: argparse.Namespace) -> int:
                 print("\n## キャラクター生成AIへの作業指示（全文）\n")
                 print(documents["character_prompt"])
         return 0
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, ZeroDivisionError) as exc:
         error = json.dumps({"error": str(exc)}, ensure_ascii=False) if args.json else str(exc)
         print(error, file=sys.stderr)
         return 2
@@ -283,6 +296,10 @@ def show(args: argparse.Namespace) -> int:
 def register(commands: argparse._SubParsersAction) -> None:
     parser = commands.add_parser("japanimation", help="Browse anime scenes and techniques")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--muse-track", type=Path, nargs=2, metavar=("VIDEO", "SEEDS_JSON"),
+                      help="Track seeded landmarks on actual local video PTS")
+    mode.add_argument("--muse-motion", type=Path, nargs=2, metavar=("SPEC_JSON", "OBSERVATIONS_JSON"),
+                      help="Audit guide-bound Muse motion and prepare scoped repair briefs")
     mode.add_argument("--director-brief", type=Path, metavar="BRIEF_JSON",
                       help="Compile one locked directing brief into separate creation handoffs")
     mode.add_argument("--search", help="Find scene cues in a Japanese cut description or ID")

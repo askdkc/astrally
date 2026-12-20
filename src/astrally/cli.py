@@ -633,6 +633,7 @@ def main() -> int:
 
     from astrally.catalog import register as register_catalog
     from astrally.costume.cli import register as register_costume
+    from astrally.costume.threadfit import register as register_threadfit
     from astrally.creation import register as register_creation
     from astrally.detail.cli import register as register_detail
     from astrally.direct.cli import register as register_direct
@@ -658,6 +659,7 @@ def main() -> int:
     register_upscale(subparsers)
     register_eye_catalog(subparsers)
     register_costume(subparsers)
+    register_threadfit(subparsers)
     register_faces(subparsers)
     register_master(subparsers)
     register_detail(subparsers)

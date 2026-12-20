@@ -940,6 +940,10 @@ astrally direct inbetween keys takes/rife60 --character lead --fps 24 --output-f
 
 ### コマ間の動きと形を調べる
 
+Museなどが生成した映像の髪・口だけを直す場合は、
+[Muse映像の動作検査と局所修正](MuseMotionRepair.md)へ。
+元映像の時刻と演技を固定し、欠測を保留にしたうえで、毛束や発話ごとに監督票を分ける。
+
 [コマ間の検査手順と実行例](../.agents/skills/japanimation-workflow/references/continuity.md)に沿って、
 中割り前に部位ごとの間隔図と意図した急変を記す。ラフと清書を固定カメラで比較し、
 位置、関節角、顔や身体の比率、線の揺れ、接点を追う。測点のCSVがあれば `check_spacing.py` で
