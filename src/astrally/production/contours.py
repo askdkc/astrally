@@ -8,6 +8,7 @@ import numpy as np
 from numpy.typing import NDArray
 from PIL import Image
 
+from astrally.direct import review_pixels
 from astrally.scripts.compute import dispatch
 
 from . import opencv_accel
@@ -76,6 +77,9 @@ def _mean_distance(source: _Mask, target: _Mask, *, device: str = "auto") -> flo
 
 
 def _distances(target, indices):
+    exact = review_pixels.distances(target, indices)
+    if exact is not None:
+        return exact
     y, x = np.divmod(indices, target.shape[1])
 
     # Find the nearest target on each row from the left and right. An empty

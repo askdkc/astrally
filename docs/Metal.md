@@ -68,6 +68,67 @@ and check that the live GPU tests ran. Compare wall time over the same
 fixed captures, including decode and verification. Separate cold startup
 from repeated reviews.
 
+## Lispect acceleration for image review
+
+For images of at least 65,536 pixels, Astrally can use a cached native CPU
+library for RGB block moments, 5×5 line filters and exact contour distances.
+This also speeds up line extraction when Metal handles the fit score.
+Metal selection and strict GPU requests are unchanged. The CPU path keeps
+the original floating-point reduction order and falls back to Pillow and
+NumPy when the native build is unavailable or an input exceeds its limits.
+
+The first eligible call uses Lispect, Z3 and Clang to build the library in
+the private host cache. Set `LISPECT` to select a particular compiler.
+Lispect proves properties of the scalar operations. The C loops, buffer
+handling and final scores are checked separately against the original code.
+
+From a checkout, run the following with Astrally installed and FFmpeg on PATH.
+
+```sh
+python -m pytest -q tests/test_review_pixels.py
+python tools/benchmark_review_pixels.py --device auto
+python tools/benchmark_review_pixels.py --device cpu
+```
+
+The benchmark alternates the original and accelerated paths on the same
+two head scans and two 51-frame clips. It checks the scores, reports and
+PNG hashes. Build or load time is reported separately. With Metal enabled,
+both video runs normally use the same GPU kernel.
+
+## Native CPU paths for projection, motion and paint
+
+The same private cache also builds three Lispect libraries. The verified
+functions handle discrete decisions and byte arithmetic. C handles the
+buffer loops and binary64 geometry. Explicit Metal requests stay in effect.
+
+* `mesh_scan` rasterizes projected hand guides and reconstruction surfaces.
+  Hand masks include occluded digits and keep the first face at equal depth.
+  The reconstruction pass keeps the last face at equal depth. The guide
+  outline filter reads the original depth jumps before expanding strokes.
+* `motion_scan` rejects disjoint swept intervals before the ordinary hair and
+  cloth contact test. Surviving faces retain their order and the precise
+  solver still checks every candidate. The reference motion path batches
+  joint transforms and local rotation keys when NumPy's dot products match
+  the native reduction order.
+* `cel_paint` looks up palette entries and blends antialiased ink by pixel,
+  then accumulates counts and temporal color changes by region. OpenCV
+  still determines region ownership. Look boundaries and resets are preserved.
+
+Run the following from the checkout with the motion dependencies installed.
+The benchmark alternates the reference and native paths and checks their
+outputs. The paint timing includes file I/O. The projection timing starts
+with projected vertices. Each library's build or load is reported separately.
+
+```sh
+python -m pytest -q tests/test_native_workloads.py
+python tools/benchmark_native_workloads.py --rounds 5
+```
+
+The default geometry comes from the bundled mannequin. For a local mesh,
+pass `--rig PATH` with an NPZ containing metre-scale vertices `v`, triangle
+indices `f` and per-vertex joint weights `w`. The benchmark uses the highest
+weight of the first vertex to assign a diagnostic label per triangle.
+
 ## Optional Apple MLX
 
 Install the MLX extra in the Python environment used to launch Astrally on an

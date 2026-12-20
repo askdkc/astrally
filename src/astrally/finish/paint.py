@@ -7,6 +7,7 @@ import numpy as np
 from PIL import Image, ImageColor
 from pydantic import Field, StringConstraints
 
+from astrally.direct import cel_paint
 from astrally.movie.project import Name, Record, Text
 
 from .storage import Assets, new_take, write
@@ -127,6 +128,9 @@ def colorize(labels, line, regions, palette, shades):
         (labels == 0).astype("uint8"), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL
     )
     owners = np.r_[np.uint16(0), labels[labels != 0]][nearest]
+    native = cel_paint.colorize(labels, line, owners, regions, palette, shades)
+    if native is not None:
+        return native
     rgb = np.zeros((*labels.shape, 4), np.uint8)
     for name, r in regions.items():
         inside = labels == r.id
@@ -172,7 +176,7 @@ def run(recipe, out, reuse=None):
         if any(set(s.overrides) - styles for s in spec.script):
             raise ValueError("Unknown override ID")
         previous = prev_hash = None
-        prior_rgb = prior_ink = None
+        prior_rgba = prior_ink = None
         checks = []
         for f in range(spec.start, spec.end):
             if f in spec.resets:
@@ -218,23 +222,30 @@ def run(recipe, out, reuse=None):
             result = colorize(previous, ink, regs, colors, shades)
             # Compare only like-for-like interiors. Look boundaries, changed
             # silhouettes, antialiased strokes and explicit resets are separate.
+            compare = prior_ids is not None and f not in starts
+            counts = cel_paint.stats(
+                previous, ink, result, prior_ids if compare else None, prior_ink, prior_rgba
+            )
             deltas = {}
-            if prior_ids is not None and f not in starts:
-                same = (previous == prior_ids) & (ink == 0) & (prior_ink == 0)
-                difference = np.abs(result[..., :3].astype("i2") - prior_rgb).max(axis=2)
+            if compare:
+                if counts is None:
+                    same = (previous == prior_ids) & (ink == 0) & (prior_ink == 0)
+                    difference = np.abs(
+                        result[..., :3].astype("i2") - prior_rgba[..., :3]
+                    ).max(axis=2)
                 for key, reg in regs.items():
-                    pixels = difference[same & (previous == reg.id)]
-                    peak = int(pixels.max(initial=0))
-                    deltas[key] = dict(
-                        compared=pixels.size,
-                        changed=int(np.count_nonzero(pixels)),
-                        peak=peak if pixels.size else None,
-                    )
+                    if counts is None:
+                        pixels = difference[same & (previous == reg.id)]
+                        n, changed = pixels.size, int(np.count_nonzero(pixels))
+                        peak = int(pixels.max(initial=0))
+                    else:
+                        n, changed, peak = map(int, counts[reg.id, 1:])
+                    deltas[key] = dict(compared=n, changed=changed, peak=peak if n else None)
                     if spec.max_color_delta is not None and (
-                        not pixels.size or peak > spec.max_color_delta
+                        not n or peak > spec.max_color_delta
                     ):
                         raise ValueError(f"Temporal color check failed at frame {f} for {key}")
-            prior_rgb, prior_ink = result[..., :3], ink
+            prior_rgba, prior_ink = result, ink
             if spec.reference:
                 with Image.open(assets.path(spec.reference, f)) as ref:
                     if not np.array_equal(result, np.asarray(ref.convert("RGBA"))):
@@ -250,7 +261,10 @@ def run(recipe, out, reuse=None):
                     look=look.name,
                     temporal=deltas,
                     bridged_pixels=gaps,
-                    pixels={k: int((previous == r.id).sum()) for k, r in regs.items()},
+                    pixels={
+                        k: int(counts[r.id, 0] if counts is not None else (previous == r.id).sum())
+                        for k, r in regs.items()
+                    },
                 )
             )
         write(work / "colors.json", checks)

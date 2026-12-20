@@ -3,17 +3,23 @@
 import numpy as np
 from PIL import ImageChops, ImageFilter
 
+from astrally.direct import review_pixels
+
 from .contours import _contour, _mean_distance
 
 
 def _lines(image):
     # A closing estimates the local paper tone around narrow dark strokes.
     gray = image.convert("L")
-    paper = gray.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.MinFilter(5))
     alpha = image.getchannel("A")
     # Silhouette antialiasing is measured separately. A transparent line-only
     # plate has no solid interior and carries its ink in the alpha channel.
-    interior = alpha.filter(ImageFilter.MinFilter(5))
+    filters = review_pixels.line_filters(gray, alpha)
+    if filters is None:
+        paper = gray.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.MinFilter(5))
+        interior = alpha.filter(ImageFilter.MinFilter(5))
+    else:
+        paper, interior = filters
     if interior.getbbox():
         ink = np.asarray(ImageChops.multiply(ImageChops.subtract(paper, gray), interior))
     else:

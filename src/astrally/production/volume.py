@@ -9,6 +9,7 @@ import numpy as np
 from PIL import Image
 from pydantic import Field
 
+from astrally.direct import mesh_scan
 from astrally.harness.contracts import Vec
 from astrally.movie.project import Record
 from astrally.scripts.compute import available, dispatch
@@ -195,18 +196,43 @@ def fuse(views, masks, center, span, resolution, corrections, *, device="auto"):
     return _surface(field, origin, step)
 
 
+def _triangles(faces):
+    """Expand homogeneous surface nets in native NumPy, preserving fan order."""
+    try:
+        table = np.asarray(faces)
+    except ValueError:  # Mixed polygon sizes.
+        table = None
+    if table is not None and table.ndim == 2 and table.dtype.kind in "iu":
+        if table.shape[1] == 3:
+            return table
+        if table.shape[1] == 4:
+            return table[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 3)
+    return np.array([(f[0], f[i], f[i + 1]) for f in faces for i in range(1, len(f) - 1)])
+
+
 def _visible(mesh, view, size, *, ownership=False):
     """Return the visible triangle vertices and weights at 2x2 subpixel samples."""
     w, h = size
-    xy = view.project(np.asarray(mesh["vertices"]), size) * 2
-    triangles = np.array(
-        [(f[0], f[i], f[i + 1]) for f in mesh["faces"] for i in range(1, len(f) - 1)]
-    )
-    z = np.asarray(mesh["vertices"]) @ np.cross(*view.axes())
+    vertices = np.asarray(mesh["vertices"])
+    xy = view.project(vertices, size) * 2
+    triangles = _triangles(mesh["faces"])
+    z = vertices @ np.cross(*view.axes())
+    tri = xy[triangles]
+    result = mesh_scan.surface(tri, z, triangles, 2 * w, 2 * h, ownership)
+    if result is None:
+        result = _numpy_visibility(tri, z, triangles, w, h)
+    owner, weights = result
+    if ownership:
+        return owner.reshape(2 * h, 2 * w)
+    indices = np.flatnonzero(owner >= 0)
+    pixels = (indices // (4 * w)) * w + (indices % (2 * w)) // 2
+    return pixels, triangles[owner[indices]], weights[indices]
+
+
+def _numpy_visibility(tri, z, triangles, w, h):
     depth = np.full(4 * h * w, np.inf)
     owner = np.full(4 * h * w, -1, dtype=np.int32)
     weights = np.zeros((4 * h * w, 3), dtype=np.float32)
-    tri = xy[triangles]
     lo = np.floor(tri.min(axis=1)).clip(0, [2 * w, 2 * h]).astype(int)
     hi = np.ceil(tri.max(axis=1)).clip(0, [2 * w, 2 * h]).astype(int)
     area = np.prod(hi - lo, axis=1)
@@ -238,11 +264,7 @@ def _visible(mesh, view, size, *, ownership=False):
         visible = distance == depth[pixels]
         owner[pixels[visible]] = ids[visible]
         weights[pixels[visible]] = bary[visible]
-    if ownership:
-        return owner.reshape(2*h,2*w)
-    indices = np.flatnonzero(owner >= 0)
-    pixels = (indices // (4 * w)) * w + (indices % (2 * w)) // 2
-    return pixels, triangles[owner[indices]], weights[indices]
+    return owner, weights
 
 
 def calibrate(mesh, views, masks, artwork, color):

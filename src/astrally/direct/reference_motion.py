@@ -14,6 +14,7 @@ import numpy as np
 
 from astrally.movie.project import read_json, sha256
 
+from . import motion_scan
 from .backends import save
 from .ozz import Rig
 
@@ -104,6 +105,9 @@ def swing(a, b):
 
 
 def globals_at(joints, roots=None, proposed=None):
+    native = motion_scan.globals_at(joints, roots, proposed)
+    if native is not None:
+        return native
     points = []
     rotations = []
     for i, joint in enumerate(joints):
@@ -244,6 +248,7 @@ def pack_motion(bind, m, points, legs, frames, profile):
     wrist_start = None
     knee_min = float("inf")
     ground = profile == "ground-transition"
+    previous = None
     for time, root, targets, palm, front_pinned in frames:
         pos, rot = globals_at(bind.joints, root, targets)
         for side, (_, k, a, _, _) in enumerate(legs):
@@ -257,18 +262,27 @@ def pack_motion(bind, m, points, legs, frames, profile):
             if wrist_start is None:
                 wrist_start = time
             wrist_drift = max(wrist_drift, float(np.linalg.norm(pos[m["wrist_l"]] - palm)))
+        # A fallback mid-clip must retain the last emitted hemisphere.
+        keys = None
+        if previous is not None or not clips[m["pelvis"]]:
+            keys = motion_scan.local_keys(bind.joints, rot, previous)
         for i in m.values():
             j = bind.joints[i]
-            local = rot[i] if j.parent < 0 else product(inverse(rot[j.parent]), rot[i])
-            if clips[i] and np.dot(local, clips[i][-1]["rotation"]) < 0:
-                local = -local
+            if keys is None:
+                local = rot[i] if j.parent < 0 else product(inverse(rot[j.parent]), rot[i])
+                if clips[i] and np.dot(local, clips[i][-1]["rotation"]) < 0:
+                    local = -local
+                rotation = np.clip(unit(local), -1, 1).tolist()
+            else:
+                rotation = keys[i].tolist()
             clips[i].append(
                 dict(
                     time=time,
                     translation=root.tolist() if j.parent < 0 else j.translation,
-                    rotation=np.clip(unit(local), -1, 1).tolist(),
+                    rotation=rotation,
                 )
             )
+        previous = keys
     clip = bind.model_dump()
     clip["duration"] = time
     for j, keys in zip(clip["joints"], clips, strict=True):

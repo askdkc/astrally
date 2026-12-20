@@ -1,0 +1,32 @@
+; A 5x5 min or max separates into the same operation on rows, then columns.
+(defun extreme ((a i64) (b i64) (c i64) (d i64) (e i64) (high bool)) i64
+  (let* ((ab (if (= high (> a b)) a b))
+         (cd (if (= high (> c d)) c d))
+         (four (if (= high (> ab cd)) ab cd)))
+    (if (= high (> four e)) four e)))
+
+(defthm extreme-is-sample ((a i64) (b i64) (c i64) (d i64) (e i64) (high bool))
+  (let ((v (extreme a b c d e high)))
+    (and (or (= v a) (= v b) (= v c) (= v d) (= v e))
+         (if high
+             (and (>= v a) (>= v b) (>= v c) (>= v d) (>= v e))
+             (and (<= v a) (<= v b) (<= v c) (<= v d) (<= v e))))))
+
+; Accumulate one of the five block moments. The two first moments use y=1.
+(defun moment ((sum i64) (x i64) (y i64)) i64
+  (+ sum (* x y)))
+
+(defthm block-fits ((sum i64) (x i64) (y i64))
+  (requires (and (<= 0 sum) (<= sum 4096575) (<= 0 x) (<= x 255) (<= 0 y) (<= y 255)))
+  (and (<= sum (moment sum x y)) (<= (moment sum x y) 4161600)))
+
+; The nearest horizontal hit on a row is sufficient. Once the vertical
+; distance alone reaches best, neither this row nor any later row can win.
+(defun nearer ((best i64) (dx i64) (dy i64)) i64
+  (let ((d (+ (* dx dx) (* dy dy))))
+    (if (< d best) d best)))
+
+(defthm prune-row ((best i64) (dx i64) (dy i64))
+  (requires (and (<= 0 dx) (<= dx 65535) (<= 0 dy) (<= dy 65535)
+                 (<= best (* dy dy))))
+  (= (nearer best dx dy) best))

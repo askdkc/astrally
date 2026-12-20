@@ -47,6 +47,10 @@ def compiled_host(
         "finish_lispect",
         "temporal_parts",
         "muse_rgb",
+        "review_pixels",
+        "mesh_scan",
+        "cel_paint",
+        "motion_scan",
     ],
     log: Path | None = None,
 ) -> Iterator[Path]:
@@ -63,6 +67,10 @@ def compiled_host(
         "finish_lispect",
         "temporal_parts",
         "muse_rgb",
+        "review_pixels",
+        "mesh_scan",
+        "cel_paint",
+        "motion_scan",
     ):
         raise ValueError("unknown packaged host")
     source = Path(__file__).with_name(name + ".mm")
@@ -89,7 +97,15 @@ def compiled_host(
     env = None
     dependencies = []
     bridge = None
-    if name in ("finish_lispect", "temporal_parts", "muse_rgb"):
+    bridges = (
+        "temporal_parts",
+        "muse_rgb",
+        "review_pixels",
+        "mesh_scan",
+        "cel_paint",
+        "motion_scan",
+    )
+    if name == "finish_lispect" or name in bridges:
         source = source.with_name(
             "finish_counts.lisp" if name == "finish_lispect" else name + ".lisp"
         )
@@ -110,12 +126,14 @@ def compiled_host(
         clang = shutil.which("clang")
         if clang:
             dependencies.extend([clang, Path(clang).stat().st_mtime_ns])
-        if name in ("temporal_parts", "muse_rgb"):
+        if name in bridges:
             if not clang:
                 raise RuntimeError(f"{name} requires Clang")
             bridge = source.with_suffix(".c")
             emit = [str(exe), "emit-c", "--shared", "--verified", str(source)]
             flags = [clang, "-O3", "-std=c11", "-shared", "-fPIC", "-x", "c"]
+            if name in ("mesh_scan", "motion_scan"):
+                flags.insert(2, "-ffp-contract=off")
             if header.is_file():
                 flags.extend(["-I", str(header.parent.resolve())])
             dependencies.extend([emit, sha256(bridge)])

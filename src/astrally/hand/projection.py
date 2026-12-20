@@ -6,6 +6,8 @@ from hashlib import sha256
 import numpy as np
 from PIL import Image, ImageFilter
 
+from astrally.direct import mesh_scan
+
 from . import ANGLES, DIGITS, LABELS, names
 from .geometry import hand_region, unit
 
@@ -52,11 +54,19 @@ def raster(points, faces, labels, n, owners=None, face_ids=None, *, perspective=
         if np.any(tris[:, :, 2] <= 0):
             raise ValueError("Hand guide behind camera")
         tris[:, :, 2] = 1 / tris[:, :, 2]
-    lo = np.maximum(np.floor(tris[:, :, :2].min(1)).astype(int), 0)
-    hi = np.minimum(np.ceil(tris[:, :, :2].max(1)).astype(int), (width, height))
     depth = np.full((height, width), np.inf)
     ids = np.full((height, width), 255, np.uint8)
     masks = np.zeros_like(ids)
+    if not mesh_scan.hand(tris, labels, depth, ids, masks, owners, face_ids, perspective):
+        _raster_numpy(tris, labels, depth, ids, masks, owners, face_ids, perspective)
+    depth[ids == 255] = np.nan
+    return depth.astype(np.float32), ids, masks
+
+
+def _raster_numpy(tris, labels, depth, ids, masks, owners, face_ids, perspective):
+    height, width = depth.shape
+    lo = np.maximum(np.floor(tris[:, :, :2].min(1)).astype(int), 0)
+    hi = np.minimum(np.ceil(tris[:, :, :2].max(1)).astype(int), (width, height))
     for j in np.flatnonzero(np.all(hi > lo, axis=1)):
         a, b, c = tris[j]
         dx, dy, dz = b - a
@@ -82,8 +92,6 @@ def raster(points, faces, labels, n, owners=None, face_ids=None, *, perspective=
         ids[region][hit] = label
         if owners is not None:
             owners[region][hit] = face_ids[j]
-    depth[ids == 255] = np.nan
-    return depth.astype(np.float32), ids, masks
 
 
 def visibility(ids, masks, labels):
@@ -114,13 +122,17 @@ def edges(depth, width):
         inner[a] |= np.abs(depth[a] - depth[b]) > 0.002
     # Near tangencies can trigger one isolated depth jump on smooth skin.
     # Suppress the stray ink only. Preserve silhouettes, depth and ID buffers.
+    outer_radius = max(0, round((width - 1) / 2))
+    inner_radius = max(0, round((width * 0.8 - 1) / 2))
+    native = mesh_scan.edges(outline, inner, outer_radius, inner_radius)
+    if native is not None:
+        return Image.fromarray(native)
     y, x = np.nonzero(inner)
     padded = np.pad(inner, 2)
     nearby = sum(padded[y + dy, x + dx].astype(np.uint8) for dy in range(5) for dx in range(5))
     inner[y, x] = nearby >= 3
     ink = Image.new("L", depth.shape[::-1], 255)
-    for mask, weight in ((inner, 0.8), (outline, 1)):
-        radius = max(0, round((width * weight - 1) / 2))
+    for mask, radius in ((inner, inner_radius), (outline, outer_radius)):
         line = Image.fromarray(mask.astype(np.uint8) * 255)
         if radius:
             line = line.filter(ImageFilter.MaxFilter(2 * radius + 1))
