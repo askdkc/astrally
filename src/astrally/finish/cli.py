@@ -11,6 +11,7 @@ def register(sub):
     group = sub.add_parser("finish", help="Paint, composite, conform and master editable shots")
     ops = group.add_subparsers(dest="operation", required=True)
     for name, help_text in [
+        ("voice-preview", "Make local Japanese scratch dialogue with chibi-tts"),
         ("revise", "Apply frame edits to a fresh JSON recipe"),
         ("paint", "Bind ink regions to a scene palette"),
         ("render", "Render an edit to EXR, OTIO, subtitles and PCM stems"),
@@ -28,6 +29,10 @@ def register(sub):
             if name == "revise"
             else ("Existing delivery" if name == "verify" else "New take directory"),
         )
+        if name == "voice-preview":
+            parser.add_argument("--engine", default="chibi-tts")
+            for flag in ("model", "yomi", "yomi-words"):
+                parser.add_argument("--" + flag, required=True, type=Path)
         if name == "revise":
             parser.add_argument("--changes", required=True, type=Path)
         if name in ("paint", "render"):
@@ -55,7 +60,11 @@ def register(sub):
 
 def main(args):
     try:
-        if args.operation == "revise":
+        if args.operation == "voice-preview":
+            from .voice_preview import run
+
+            result = run(args.source, args.out, args.engine, args.model, args.yomi, args.yomi_words)
+        elif args.operation == "revise":
             from .revise import run
 
             result = run(args.source, args.out, args.changes)
@@ -107,4 +116,6 @@ def main(args):
         return 2
     if args.json or not args.quiet:
         print(json.dumps(result, ensure_ascii=False, indent=None if args.json else 2))
+    if args.operation == "voice-preview" and result["status"] == "overrun":
+        return 3
     return 1 if result.get("unexpected") else 0

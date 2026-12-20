@@ -25,6 +25,8 @@
 [60・120fpsの時間検査](DirectRendering.md#vfx)を行い、合成後は目と輪郭に光が漏れないか、
 接触と波紋の時刻が合うかを納品fpsで確認する。
 
+日本語の仮セリフと尺の確認は[試聴用音声](VoicePreview.md)を使う。本番素材は置き換えない。
+
 ## 監督とAstraの分担
 
 ユーザーが選んだ呼び出し元モデルを演出統括に置き（Astra固定ではない）、[演出カット指示と分担票](../.agents/skills/japanimation-workflow/references/director.md)からレイアウト・芝居・二次動作・撮影へ渡す。最終承認は引き続き人間の監督が行う。

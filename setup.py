@@ -52,6 +52,7 @@ GUIDES = [
     "SurfaceHairBSDF",
     "SurfaceProduction",
     "Upscale",
+    "VoicePreview",
     "WorldHarness",
 ]
 

@@ -50,6 +50,7 @@ class Clip(Span):
 class Sound(Span):
     stem: Name
     path: Text
+    preview_only: bool = False
     offset: int = Field(default=0, ge=0)
     delay: int = Field(default=0, ge=0)
     gain: float = Field(default=1, ge=0, le=16, allow_inf_nan=False)

@@ -264,3 +264,5 @@ Fill a fresh [cut sheet](references/cut.md) with the protected detail, actual fr
 chosen and omitted methods, layer handoffs and evidence. Check the performance alone, then
 restore camera, base composite and effects separately. Diagnose the first failing layer, revisit
 all uses and replay the revised cut. Keep these working notes out of blind review.
+
+For Japanese scratch dialogue and timing, use `astrally finish voice-preview` (see [Voice Preview](../../../docs/VoicePreview.md)). Listen before changing performance timing; never treat scratch voices or cue windows as final dialogue or phoneme timings.

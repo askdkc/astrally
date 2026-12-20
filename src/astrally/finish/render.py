@@ -50,6 +50,8 @@ def run(
         assets = assets_type(recipe, work, reuse)
         edit = Edit.model_validate(assets.sources)
         edit.check()
+        if not proxy and any(s.preview_only for s in edit.audio):
+            raise ValueError("Scratch dialogue can only be used with finish render --proxy")
         size = edit.proxy_size if proxy else edit.size
         if not size or size[0] * edit.size[1] != size[1] * edit.size[0]:
             raise ValueError("Expected matching proxy and master aspect ratios")
