@@ -31,6 +31,8 @@ def test_skychime_retime_and_coverage():
     for e in changes:
         assert e["frame"] == 1673 and e["seconds"] == "1673/60"
         assert e["source_frame"] == 76 and e["previous"] == "rear" and e["cel"] == "profile"
+        assert e["compare_frame"] == 3346
+        assert e["compare_display"] == dict(displayed=True, displayed_source_frame=76)
         assert e["window"] == [1661, 1686] and e["compare_window"] == [3322, 3372]
     assert timeline.locate(1672)["source_frame"] == 75
     assert timeline.locate(1673)["source_frame"] == 76
@@ -278,3 +280,37 @@ def test_capture_pinned_native_ids(tmp_path, drawing):
     path.write_text("{}")
     with pytest.raises(ValueError, match="Changed source report"):
         event_review.command(command(tmp_path, "bad"))
+
+
+def test_compare_clock_sees_a_cel_skipped_at_primary_rate(tmp_path):
+    plan = dict(
+        ticks_per_second=240, fps=60, compare_fps=120,
+        shots=[dict(id="cut", start=0, end=12, segments=[
+            dict(until=12, source="turn", camera="arc", first=0, stop=12),
+        ])],
+        exposures=[
+            dict(source="turn", character="lead", part="head", frame=n, cel=cel)
+            for n, cel in [(0, "A"), (2, "B"), (4, "A")]
+        ],
+    )
+    write(tmp_path / "plan.json", plan)
+    for folder, colors in [("slow", [0, 0, 0]), ("fast", [0, 255, 0, 0, 0, 0])]:
+        root = tmp_path / folder
+        root.mkdir()
+        for i, color in enumerate(colors):
+            Image.new("RGB", (8, 8), (color, color, color)).save(root / f"frame-{i:06d}.png")
+    result = event_review.command(args(
+        "review-events", tmp_path / "plan.json", tmp_path / "out",
+        "--frames", tmp_path / "slow", "--compare", tmp_path / "fast",
+    ))
+    data = read_json(Path(result["report"]))
+    event = next(e for e in data["events"] if e.get("cel") == "B")
+    assert not event["displayed"] and event["displayed_source_frame"] == 4
+    assert event["compare_display"] == dict(displayed=True, displayed_source_frame=2)
+    assert data["clock_comparison"] == dict(pairs=3, mismatched=[])
+    slow = data["samples"][1]
+    fast = data["compare_samples"][1]
+    assert (slow["seconds"], slow["source_frame"], slow["cels"][0]["cel"]) == ("1/60", 4, "A")
+    assert (fast["seconds"], fast["source_frame"], fast["cels"][0]["cel"]) == ("1/120", 2, "B")
+    assert fast["cels"][0]["since"] == 2
+    assert (fast["cut"], fast["source"], fast["camera"]) == ("cut", "turn", "arc")

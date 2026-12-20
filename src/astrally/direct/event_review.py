@@ -127,7 +127,10 @@ def inspect(work, timeline, report, frames, compare, sources, source_pins):
                 for j in range(first if n == a else n * scale, min(stop, (n + 1) * scale)):
                     other = read(compare, j, expected=size)
                     other_rows.append(
-                        dict(frame=j, **adjacency(j, other_edits, last_other, other, high))
+                        dict(
+                            **timeline.locate(j, compare=True),
+                            **adjacency(j, other_edits, last_other, other, high),
+                        )
                     )
                     if j == n * scale and pic.tobytes() != other.tobytes():
                         mismatches.append(n)

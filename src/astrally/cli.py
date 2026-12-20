@@ -44,6 +44,12 @@ def _a11y_from_args(args: argparse.Namespace) -> CLIOptions:
     )
 
 
+def cmd_verify(args: argparse.Namespace) -> int:
+    from astrally.direct.verify import command
+
+    return command(args)
+
+
 def cmd_build(args: argparse.Namespace) -> int:
     """Build a character from a spec file or preset."""
     if args.spec and Path(args.spec).suffix.lower() == ".sculta":
@@ -585,6 +591,15 @@ def main() -> int:
         help="Which presets to list: all, character, or body (default: all)",
     )
     list_presets_parser.set_defaults(func=cmd_list_presets)
+
+    verify = subparsers.add_parser("verify", help="Check every display sample of an event plan")
+    verify.add_argument("plan", type=Path, help="JSON plan for direct review-events")
+    verify.add_argument("--trace", type=Path, help="Also check a complete JSONL sample trace")
+    verify.add_argument("--review", type=Path, help="Also check a saved review-events report.json")
+    verify.add_argument("--out", type=Path, help="New directory for evidence and Lispect source")
+    verify.add_argument("--lispect", nargs="?", const="lispect", metavar="EXE",
+                        help="Require a Lispect proof using EXE or lispect on PATH")
+    verify.set_defaults(func=cmd_verify)
 
     # verify-rig
     verify_rig_parser = subparsers.add_parser(

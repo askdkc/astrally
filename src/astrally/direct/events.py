@@ -218,15 +218,23 @@ class Timeline:
                     source_frame=key.frame,
                 )
 
-    def locate(self, frame: int) -> Data:
-        tick = frame * self.step
-        idx = bisect_right(self.starts, tick) - 1
+    def locate(self, frame: int, *, compare: bool = False) -> Data:
+        start, end = (self.compare_start, self.compare_end) if compare else (self.start, self.end)
+        if type(frame) is not int or not start <= frame < end:
+            raise ValueError(f"Expected an integer frame in [{start}, {end})")
+        scale = self.multiple if compare else 1
+        # Boundaries are integer ticks. Retain the full numerator for the retime.
+        numerator = frame * self.step.numerator
+        denominator = self.step.denominator * scale
+        idx = bisect_right(self.starts, numerator // denominator) - 1
         cut, seg = self.parts[idx]
-        row = dict(cut=cut.id, frame=frame, seconds=str(frame / self.fps))
+        seconds = Fraction(frame * self.fps.denominator, self.fps.numerator * scale)
+        row = dict(cut=cut.id, frame=frame, seconds=str(seconds))
         if seg:
             start = self.starts[idx]
             speed = Fraction(seg.stop - seg.first, seg.until - start)
-            number = seg.first + int((tick - start) * speed)
+            offset = numerator - start * denominator
+            number = seg.first + offset * speed.numerator // (denominator * speed.denominator)
             cels = []
             for keys in self.tracks.get(seg.source, {}).values():
                 pos = bisect_right(keys, number, key=lambda k: k.frame)
@@ -271,25 +279,30 @@ class Timeline:
     def _display(self, event):
         origin = bisect_right(self.starts, Fraction(event["tick"])) - 1
         event["cut"] = self.parts[origin][0].id
-        frame = event["frame"]
-        event["displayed"] = self.start <= frame < self.end
-        if not event["displayed"]:
-            return
-        sample = self.locate(frame)
-        sampled = bisect_right(self.starts, frame * self.step) - 1
-        if sampled != origin:
-            event["displayed"] = False
-            event["sampled_cut"] = sample["cut"]
-            return
+        event.update(self._display_at(event, origin, compare=False))
+        if self.multiple > 1:
+            event["compare_display"] = self._display_at(event, origin, compare=True)
+
+    def _display_at(self, event, origin, *, compare):
+        frame = event["compare_frame" if compare else "frame"]
+        start, end = (self.compare_start, self.compare_end) if compare else (self.start, self.end)
+        if not start <= frame < end:
+            return dict(displayed=False)
+        tick = frame * self.step / (self.multiple if compare else 1)
+        sample = self.locate(frame, compare=compare)
+        if bisect_right(self.starts, tick) - 1 != origin:
+            return dict(displayed=False, sampled_cut=sample["cut"])
+        result = dict(displayed=True)
         if "source_frame" in event:
-            event["displayed_source_frame"] = sample.get("source_frame")
-            event["displayed"] = sample.get("source") == event["source"] and any(
+            result["displayed_source_frame"] = sample.get("source_frame")
+            result["displayed"] = sample.get("source") == event["source"] and any(
                 all(c[k] == event[k] for k in ("character", "part", "cel"))
                 and c["since"] == event["source_frame"]
                 for c in sample.get("cels", [])
             )
-        if "until" in event and frame * self.step >= event["until"]:
-            event["displayed"] = False
+        if "until" in event and tick >= event["until"]:
+            result["displayed"] = False
+        return result
 
     def report(self):
         def coverage(events):
