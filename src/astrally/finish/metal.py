@@ -81,6 +81,18 @@ def validate(frame):
 
 
 def verify(half, saved, previous):
+    # A positive RGB sample and one changed component settle both predicates.
+    # Keep lossless EXR verification even when no global scan is necessary.
+    if (
+        saved.shape == half.shape
+        and saved.dtype == half.dtype == np.float16
+        and (previous is None or (previous.shape == half.shape and previous.dtype == half.dtype))
+        and np.any(half[0, :32, :3] > 0)
+        and (previous is None or np.any(half[0, :32] != previous[0, :32]))
+    ):
+        if not np.array_equal(half.view("H"), saved.view("H")):
+            raise ValueError("EXR channel verification failed")
+        return False, False
     (positive, zero, different, corrupt), _ms = scan(half, saved, previous)
     if corrupt:
         raise ValueError("EXR channel verification failed")

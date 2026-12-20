@@ -68,6 +68,51 @@ and check that the live GPU tests ran. Compare wall time over the same
 fixed captures, including decode and verification. Separate cold startup
 from repeated reviews.
 
+## Lispect Metal kernels for finishing and silhouettes
+
+Use Apple silicon, Clang, Z3 and a Lispect checkout with integer vector
+lanes, bounded minima and the shared Metal runtime. Run these commands from the Astrally directory.
+
+```sh
+make -C ../lispect bootstrap
+export LISPECT="$PWD/../lispect/target/selfhost/lispect"
+export LISPECT_RUNTIME_DIR="$PWD/../lispect/compiler"
+ASTRALLY_TEST_LISPECT_METAL=1 .venv/bin/python -m pytest -q tests/test_lispect_metal.py
+.venv/bin/astrally finish render CUT.json NEW_MASTER --device metal
+```
+
+The native host cache includes the compiler, runtime header, kernel sources
+and Objective-C++ bridge. Lispect emits the checked Metal host code on a
+cache miss. The compiler checks integer bounds, buffer accesses and reduction
+limits. Tests cover the host-side packing, round-to-even thresholds, EXR
+bytes and scores. When no compiler is configured, the Metal builds prefer
+the active virtual environment's Lispect executable.
+
+For contiguous float32 RGBA frames with 65,536 to 268,435,456 pixels, Metal
+checks the half range, counts RGB excursions and predicts rounded alpha
+in one pass. After saving, Astrally checks the stored RGBA words, including
+alpha, and tests for black and duplicate frames. A positive sample and an
+early difference allow a CPU comparison of the complete stored frame.
+The report field `lispect_metal_frames` counts accelerated master frames.
+The normal MLX device check still applies. Missing Lispect support triggers
+a warning and CPU checks. A failed dispatch or corrupt EXR stops the take.
+CPU remains the default finish device.
+
+For silhouette comparison, matching horizontal runs on consecutive rows
+become exact rectangles. A Lispect minimum over those rectangles gives
+the squared distance to the closest covered pixel. Batches with at least
+4096 queries can skip the local edge search. Smaller batches use the local
+search first. The compressed path supports up to 4096 rectangles, 2²²
+queries, 2²⁸ pairs and dimensions up to 32767. Other masks retain the
+existing search and exact fallback. In `auto`, a parallel ARM CPU loop
+handles compact jobs up to 16 million pairs. Explicit `metal` uses the
+generated GPU loop for eligible batches. The original `cpu` route remains
+available for comparisons. All paths preserve the final reduction order.
+
+Run `.venv/bin/python -B ../lispect/bench/astrally/metal.py` to compare the
+original CPU path, parallel CPU rectangle search and Metal on identical
+inputs, including a three-frame finish and full two-way silhouette scores.
+
 ## Lispect acceleration for image review
 
 For images of at least 65,536 pixels, Astrally can use a cached native CPU

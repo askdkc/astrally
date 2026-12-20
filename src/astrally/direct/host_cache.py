@@ -46,6 +46,7 @@ def compiled_host(
         "finish_counts",
         "finish_lispect",
         "finish_metal",
+        "edge_metal",
         "temporal_parts",
         "muse_rgb",
         "review_pixels",
@@ -71,6 +72,7 @@ def compiled_host(
         "finish_counts",
         "finish_lispect",
         "finish_metal",
+        "edge_metal",
         "temporal_parts",
         "muse_rgb",
         "review_pixels",
@@ -122,6 +124,8 @@ def compiled_host(
     kernels = ()
     if name == "finish_metal":
         kernels = tuple(source.with_name(k + ".lisp") for k in ("finish_range", "finish_check"))
+    elif name == "edge_metal":
+        kernels = (source.with_name("edge_min.lisp"),)
     if name == "finish_lispect" or name in bridges or kernels:
         if not kernels:
             source = source.with_name(
