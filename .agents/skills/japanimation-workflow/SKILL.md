@@ -273,3 +273,6 @@ restore camera, base composite and effects separately. Diagnose the first failin
 all uses and replay the revised cut. Keep these working notes out of blind review.
 
 For Japanese scratch dialogue and timing, use `astrally finish voice-preview` (see [Voice Preview](../../../docs/VoicePreview.md)). Listen before changing performance timing; never treat scratch voices or cue windows as final dialogue or phoneme timings.
+
+### Intent and motion gates
+Before converting a director revision into a generated picture, movement, or animation rig change, call the verbatim intent preflight and honor its disposition. Use astrally_intent_preflight or astrally agent preflight; ask the returned question before a blocked edit. Carry pending approvals across turns. For locomotion use garment-independent joint centers and all-frame world-space gait evidence; follow docs/DirectorIntentGuard.md.

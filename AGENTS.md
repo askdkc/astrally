@@ -27,6 +27,8 @@ Use multiple independent reviewers where available across the existing
 review stages. Keep technical results, reviewer findings, Astra's judgment,
 the user's board GO and final acceptance separate.
 
+Use the [intent and rig preflight](docs/DirectorIntentGuard.md) before converting director feedback into edits. Questions are never executable prompts. Carry pending approval gates forward.
+
 Follow the [JAPANIMATION workflow](docs/JAPANIMATION-WORKFLOW.md#監督とastraの分担).
 Preserve one editable world and stable asset identities across cuts.
 Develop general fixes separately from film revisions. Test upgrades on

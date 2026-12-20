@@ -188,6 +188,9 @@ def register(sub: argparse._SubParsersAction[Any]) -> None:
     )
     motion.add_argument("--edit", type=Path, help="Pinned single-shot Japanimation cut.json")
     motion.add_argument("--project", type=Path, default=Path.cwd(), help="Camera and pin root")
+    _motion_director_request(motion)
+    motion.add_argument("--gait-evidence", type=Path,
+                        help="Reject a locomotion revision if supplied evidence does not pass for this recipe")
     motion.add_argument(
         "--guides-only", action="store_true", help="Preflight hair geometry without painting frames"
     )
@@ -238,6 +241,10 @@ def register(sub: argparse._SubParsersAction[Any]) -> None:
     vfx.add_argument("take120", type=Path)
     vfx.add_argument("--png", action="store_true", help="Use plain frame-NNNNNN.png directories")
     vfx.add_argument("--max-pulse", type=float, help="Maximum local luma pulse in 8-bit codes")
+    gait = ops.add_parser("gait-audit", help="Check evaluated rig joints, foot rockers and support")
+    gait.add_argument("evidence", type=Path, help="World-space gait evidence JSON")
+    gait.add_argument("--source", type=Path, required=True, help="Saved rig or animation which produced the evidence")
+    gait.set_defaults(func=main)
     motion = ops.add_parser(
         "reference-motion", help="Stage unarmed humanoid reference motion for C++ and Metal"
     )
@@ -254,6 +261,7 @@ def register(sub: argparse._SubParsersAction[Any]) -> None:
     )
     motion.add_argument("--rig", type=Path, help="Unanimated ozz target bind rig and skin weights")
     motion.add_argument("--joint-map", type=Path, help="Target semantic joint-name to index JSON")
+    _motion_director_request(motion)
     sandbox = ops.add_parser("sandbox", help="Author a local C++ / Metal scene or effect")
     actions = sandbox.add_subparsers(dest="action", required=True)
     for name in ("init", "run"):
@@ -343,6 +351,26 @@ def register(sub: argparse._SubParsersAction[Any]) -> None:
             _shutter(op, 0)
 
 
+def _motion_director_request(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--director-task", help="Verbatim director request for a motion/rig change")
+    parser.add_argument("--director-target", help="Already verified rig and frame/clip identity")
+    parser.add_argument("--prior-task", help="Previous verbatim instruction if awaiting approval")
+
+
+def _preflight_motion(args: argparse.Namespace) -> int | None:
+    task = getattr(args, "director_task", None)
+    if task is None and not (getattr(args, "director_target", None) or getattr(args, "prior_task", None)):
+        return None
+    from astrally.harness.intent import assess
+
+    decision = assess(task or "", operation="movement", target=args.director_target,
+                      prior_task=args.prior_task)
+    if decision["dispatch"]:
+        return None
+    print(json.dumps(decision, indent=2, ensure_ascii=False))
+    return 3
+
+
 def main(args: argparse.Namespace) -> int:
     from . import workflow
     from .backends import native, save
@@ -351,6 +379,16 @@ def main(args: argparse.Namespace) -> int:
     try:
         op = args.operation
         result: dict[str, Any]
+        if op == "gait-audit":
+            from astrally.rigs.gait_audit import audit_source
+
+            result = audit_source(args.evidence, args.source)
+            print(json.dumps(result, indent=2))
+            return {"technical_pass": 0, "reject": 1, "diagnostic_only": 3}[result["status"]]
+        if op in ("motion", "reference-motion"):
+            halted = _preflight_motion(args)
+            if halted is not None:
+                return halted
         if op == "inbetween":
             from . import rife
 
@@ -374,6 +412,13 @@ def main(args: argparse.Namespace) -> int:
         elif op == "motion":
             from . import motion
 
+            if args.gait_evidence is not None:
+                from astrally.rigs.gait_audit import audit_source
+
+                evidence = audit_source(args.gait_evidence, args.recipe)
+                if evidence["status"] != "technical_pass":
+                    print(json.dumps(evidence, indent=2))
+                    return 1
             result = motion.command(args)
         elif op == "review-events":
             from . import event_review

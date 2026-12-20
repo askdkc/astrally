@@ -10,22 +10,28 @@ import sys
 from astrally.docs import japanimation
 from astrally.docs.production import agent_context, production_root
 from astrally.docs.scene import scene_skills
+from astrally.harness.intent import OPERATIONS, assess
 
 
 def dispatch(args: argparse.Namespace) -> int:
     try:
-        context = agent_context()
         if args.action == "context":
-            print(json.dumps(context, ensure_ascii=False))
+            print(json.dumps(agent_context(), ensure_ascii=False))
             return 0
+        disposition = assess(args.task, operation=args.operation, target=args.target,
+                             prior_task=args.prior_task)
+        if args.action == "preflight" or not disposition["dispatch"]:
+            print(json.dumps(disposition, ensure_ascii=False))
+            return 0 if disposition["dispatch"] else 3
         command = args.program
         if command[:1] == ["--"]:
             command = command[1:]
         if not command:
             raise ValueError("Supply an agent command after --")
         payload = {
-            "agent_context": context,
-            "task": args.task,
+            "agent_context": agent_context(),
+            "task": disposition["task"],
+            "intent_guard": disposition,
             "scene_skills": scene_skills({"task": args.task}, args.genre),
         }
         if args.japanimation_character:
@@ -47,8 +53,14 @@ def register(commands: argparse._SubParsersAction) -> None:
         "context", help="Print production instructions, SOUL, skills and prompts as JSON"
     )
     context.set_defaults(func=dispatch)
-    run = actions.add_parser("run", help="Start an explicit agent with the complete brief on stdin")
-    run.add_argument("--task", required=True, help="Production request for the agent")
+    preflight = actions.add_parser("preflight", help="Check a verbatim request without starting an agent")
+    run = actions.add_parser("run", help="Start an explicit agent only after request preflight")
+    for parser in (preflight, run):
+        parser.add_argument("--task", required=True, help="The director's verbatim request, not a rewrite")
+        parser.add_argument("--target", help="Already verified cut/frame or candidate ID; never guess")
+        parser.add_argument("--operation", choices=OPERATIONS, default="auto")
+        parser.add_argument("--prior-task", help="Earlier verbatim line-art approval gate, while still pending")
+        parser.set_defaults(func=dispatch)
     run.add_argument(
         "--japanimation-character",
         action="store_true",
@@ -56,4 +68,3 @@ def register(commands: argparse._SubParsersAction) -> None:
     )
     run.add_argument("--genre", action="append", help="Override scene selection, repeatable")
     run.add_argument("program", nargs=argparse.REMAINDER, help="-- PROGRAM [ARG ...]")
-    run.set_defaults(func=dispatch)

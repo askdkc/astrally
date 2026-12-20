@@ -605,6 +605,23 @@ def create_server(root: Path, *, allow_finish_render: bool = False):
         return compact({**cards, **documents})
 
     @server.tool(annotations=readonly, structured_output=False)
+    def astrally_intent_preflight(
+        task: Annotated[str, Field(min_length=1, max_length=32000)],
+        operation: Literal["auto", "diagnose", "line-art", "color", "animation", "movement", "rig", "replace", "production"] = "auto",
+        target: Annotated[str, Field(max_length=200)] | None = None,
+        prior_task: Annotated[str, Field(max_length=32000)] | None = None,
+    ) -> str:
+        """Check a verbatim director revision before creating or changing anything.
+
+        Forward a clarification question to the director without generating.
+        For inspect_only, explain the evidence without changing the work.
+        Never infer a target or drop a pending line-art approval request.
+        """
+        from astrally.harness.intent import assess
+
+        return compact(assess(task, operation=operation, target=target, prior_task=prior_task))
+
+    @server.tool(annotations=readonly, structured_output=False)
     def astrally_guide(name: str = "", query: Annotated[str, Field(max_length=120)] = "") -> str:
         """List guides, read one by name or find a literal phrase in one or all (up to 8 hits)."""
         return guide_lookup(guides, name, query)

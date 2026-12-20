@@ -133,6 +133,8 @@ astrally docs japanimation --source manaimovie
 MCPの `astrally_japanimation`（`{"plan":["character-modeling"]}`）では `character_prompt` に全文が入る。
 表示が途中で切れたら原文を開く。設定指示書だけが必要な場合は `--plan model-sheet` を使う。
 
+修正の原文は [意図・リグ確認](DirectorIntentGuard.md) に先に通す。質問と観察は制作指示に置き換えず、曖昧さがあれば確認して止める。
+
 外部の制作AIを起動する場合は `astrally agent run --japanimation-character --task "人物別の依頼内容" -- PROGRAM`
 を使う。`PROGRAM` には依頼先のコマンドを指定する。標準入力のJSONに依頼内容 `task` と作業指示全文
 `character_prompt` が入る。独立審査の担当にはこの制作依頼を転送しない。

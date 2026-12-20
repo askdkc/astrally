@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -413,6 +414,7 @@ def test_stdio(tmp_path):
     params = StdioServerParameters(
         command=sys.executable,
         args=["-B", "-m", "astrally.cli", "mcp", "--root", str(tmp_path)],
+        env={"PYTHONPATH": os.environ["PYTHONPATH"]} if "PYTHONPATH" in os.environ else None,
     )
 
     async def exercise():
@@ -423,6 +425,7 @@ def test_stdio(tmp_path):
                 "astrally_context",
                 "astrally_plan",
                 "astrally_japanimation",
+                "astrally_intent_preflight",
                 "astrally_guide",
                 "astrally_shot",
                 "astrally_fit",
@@ -443,6 +446,18 @@ def test_stdio(tmp_path):
             )
             resource = (await client.list_resources()).resources[0]
             assert str(resource.uri) == "astrally://agent/context"
+            unsafe = await client.call_tool("astrally_intent_preflight", {
+                "task": "How do those 4 fingers connect?", "operation": "line-art",
+            })
+            assert not unsafe.isError
+            question = json.loads(unsafe.content[0].text)
+            assert question["status"] == "clarification_required" and question["question"]
+            ready = await client.call_tool("astrally_intent_preflight", {
+                "task": "まずは線画を出して確認取れ", "target": "A05 f813",
+            })
+            assert not ready.isError
+            assert json.loads(ready.content[0].text)["operation"] == "line-art"
+
             result = await client.read_resource(resource.uri)
             assert json.loads(result.contents[0].text) == agent_context()
 

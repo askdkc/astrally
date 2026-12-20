@@ -235,3 +235,6 @@ Nocturne cannot fit an arbitrary photograph, certify a character or simulate a g
 5. Report integrity, technical results, likeness, motion and art direction separately. When `awaiting_independent_review`, set `review_file` to the independent reviewer’s JSON file and submit it with `python -m astrally.production review "$job" "$review_file"`. Keep required human decisions pending until received. Recheck `status` and `verify` after each handoff. A nonzero verification result means the evidence needs investigation. Integrity checks alone cannot grant artistic approval.
 
 Return the selected revision, paths to editable and rendered evidence, measured improvements, remaining gates, N/A reasons and the next concrete repair if blocked. The proof stays local. No publication is implied.
+
+### Intent and motion gates
+Before converting a director revision into a generated picture, movement, or animation rig change, call the verbatim intent preflight and honor its disposition. Use astrally_intent_preflight or astrally agent preflight; ask the returned question before a blocked edit. Carry pending approvals across turns. For locomotion use garment-independent joint centers and all-frame world-space gait evidence; follow docs/DirectorIntentGuard.md.

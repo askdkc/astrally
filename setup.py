@@ -22,6 +22,7 @@ GUIDES = [
     "CharacterComparison",
     "CharacterFidelity",
     "DirectRendering",
+    "DirectorIntentGuard",
     "EventReview",
     "EyeCatalogMetal",
     "FiberProduction",
