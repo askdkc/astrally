@@ -32,3 +32,13 @@
   (let ((r (stroke-radius outline jump nearby outer inner)))
     (and (= (>= r 0) (or outline (and jump (>= nearby 3))))
          (<= r outer) (or (not outline) (= r outer)))))
+
+; Clamp the two sample taps to the last pixel centre on a cropped mask.
+(defun tap ((index i64) (extent i64)) i64
+  (if (< index 0) 0 (if (>= index extent) (- extent 1) index)))
+
+(defthm bounded-tap ((index i64) (extent i64))
+  (requires (> extent 0))
+  (let ((i (tap index extent)))
+    (and (<= 0 i) (< i extent)
+         (or (< index 0) (>= index extent) (= i index)))))

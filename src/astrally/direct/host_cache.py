@@ -51,6 +51,9 @@ def compiled_host(
         "mesh_scan",
         "cel_paint",
         "motion_scan",
+        "placements",
+        "mesh_check",
+        "layer_scan",
     ],
     log: Path | None = None,
 ) -> Iterator[Path]:
@@ -71,6 +74,9 @@ def compiled_host(
         "mesh_scan",
         "cel_paint",
         "motion_scan",
+        "placements",
+        "mesh_check",
+        "layer_scan",
     ):
         raise ValueError("unknown packaged host")
     source = Path(__file__).with_name(name + ".mm")
@@ -104,6 +110,9 @@ def compiled_host(
         "mesh_scan",
         "cel_paint",
         "motion_scan",
+        "placements",
+        "mesh_check",
+        "layer_scan",
     )
     if name == "finish_lispect" or name in bridges:
         source = source.with_name(
@@ -132,8 +141,18 @@ def compiled_host(
             bridge = source.with_suffix(".c")
             emit = [str(exe), "emit-c", "--shared", "--verified", str(source)]
             flags = [clang, "-O3", "-std=c11", "-shared", "-fPIC", "-x", "c"]
-            if name in ("mesh_scan", "motion_scan"):
+            if name in ("mesh_scan", "motion_scan", "placements", "layer_scan"):
                 flags.insert(2, "-ffp-contract=off")
+            if name == "mesh_check":
+                import sysconfig
+
+                include = Path(sysconfig.get_path("include"))
+                if not (include / "Python.h").is_file():
+                    raise RuntimeError("CPython headers unavailable")
+                flags.extend(["-I", str(include)])
+                if sys.platform == "darwin":
+                    flags.extend(["-undefined", "dynamic_lookup"])
+                dependencies.extend([sys.version, sysconfig.get_config_var("SOABI")])
             if header.is_file():
                 flags.extend(["-I", str(header.parent.resolve())])
             dependencies.extend([emit, sha256(bridge)])

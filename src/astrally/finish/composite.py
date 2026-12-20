@@ -5,6 +5,7 @@ from typing import Literal
 import numpy as np
 from pydantic import Field, FiniteFloat
 
+from astrally.direct import layer_scan
 from astrally.movie.project import Name, Record, Text
 
 
@@ -75,6 +76,9 @@ def read(path):
         or src.dtype not in (np.uint8, np.uint16)
     ):
         raise ValueError(f"Expected RGB(A) PNG or linear EXR: {path}")
+    native = layer_scan.decode(src)
+    if native is not None:
+        return native
     rgba = cv2.cvtColor(src, cv2.COLOR_BGRA2RGBA if src.shape[2] == 4 else cv2.COLOR_BGR2RGBA)
     p = rgba.astype("f") / np.iinfo(src.dtype).max
     p[..., :3] = linear(p[..., :3])
@@ -95,6 +99,9 @@ def save_exr(path, rgba):
 
 
 def blend(a, b, weight, *, over=False):
+    native = layer_scan.blend(a, b, weight, over)
+    if native is not None:
+        return native
     wa, wb = a[..., 3:], b[..., 3:] * weight
     wa = wa * (1 - wb if over else 1 - weight)
     alpha = wa + wb

@@ -65,6 +65,9 @@ def foreground(view, art):
 
 def _sample(field, xy, outside=0.0):
     """Bilinear sampling. Pixels outside a crop give no constraint."""
+    native = mesh_scan.sample(field, xy, outside)
+    if native is not None:
+        return native
     h, w = field.shape
     x, y = xy.T
     inside = (x >= 0) & (x < w) & (y >= 0) & (y < h)

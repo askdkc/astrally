@@ -8,6 +8,7 @@ from PIL import Image
 
 from astrally.movie.project import fingerprint, read_json, sha256
 
+from . import layer_scan
 from .backends import Data
 from .pose import Rig, Segment, unit
 from .timeline import Timeline
@@ -124,19 +125,24 @@ class Passes:
     def add(self, name, layer, segment: Segment, depth, art, rigid):
         obj = self.ids[name]
         mask = np.asarray(layer.getchannel("A")) >= 128
+        self.current[name] = (segment, art)
+        transform = None
+        if rigid and name in self.previous and self.last is not None:
+            old, prior = self.previous[name]
+            if prior == art:
+                transform = old.base, segment.base, unit(old.angle - segment.angle)
+        if layer_scan.add(self, mask, obj, depth, transform):
+            return
         self.parts[mask] = obj
         self.depth[mask] = depth
         self.invalid[mask] = True
         self.motion[mask] = 0
-        self.current[name] = (segment, art)
-        if not rigid or name not in self.previous or self.last is None:
+        if transform is None:
             return
-        old, prior = self.previous[name]
-        if prior != art:
-            return
+        origin, base, rotation = transform
         y, x = np.nonzero(mask)
         here = x + 0.5 + 1j * (y + 0.5)
-        prev = old.base + (here - segment.base) * unit(old.angle - segment.angle)
+        prev = origin + (here - base) * rotation
         self.motion[y, x, 0] = (prev - here).real
         self.motion[y, x, 1] = (prev - here).imag
         u, v = np.floor(prev.real).astype(int), np.floor(prev.imag).astype(int)

@@ -15,7 +15,7 @@ def library():
         with compiled_host("motion_scan") as binary:
             lib = ct.CDLL(str(binary))
         ptr = ct.c_void_p
-        lib.swept_candidates.argtypes = [ct.c_int, *([ptr] * 4), ct.c_double, ptr]
+        lib.swept_candidates.argtypes = [ct.c_int, *([ptr] * 4), ct.c_double, ct.c_int, ptr]
         lib.pose_globals.argtypes = [ct.c_int, *([ptr] * 5)]
         lib.pose_keys.argtypes = [ct.c_int, *([ptr] * 4)]
         return lib
@@ -23,7 +23,7 @@ def library():
         return None
 
 
-def survivors(p, q, cloth, old, tri, found, thickness):
+def survivors(p, q, cloth, old, tri, found, thickness, *, precise=False):
     lib = library()
     if lib is None:
         return found
@@ -45,7 +45,7 @@ def survivors(p, q, cloth, old, tri, found, thickness):
     buffers = [np.require(x, requirements=["C", "A"]) for x in (p, q, cloth[faces], old[faces])]
     keep = np.empty(len(found), np.uint8)
     if lib.swept_candidates(
-        len(found), *(x.ctypes.data for x in buffers), thickness, keep.ctypes.data
+        len(found), *(x.ctypes.data for x in buffers), thickness, precise, keep.ctypes.data
     ):
         return found
     return [k for k, ok in zip(found, keep, strict=True) if ok]

@@ -24,3 +24,12 @@
   (if (and has-key negative-dot) -1 1))
 
 (defthm first-key ((negative-dot bool)) (= (key-sign false negative-dot) 1))
+
+; A quadratic Bernstein curve stays in the convex hull of its coefficients.
+; Retain uncertain faces for the precise solver, including a zero at either end.
+(defun stable-axis ((a i64) (b i64) (c i64)) bool
+  (or (and (> a 0) (> b 0) (> c 0)) (and (< a 0) (< b 0) (< c 0))))
+
+(defthm zero-in-hull ((a i64) (b i64) (c i64))
+  (= (not (stable-axis a b c))
+     (and (or (<= a 0) (<= b 0) (<= c 0)) (or (>= a 0) (>= b 0) (>= c 0)))))

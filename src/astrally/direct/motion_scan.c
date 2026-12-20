@@ -5,8 +5,35 @@
 // intersecting intervals. Refuse to cull outside the numerical budget.
 static int64_t microns(double x) { return (int64_t)(x * 1000000.0); }
 
+// Each component of the moving normal is a quadratic in time. Only
+// cull if a component stays clear of zero throughout the sweep. The
+// margin also excludes ill-conditioned Gram determinants in nearest().
+static int sign_outside(double x, double margin) {
+    return x > margin ? 1 : x < -margin ? -1 : 0;
+}
+
+static int stable_face(const double *a, const double *b) {
+    double u[3], v[3], r[3], s[3], size = 1;
+    for (int k = 0; k < 3; ++k) {
+        u[k] = a[k+3]-a[k]; v[k] = a[k+6]-a[k];
+        r[k] = b[k+3]-b[k]; s[k] = b[k+6]-b[k];
+        size += u[k]*u[k]+v[k]*v[k]+r[k]*r[k]+s[k]*s[k];
+    }
+    double margin = 1e-7*size;
+    for (int i = 0; i < 3; ++i) {
+        int j = (i+1)%3;
+        double first = u[i]*v[j]-u[j]*v[i];
+        double last = r[i]*s[j]-r[j]*s[i];
+        double mid = 0.5*(u[i]*s[j]-u[j]*s[i]+r[i]*v[j]-r[j]*v[i]);
+        int64_t ok;
+        if (!lispect_call_stable_axis(sign_outside(first,margin),sign_outside(mid,margin),
+                                      sign_outside(last,margin),&ok) && ok) return 1;
+    }
+    return 0;
+}
+
 int swept_candidates(int n, const double *p, const double *q, const double *tri,
-                     const double *old, double thickness, uint8_t *keep) {
+                     const double *old, double thickness, int precise, uint8_t *keep) {
     double margin = fmax(thickness, 1e-8) + 1e-9;
     if (!isfinite(margin) || margin > 1) return 1;
     for (int k = 0; k < 3; ++k)
@@ -23,7 +50,10 @@ int swept_candidates(int n, const double *p, const double *q, const double *tri,
             int64_t overlap;
             if (lispect_call_overlaps(microns(p[k]), microns(q[k]), microns(lo-margin),
                                       microns(hi+margin), &overlap)) return 1;
-            if (!overlap) { keep[i] = 0; break; }
+            if (!overlap) {
+                if (!precise || stable_face(tri, old)) keep[i] = 0;
+                break;
+            }
         }
     }
     return 0;

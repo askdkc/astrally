@@ -117,3 +117,24 @@ int hand_edges(int w, int h, const uint8_t *outline, const uint8_t *jump,
     }
     return 0;
 }
+
+// Projection stays with the configured camera. Match NumPy's exact order
+// for both lerps and allow signed residuals outside the unit range.
+void mask_samples(int w, int h, size_t n, const double *mask,
+                  const double xy[][2], double outside, double *out) {
+    for (size_t k = 0; k < n; ++k) {
+        double x = xy[k][0], y = xy[k][1];
+        if (!(x >= 0 && x < w && y >= 0 && y < h)) {
+            out[k] = outside;
+            continue;
+        }
+        x = fmin(fmax(x-0.5, 0), w-1);
+        y = fmin(fmax(y-0.5, 0), h-1);
+        int64_t i = (int)x, j = (int)y, u, v;
+        lispect_call_tap(i+1,w,&u);
+        lispect_call_tap(j+1,h,&v);
+        double fx = x-i, fy = y-j;
+        out[k] = (1-fy)*((1-fx)*mask[j*w+i] + fx*mask[j*w+u])
+                    + fy*((1-fx)*mask[v*w+i] + fx*mask[v*w+u]);
+    }
+}

@@ -16,6 +16,8 @@ def library():
             lib = ct.CDLL(str(binary))
         dims = [ct.c_int] * 3
         ptr = ct.c_void_p
+        lib.mask_samples.argtypes = [ct.c_int, ct.c_int, ct.c_size_t, ptr, ptr, ct.c_double, ptr]
+        lib.mask_samples.restype = None
         lib.hand_scan.argtypes = [*dims, ptr, ptr, ct.c_int, *([ptr] * 5)]
         lib.hand_edges.argtypes = [ct.c_int, ct.c_int, ptr, ptr, ct.c_int, ct.c_int, ptr]
         lib.surface_scan.argtypes = [*dims, *([ptr] * 5)]
@@ -138,3 +140,22 @@ def edges(outline, inner, outer_radius, inner_radius):
     ):
         return None
     return ink
+
+
+def sample(field, xy, outside):
+    h, w = field.shape
+    if (
+        not 0 < min(h, w) <= max(h, w) <= 2**31 - 1
+        or len(xy) < 4096
+        or xy.shape != (len(xy), 2)
+        or xy.dtype != np.float64
+        or field.dtype != np.float64
+        or not field.flags.c_contiguous
+        or not field.flags.aligned
+        or (lib := library()) is None
+    ):
+        return None
+    xy = np.require(xy, requirements=["C", "A"])
+    out = np.empty(len(xy), np.float64)
+    lib.mask_samples(w, h, len(xy), field.ctypes.data, xy.ctypes.data, outside, out.ctypes.data)
+    return out

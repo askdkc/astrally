@@ -19,6 +19,7 @@ from PIL import Image
 from pydantic import Field
 
 from astrally.blender_bridge.runner import blender_worker, resolve_blender, verify_metal_traces
+from astrally.direct import mesh_check
 from astrally.movie import media
 from astrally.movie.project import Name, Record, Sha, Text, fingerprint, read_json, sha256
 from astrally.production import board
@@ -92,6 +93,8 @@ def _mesh(path):
         or data["version"] != "astrally.world-mesh/1"
     ):
         raise ValueError("expected a data-only Astrally world mesh")
+    if mesh_check.accepted(data):
+        return
     vs, faces = data["vertices"], data["faces"]
 
     def vec(v, n):
