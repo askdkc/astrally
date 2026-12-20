@@ -180,8 +180,8 @@
 - 検索　手渡 受け渡し 握手 指先 つかむ 掴む 持つ
 - 作画　渡す手と受ける手の支えが重なる区間を置き、親指と他指が離れる順を決める。
 - 撮影　小物を基準に奥指、物、手前指を分け、双方の落ち影を切り替える。
-- 再検査　物が瞬間移動すれば両手を外して物の弧を確認。指の消失はマットを直す。
-- 技法　[hands](techniques.md#hands) [tap](techniques.md#tap) [matte](techniques.md#matte)
+- 再検査　物が飛んだら両手を外して物の弧を確認。指が隠れる場合は奥行きと前後関係を確認してからマットを調べる。
+- 技法　[hands](techniques.md#hands) [tap](techniques.md#tap) [matte](techniques.md#matte) [part-motion](techniques.md#part-motion)
 
 ### door
 
@@ -261,7 +261,7 @@
 - 作画　設定画の承認後、脚本の意図に沿って重心、支持足、首、毛束と衣服を動かす。カメラを選び、投影を基にAstraが表情と線を描く。誇張する点と理由を記録する。
 - 撮影　astrally direct world world.json NEW_TAKE --guides で毎コマの状態を確認。カメラの変更には --reuse を使う。支持開始に landing ID を付け、人物別の混合打ちと世界の時刻を分け、合成時に world を照合する。
 - 再検査　接地のずれは骨格と拘束、毛束の消失はIDと作画、影のずれは光と代理形状を先に調べる。該当工程を直し、同じ時刻と全区間で再確認する。
-- 技法　[guide](techniques.md#guide) [step](techniques.md#step) [turn](techniques.md#turn) [hair-dynamics](techniques.md#hair-dynamics) [mixed-exposure](techniques.md#mixed-exposure) [register](techniques.md#register)
+- 技法　[guide](techniques.md#guide) [step](techniques.md#step) [turn](techniques.md#turn) [hair-dynamics](techniques.md#hair-dynamics) [mixed-exposure](techniques.md#mixed-exposure) [register](techniques.md#register) [part-motion](techniques.md#part-motion)
 
 ### cel-cg
 
@@ -271,7 +271,7 @@
 - 作画　承認したアートワークと投影ガイドから人物別に原画と理想形を描く。中割りは透過セルだけに適用し、人物別に1〜3コマ打ちを選ぶ。
 - 撮影　Blenderで人物の代理形状をカメラから隠し、影と反射を残す。素材を確認して astrally direct hybrid hybrid.json --lock-inputs で固定。毎コマの投影と奥行きを使って astrally direct hybrid hybrid.json NEW_TAKE で合成する。
 - 再検査　同じセルの表示中も足と床の接点、前景の遮蔽、影の向きを追う。direct cut-report の phases で顔・袖・手を同位相でも比較する。顔の回り込みには追加原画、手と道具の交差には専用マスクを用意する。
-- 技法　[guide](techniques.md#guide) [register](techniques.md#register) [book](techniques.md#book) [multi](techniques.md#multi) [palette](techniques.md#palette)
+- 技法　[guide](techniques.md#guide) [register](techniques.md#register) [book](techniques.md#book) [multi](techniques.md#multi) [palette](techniques.md#palette) [part-motion](techniques.md#part-motion)
 
 ### rife
 
@@ -341,9 +341,9 @@
 
 - 検索　歌唱 歌う 歌い 歌っ マイク ボーカル デュエット
 - 作画　ブレス、子音、伸ばす音、語尾を打ち、視線先と握り直しを声の強弱に合わせる。
-- 撮影　マイクと口の間隔を追い、逆光でも唇と指の線を分ける。
+- 撮影　口元とマイクの間隔、腕の軌道を決め、保持区間は手首に対する柄の位置・角度を固定する。投影後も唇と指の線を分ける。
 - 再検査　口元、把持、照明を順に戻し、声の頂点で読めなくなる部位を特定。
-- 技法　[beat](techniques.md#beat) [mouth](techniques.md#mouth) [hands](techniques.md#hands) [stage](techniques.md#stage)
+- 技法　[beat](techniques.md#beat) [mouth](techniques.md#mouth) [hands](techniques.md#hands) [stage](techniques.md#stage) [part-motion](techniques.md#part-motion)
 
 ### band
 

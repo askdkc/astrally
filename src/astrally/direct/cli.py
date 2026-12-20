@@ -120,6 +120,10 @@ def register(sub: argparse._SubParsersAction[Any]) -> None:
     world.add_argument("--edit", type=Path, help="Pinned single-shot cut.json")
     world.add_argument("--project", type=Path, default=Path.cwd())
     world.add_argument("--reuse", type=Path, help="Reuse matching hair and cloth from a world take")
+    world.add_argument("--require-parts", action="store_true", help="Require 3D part constraints")
+    world.add_argument(
+        "--camera-only-from", type=Path, help="Reject acting changes from a prior world take"
+    )
     world.add_argument("--guides", action="store_true", help="Write transparent drawing guides")
     world.add_argument(
         "--hand-guide", nargs=3, action="append", metavar=("WRIST", "SIDE", "REVIEW"),
@@ -128,6 +132,13 @@ def register(sub: argparse._SubParsersAction[Any]) -> None:
     world.add_argument(
         "--device", choices=("cpu", "native", "metal"), default="cpu", help="Contact solver"
     )
+    check = ops.add_parser(
+        "check-projection", help="Check measured drawing landmarks against a pinned 3D world"
+    )
+    check.add_argument("world", type=Path)
+    check.add_argument("measurements", type=Path)
+    check.add_argument("out", type=Path)
+    check.set_defaults(func=main)
     v3 = ops.add_parser("continuous", help="Bidirectional strokes on evaluated Blender geometry")
     v3.set_defaults(func=main)
     v3.add_argument("recipe", type=Path)
@@ -405,6 +416,12 @@ def main(args: argparse.Namespace) -> int:
             from . import world
 
             result = world.command(args)
+        elif op == "check-projection":
+            from . import part_motion
+
+            result = part_motion.check(args)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0 if result["status"] == "passed" else 1
         elif op == "continuous":
             from . import continuous
 

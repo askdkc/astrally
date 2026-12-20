@@ -113,6 +113,15 @@ complete locked board, including the shot art. Then build the physical scene
 and evaluate the acting before drawing the shot keys. Start with
 `astrally docs japanimation --plan world-first` and the
 [world pass](../../../docs/JAPANIMATION-WORKFLOW.md#world-first-animation-production).
+For a moving camera with a character or held prop, apply the
+[3D part motion checks](../../../docs/PartMotion.md). Define head, expression,
+shoulder–elbow–wrist, grip and prop in world metres before choosing the camera.
+Keep the director's drawing and grip intent. Inspect camera-only and acting-only
+projections separately. For new direct world shots declare `part_motion` and use
+`--require-parts`. Use `--camera-only-from` for a camera revision. Check measured
+landmarks from the actual composite with `direct check-projection`. For other
+pipelines retain equivalent per-frame evidence. A gap or hidden mark stays open.
+
 Run `astrally direct world world.json NEW_TAKE --guides` for the supported single-shot
 case. For an existing CG simulation, preserve its native scene, caches and clock.
 Keep each joint, identified hair guide, cloth mesh, contact, prop and light tied to

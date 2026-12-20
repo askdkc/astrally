@@ -17,6 +17,7 @@ from pydantic import Field, FiniteFloat
 
 from astrally.movie.project import Name, Record, Text, fingerprint, read_json, sha256
 
+from . import part_motion as parts
 from .backends import Data, save
 from .patches import Grip, Patch, grasp, validate_patches
 from .pose import Frame, Positive, Track, sample, validate_curve
@@ -119,6 +120,7 @@ class World(Record):
     gravity: list[FiniteFloat] = Field(default=[0.0, -9.81, 0.0], min_length=3, max_length=3)
     wind: list[FiniteFloat] = Field(default=[0.0, 0.0, 0.0], min_length=3, max_length=3)
     camera: Camera
+    part_motion: parts.PartMotion | None = None
 
 
 def _validate(scene: World) -> None:
@@ -155,6 +157,7 @@ def _validate(scene: World) -> None:
         if str(int(cue)) != cue or not scene.start <= int(cue) < scene.end:
             raise ValueError(f"Invalid event frame: {cue}")
     validate_patches(scene)
+    parts.validate(scene)
     landings = set()
     for contact in scene.contacts:
         if (
@@ -376,6 +379,8 @@ def _draw(folder: Path, scene: World, row: Data, surfaces: Data, hands=None, ind
             pen.ellipse(
                 (x - width * 2, y - width * 2, x + width * 2, y + width * 2), fill="#eaf4ff"
             )
+    if scene.part_motion:
+        parts.draw(pen, scene.part_motion, row["part_motion"], width)
     if hands:
         from astrally.hand.world import project_guides
 
@@ -385,12 +390,13 @@ def _draw(folder: Path, scene: World, row: Data, surfaces: Data, hands=None, ind
 
 def _compose(
     scene: World, rows: list[Data], work: Path, args: argparse.Namespace, inputs: dict[Path, str]
-) -> Data:
+) -> tuple[Data, Data | None]:
     matrices = []
     for row in rows:
         camera, matrix = _view(scene, row["frame"])
         matrices.append(matrix)
         row.update(camera=camera, projection=matrix.tolist(), characters={})
+    audit = parts.evaluate(scene, rows, project) if scene.part_motion else None
     surfaces: Data = {}
     actors: Data = {}
     for key, actor in scene.characters.items():
@@ -467,7 +473,7 @@ def _compose(
             if src != dest:
                 src.rename(dest)
             row["guide_sha256"] = sha256(dest)
-    return actors
+    return actors, audit
 
 
 def compile_scene(scene: World, clock: Timeline) -> None:
@@ -476,7 +482,7 @@ def compile_scene(scene: World, clock: Timeline) -> None:
     for node in scene.nodes.values():
         clock.tracks([*node.position, node.yaw, node.rotation])
     scene.events = {str(clock.tick(int(n))): event for n, event in scene.events.items()}
-    spans: list[Contact | Grip | Accent] = list(scene.contacts)
+    spans: list[Contact | Grip | Accent | parts.Interval] = list(scene.contacts)
     spans.extend(p.grip for p in scene.patches if p.grip)
     for actor in scene.characters.values():
         if actor.cadence:
@@ -486,6 +492,9 @@ def compile_scene(scene: World, clock: Timeline) -> None:
         spans.extend(actor.accents)
         if actor.surface:
             actor.surface.substeps = 2
+    if scene.part_motion:
+        spans.extend(scene.part_motion.holds.values())
+        spans.extend(scene.part_motion.gaps.values())
     for span in spans:
         span.start, span.end = clock.tick(span.start), clock.tick(span.end)
     scene.start, scene.end, scene.fps = clock.tick(scene.start), clock.tick(scene.end), MOTION_HZ
@@ -532,6 +541,10 @@ def command(args: argparse.Namespace) -> Data:
     ):
         raise ValueError("World needs a single shot with matching cast and fps")
     recipe = scene.model_dump(by_alias=True)
+    if not scene.part_motion:
+        recipe.pop("part_motion")
+        if getattr(args, "require_parts", False) or getattr(args, "camera_only_from", None):
+            raise ValueError("Declare part_motion for a protected shot")
     timeline = None
     if args.output_fps:
         timeline = Timeline(scene.fps, args.output_fps, scene.start, scene.end)
@@ -541,7 +554,16 @@ def command(args: argparse.Namespace) -> Data:
         work = Path(temp)
         rows = _stage(scene)
         landings = _landings(scene, rows)
-        actors = _compose(scene, rows, work, args, inputs)
+        actors, audit = _compose(scene, rows, work, args, inputs)
+        if audit is not None:
+            audit["pose_sha256"] = fingerprint([r["nodes"] for r in rows])
+            if prior := getattr(args, "camera_only_from", None):
+                path = prior / "report.json"
+                inputs[path] = sha256(path)
+                parts.compare_camera_take(
+                    read_json(path), recipe, audit, timeline.info() if timeline else None
+                )
+                audit["camera_only_from_sha256"] = inputs[path]
         if timeline:
             rows = _deliver(rows, actors, work, timeline)
         if any(p.is_symlink() or sha256(p) != digest for p, digest in inputs.items()):
@@ -560,6 +582,7 @@ def command(args: argparse.Namespace) -> Data:
             ),
             size=scene.size,
             review="pending",
+            **({"part_motion": audit} if audit else {}),
             reused=[k for k, v in actors.items() if v.get("surface", {}).get("reused")],
             seconds=perf_counter() - begin,
         )

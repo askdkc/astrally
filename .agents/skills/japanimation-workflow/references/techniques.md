@@ -417,6 +417,16 @@
 
 ## 立体・作画・撮影の接続
 
+### part-motion
+
+**カメラ移動と部位の3D拘束**
+
+- 検索　カメラ移動 顔 腕 手 指 マイク 小物 剛体 歪み 伸縮 滑り 遠近法 投影
+- 使う時　人物を撮りながら寄る、横に移動する、顔の前で物を持つ
+- 手順　演技と握りの意図を確認。頭部と表情、肩・肘・手首、握りと道具を別々に3Dで定義する。part_motion を指定し direct world --require-parts で実測する。承認原画を守る。
+- 検査と修正　camera_only、acting_only、projected と実際の合成を同時刻で比較。カメラ変更は --camera-only-from、作画後は direct check-projection。手や物だけが伸びたら変形の共有範囲と二重投影を調べ、握りの原画を先に描き替えない。
+- 出典　[s32](sources.md#s32) [s33](sources.md#s33) [s39](sources.md#s39)
+
 ### guide
 
 **3Dレイアウトと作画の登録**

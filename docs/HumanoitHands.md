@@ -85,6 +85,9 @@ RUN_BLENDER=1 LISPECT=/path/to/lispect ASTRALLY_HAND_CANDIDATE=/path/to/Astrally
   python -m pytest -q tests/test_hand_review.py tests/test_humanoit.py
 ```
 
+移動撮影では[部位の3D拘束](PartMotion.md)で、手首に対する道具の位置と回転を保持区間全体で検査する。
+動きだけが崩れた場合は、手の造形を変更する前にカメラ単独と演技単独の投影を比較する。
+
 ## 同梱モデルから原画ガイドを作る
 
 [可動手版の人体](BodyMasters.md#articulated-hands)をインストールする。従来版を使う作品には影響しない。

@@ -189,6 +189,14 @@ Check parallax, occlusion, newly exposed edges, focus, lighting and contact.
 Inspect the landing and adjacent cuts. Repair and replay any visible failure
 before advancing. Stills alone cannot establish motion continuity.
 
+For new moving-camera shots with characters or held props, use the
+[3D part motion workflow](docs/PartMotion.md). Define separate head, expression,
+arm, hand and prop motion before projection. In direct world, declare
+`part_motion` and use `--require-parts`. For a camera-only revision check against
+the prior take with `--camera-only-from`. Compare the actual composite with the
+per-frame projections. Keep approved drawings fixed while diagnosing motion.
+Preserve equivalent checks in existing Blender and custom pipelines.
+
 ## Mandatory original-video comparison after every step
 
 For every production matching an original video, pin the original before work

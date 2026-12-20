@@ -30,6 +30,9 @@ astrally finish crop art.png shot --contour paths.json --size 1920 1080 \
 
 新規出力先の `crop.png` はストレートアルファの切り抜き、`alpha.png` は被覆率。`--plate` 指定時は `composite.png` も保存する。`report.json` に入力、実行したLispectソースとCブリッジのハッシュ、出力の検証情報を記録する。Lispectは座標変換、フィルターの参照範囲、被覆率、8タップの重み付き和と範囲制限、線形光での合成を担当する。Cが配列を走査し、PythonとOpenCVが入出力、輪郭探索、色空間変換、背景の推定などを担当する。証明対象はカーネルに明記した性質に限る。
 
+[3Dで位置合わせしたセル](PartMotion.md)には `--world TAKE --cel NAME --frame N` を使う。
+登録済みの原画とマスクを照合し、共通カメラで決めた位置・回転・等方倍率を適用する。
+
 ## 最初の動作確認
 
 Python 環境に `pip install -e '.[finish]'` で追加する。映像の書き出しと検査には

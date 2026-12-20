@@ -290,6 +290,9 @@ def options(parser):
     layout.add_argument(
         "--transform", type=float, nargs=6, help="Row-major source to output affine"
     )
+    layout.add_argument("--world", type=Path, help="World take with protected cel registration")
+    parser.add_argument("--cel", help="Name of registered cel in the world recipe")
+    parser.add_argument("--frame", type=int, help="Absolute display frame of the world take")
     parser.add_argument("--size", type=int, nargs=2, metavar=("W", "H"))
     parser.add_argument("--samples", type=int, choices=[1, 2, 4, 8, 16], default=8)
     parser.add_argument("--inset", type=int, default=0, help="Clean foreground color inset (px)")
@@ -305,6 +308,13 @@ def options(parser):
 def run(args):
     paths = [args.source, args.mask, args.contour, args.plate, args.remove_mask, args.clean]
     pins = {str(p): sha256(p) for p in paths if p}
+    if args.world:
+        if args.size or not args.cel or args.frame is None:
+            raise ValueError("Use --world with --cel and --frame. The world sets the size")
+        world_path = args.world / "report.json"
+        pins[str(world_path)] = sha256(world_path)
+    elif args.cel is not None or args.frame is not None:
+        raise ValueError("--cel and --frame require a world take")
     image = _image(args.source)
     h, w = image.shape[:2]
     matte = image[:, :, 3] if image.shape[2] == 4 else None
@@ -324,10 +334,21 @@ def run(args):
     size = tuple(args.size or (round(rw), round(rh)))
     sx, sy = size[0] / rw, size[1] / rh
     matrix = np.array([[sx, 0, (0.5 - x) * sx - 0.5], [0, sy, (0.5 - y) * sy - 0.5]])
-    if args.transform:
+    if args.world:
+        from astrally.direct.part_motion import registered_cel
+
+        matte_hash = pins[str(args.contour or args.mask)] if args.contour or args.mask else None
+        size, matrix = registered_cel(
+            world_path, args.cel, args.frame, pins[str(args.source)], matte_hash
+        )
+        if paths is None and (matte is None or not np.any(matte == 0)):
+            raise ValueError(
+                "Separate the protected cel from the plate with alpha or a pinned matte"
+            )
+    elif args.transform:
         matrix = np.array(args.transform).reshape(2, 3)
-        if matte is None and paths is None:
-            paths = [[[-0.5, -0.5], [w - 0.5, -0.5], [w - 0.5, h - 0.5], [-0.5, h - 0.5]]]
+    if args.transform and matte is None and paths is None:
+        paths = [[[-0.5, -0.5], [w - 0.5, -0.5], [w - 0.5, h - 0.5], [-0.5, h - 0.5]]]
     if (args.remove_mask and not args.plate) or (args.clean and not args.remove_mask):
         raise ValueError("Use --remove-mask with --plate, and --clean with --remove-mask")
     # A rectangular selection from a packed atlas must not borrow taps
@@ -374,6 +395,9 @@ def run(args):
             raise ValueError("Input changed during extraction")
         report = dict(
             version="astrally.crop/1",
+            **(
+                dict(cel=args.cel, frame=args.frame, artwork_review="pending") if args.world else {}
+            ),
             backend=crop_native.backend(),
             inputs=pins,
             size=size,

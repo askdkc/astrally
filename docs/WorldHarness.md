@@ -220,6 +220,11 @@ and the shot lighting. Preserve intentional differences in finish.
 
 ## Camera motion and depth
 
+For character and prop shots use the [per-part motion checks](PartMotion.md).
+Keep face landmarks, articulated arm lengths and the hand-to-prop transform
+in world space. Compare the camera-only projection with the acting-only pass
+and the composite. Protect the original drawing when only the motion fails.
+
 Use the [Blender camera request](CameraRequest.md) to collect artwork, timing
 and shot direction. The [movie workflow](MovieWorkflow.md) shows an aerial
 match and an original indoor move, including the conversion to local cues.

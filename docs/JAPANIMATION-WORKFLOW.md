@@ -272,6 +272,15 @@ astrally direct temporal-quality lead60 > quality60.json
 | カメラ・時間 | 位置、向き、焦点距離、編集原点、fps、イベント | 投影、見当、表示元コマ、音との同期 |
 | 最終画像 | 上記の版を結び付けた合成結果 | 原因を直した後に同じ条件で再出力し、全編を比較 |
 
+### カメラ移動で顔・腕・手・小物を歪ませない
+
+[部位の3D拘束と投影検査](PartMotion.md)をレイアウト、原画、撮影、再生の各段階で使う。
+新しい移動撮影で人物や持ち物がある場合は `part_motion` を定義し、`direct world --require-parts`
+で検査する。顔と表情、腕の関節、握り、物の形を独立して扱う。カメラだけを変えた投影、
+芝居だけを変えた投影、本番の投影を比較する。カメラだけの改訂は `--camera-only-from` で照合する。
+実際の合成を測り `direct check-projection` でずれを調べてから、必要な層を修正する。
+下の最小例は接地と振り向きの確認用。部位の検査例は [part-motion.json](../examples/world/part-motion.json) を使う。
+
 ### 原画前の試写用データを作る
 
 `astrally docs japanimation --plan world-first glance run hair cadence cel-cg` で作業票を開く。
