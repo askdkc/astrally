@@ -35,11 +35,17 @@ class Assets:
         self.inputs = {str(recipe.resolve()): sha256(recipe)}
         self.sources = read_json(recipe)
         self.outputs = {}
+        self.guarded = {}
+        self.guarded_pins = {}
         self.processors = {}
         self.hits = 0
         self.old = read_json(reuse / "report.json")["outputs"] if reuse else {}
 
     def resolve_input(self, name):
+        if name.startswith("guarded/"):
+            if name not in self.guarded:
+                raise ValueError(f"Unverified guarded cel input {name}")
+            return self.guarded[name]
         return (self.recipe.parent / name).resolve(strict=True)
 
     def path(self, pattern, frame=0):
@@ -52,12 +58,13 @@ class Assets:
         path = self.resolve_input(name)
         if not path.is_file():
             raise ValueError(f"Expected a local file {path}")
-        if str(path) not in self.inputs:
+        if str(path) not in self.inputs and str(path) not in self.guarded_pins:
             self.inputs[str(path)] = sha256(path)
         return path
 
     def digest(self, path):
-        return self.inputs[str(path)]
+        ident = str(path)
+        return self.guarded_pins[ident] if ident in self.guarded_pins else self.inputs[ident]
 
     def build(self, name, dependencies, produce):
         dest = self.work / name
@@ -77,7 +84,10 @@ class Assets:
         return dest
 
     def report(self, **summary):
-        if any(sha256(Path(path)) != digest for path, digest in self.inputs.items()):
+        if any(
+            sha256(Path(path)) != digest
+            for path, digest in (self.inputs | self.guarded_pins).items()
+        ):
             raise ValueError("An input changed during processing")
         write(self.work / "source.json", self.sources)
         for path in self.work.rglob("*"):

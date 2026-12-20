@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from io import BytesIO
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageStat
@@ -10,8 +11,8 @@ from astrally.finish.storage import new_take
 from astrally.movie.project import read_json, sha256
 
 from .backends import save
-from .events import Exposure, Plan, Timeline
-from .rife import _png
+from .events import Exposure, Plan, Timeline, ranges
+from .rife import _decode_png
 from .vfx import Pulses
 
 
@@ -75,7 +76,7 @@ def capture(plan, root):
     return pins
 
 
-def inspect(work, timeline, report, frames, compare, sources, source_pins):
+def inspect(work, timeline, report, frames, compare, sources, source_pins, *, scan_all=False):
     pins = {}
     edits = {e["frame"] for e in timeline.events if e["kind"] == "edit"}
     other_edits = {e["compare_frame"] for e in timeline.events if e["kind"] == "edit" and compare}
@@ -91,26 +92,34 @@ def inspect(work, timeline, report, frames, compare, sources, source_pins):
         path = root / f"frame-{n:06d}.png"
         if path.is_symlink() or not path.is_file():
             raise ValueError(f"Missing or linked frame: {path}")
+        data = path.read_bytes()
+        pins[path] = hashlib.sha256(data).hexdigest()
+        pic = _decode_png(BytesIO(data), path, expected).convert("RGBA")
         if target:
-            data = path.read_bytes()
-            pins[path] = hashlib.sha256(data).hexdigest()
             (work / target).write_bytes(data)
-            path = work / target
-        else:
-            pins[path] = sha256(path)
-        return _png(path, expected).convert("RGBA")
+        return pic
 
-    for a, b in report["planned"]["ranges"]:
+    start, stop = timeline.start, timeline.end
+    planned = report["planned"]
+    coverage = ranges(((start, stop),), start, stop) if scan_all else planned
+    event_ranges = iter(planned["ranges"])
+    window = next(event_ranges, None)
+
+    for a, b in coverage["ranges"]:
         last = last_other = None
         low.reset_history()
         high.reset_history()
         first, stop = timeline.compare_range(a, b)
         for n in range(a, b):
             info = timeline.locate(n)
-            info["picture"] = f"edit-{n:06d}.png"
-            pic = read(frames, n, info["picture"], size)
+            while window is not None and n >= window[1]:
+                window = next(event_ranges, None)
+            event_sample = window is not None and n >= window[0]
+            if event_sample:
+                info["picture"] = f"edit-{n:06d}.png"
+            pic = read(frames, n, info.get("picture"), size)
             size = pic.size
-            if sources and "source" in info:
+            if event_sample and sources and "source" in info:
                 key = info["source"]
                 src = info["source_frame"]
                 info["original"] = f"source-{key}-{src:06d}.png"
@@ -139,7 +148,7 @@ def inspect(work, timeline, report, frames, compare, sources, source_pins):
         if sha256(path) != digest:
             raise ValueError(f"Input changed during review: {path}")
     report.update(
-        inspected=report["planned"],
+        inspected=coverage,
         samples=rows,
         luma=low.result(),
         source_samples=sum("original" in r for r in rows),
@@ -190,6 +199,9 @@ def review(args, *, validate=None):
         validate(plan)
     source_pins = capture(plan, args.plan.parent)
     timeline = Timeline(plan)
+    scan_all = getattr(args, "scan_all", False)
+    if scan_all and (not args.frames or not args.out):
+        raise ValueError("--scan-all requires --frames and an output directory")
     if args.compare and (not args.frames or timeline.multiple == 1):
         raise ValueError("--compare requires --frames and compare_fps")
     if args.compare and args.compare.resolve() == args.frames.resolve():
@@ -198,6 +210,8 @@ def review(args, *, validate=None):
         raise ValueError("--sources requires --frames and explicit segments for at least one shot")
     report = timeline.report()
     report.update(plan_sha256=digest, inspected=None, clock_comparison=None)
+    if scan_all:
+        report["scan_all"] = True
     for root in [args.frames, args.sources, args.compare, args.stills]:
         if root:
             if not args.out:
@@ -212,7 +226,16 @@ def review(args, *, validate=None):
         if args.stills:
             report["references"] = references(work, args.stills, timeline.events)
         if args.frames:
-            inspect(work, timeline, report, args.frames, args.compare, args.sources, source_pins)
+            inspect(
+                work,
+                timeline,
+                report,
+                args.frames,
+                args.compare,
+                args.sources,
+                source_pins,
+                scan_all=scan_all,
+            )
         if plan.takes:
             if any(
                 sha256(args.plan.parent / take.report) != take.sha256
@@ -227,9 +250,10 @@ def review(args, *, validate=None):
             raise ValueError("Review plan changed")
         save(work / "report.json", report)
         template = Path(__file__).with_name("event_review.html").read_text(encoding="utf8")
-        payload = json.dumps(
-            {k: v for k, v in report.items() if k not in ("inputs", "compare_samples")}
-        )
+        viewer = {k: v for k, v in report.items() if k not in ("inputs", "compare_samples")}
+        if scan_all:
+            viewer["samples"] = [row for row in report["samples"] if "picture" in row]
+        payload = json.dumps(viewer)
         (work / "index.html").write_text(
             template.replace("__DATA__", payload.replace("<", r"\u003c")), encoding="utf8"
         )

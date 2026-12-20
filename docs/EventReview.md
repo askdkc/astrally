@@ -15,6 +15,19 @@ counting them as inspected. The second reads only the union of those windows.
 Each media option is independent except that comparison and source playback
 require `--frames`. All ranges are zero-based and end-exclusive.
 
+For the automated full-frame pass, add `--scan-all` with `--frames` and a new
+output directory. The same frame reader checks the entire edit, including
+outside the event windows, and `--compare` checks the complete second clock
+when provided. The output retains only event-window PNGs and source images
+for the visual player. `planned` is event coverage; `inspected` is actual
+automated coverage, not evidence that a person watched every frame. The
+separate `source_samples` count is still event-window coverage. Cuts still
+reset pulse history. This detects frame/read, cadence and reference-clock
+problems; it does not determine body anatomy, parallax fidelity, occlusion
+correctness, or artistic acceptance. The same option in
+`astrally_review_events` is `scan_all: true`.
+
+
 * Use `frame-NNNNNN.png` with six absolute digits, 8-bit RGB or RGBA. For
   `--sources`, put each sequence under its source ID. The viewer pairs the
   exposed original with the final picture. It offers nominal 1× and ¼× playback,
@@ -119,7 +132,9 @@ display frame of each sound. A skipped exposure can be a correct consequence
 of sampling. Check the `displayed` fields when deciding whether to change the edit.
 
 * `--review` checks the saved plan digest, clock headers, events, coverage and
-  every recorded timeline row in a `direct review-events` report. A plan-only
+  every recorded timeline row in a `direct review-events` report. With
+  `scan_all: true`, each supplied clock must include every frame, including
+  gaps between the independently checked event windows. A plan-only
   report contributes zero saved samples. The `review_samples` counts stay
   separate from the full clock counts. Pixel statistics and files are outside
   this check.

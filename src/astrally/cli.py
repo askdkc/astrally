@@ -636,6 +636,8 @@ def main() -> int:
     docs_parser = subparsers.add_parser("docs", help="Read production guides or generate docs")
     docs_sub = docs_parser.add_subparsers(dest="docs_command", help="Documentation commands")
     register_production_docs(docs_sub)
+    from astrally.docs.shot_lighting import register as register_shot_lighting
+    register_shot_lighting(docs_sub)
     docs_gen = docs_sub.add_parser("generate", help="Generate all documentation files")
     docs_gen.add_argument(
         "--output", "-o", default="docs", help="Output directory for generated docs"
@@ -655,13 +657,14 @@ def main() -> int:
     from astrally.eyes.cli import register as register_eyes
     from astrally.face.templates.cli import register as register_faces
     from astrally.finish.cli import register as register_finish
-    from astrally.harness.cli import register as register_world
     from astrally.hand.cli import register as register_hand
+    from astrally.harness.cli import register as register_world
     from astrally.humanoit import register as register_humanoit
     from astrally.master.cli import register as register_master
     from astrally.model import register as register_model
     from astrally.production.board import register as register_board
     from astrally.production.catalog_eyes import register as register_eye_catalog
+    from astrally.production.output_check import register as register_output_check
     from astrally.production.upscale import register as register_upscale
     from astrally.surface.cli import register as register_surface
 
@@ -673,6 +676,7 @@ def main() -> int:
     register_catalog(subparsers)
     register_surface(subparsers)
     register_board(subparsers)
+    register_output_check(subparsers)
     register_upscale(subparsers)
     register_eye_catalog(subparsers)
     register_costume(subparsers)

@@ -35,6 +35,8 @@ REVIEWS = {
     "shot": "lighting, camera, focus and cut continuity",
 }
 SOLIDS = {"mechanical", "architecture", "prop", "accessory"}
+HUMANOIT_PARTS = {"character", "face", "hair", "cloth", "rig"}
+DIALOGUE_PARTS = {"character", "face", "rig", "shot"}
 Metres = Annotated[float, Field(allow_inf_nan=False)]
 Position = Annotated[list[Metres], Field(min_length=3, max_length=3)]
 Extent = Annotated[float, Field(gt=0, allow_inf_nan=False)]
@@ -44,6 +46,8 @@ class Component(Record):
     kind: Text
     source: Text | None = None
     objects: list[Text] = Field(default_factory=list)
+    authoring: Literal["humanoit", "humanoit-hands"] | None = None
+    performance: Literal["dialogue-cues"] | None = None
     positions_m: list[Position] = Field(default_factory=list)
     size_m: Annotated[list[Extent], Field(min_length=3, max_length=3)] | None = None
     tolerance_m: Extent = 0.0001
@@ -56,6 +60,12 @@ class Component(Record):
     def route(self) -> Component:
         if self.kind not in REVIEWS:
             raise ValueError(f"Choose a component kind from {', '.join(REVIEWS)}")
+        if self.authoring == "humanoit" and self.kind not in HUMANOIT_PARTS:
+            raise ValueError("Humanoit is a character authoring route")
+        if self.authoring == "humanoit-hands" and self.kind not in {"character", "rig"}:
+            raise ValueError("The Humanoit hand route requires a character or rig")
+        if self.performance and self.kind not in DIALOGUE_PARTS:
+            raise ValueError("Dialogue cues require character, face, rig or shot ownership")
         if self.engine == "Blender":
             if (
                 self.source
@@ -77,18 +87,68 @@ class Creation(Record):
     parts: dict[Name, Component] = Field(min_length=1)
 
 
+def _part_plan(part: Component) -> dict:
+    row = {
+        "kind": part.kind,
+        "geometry": part.engine,
+        "review": REVIEWS[part.kind],
+        "placements": len(part.positions_m) or 1,
+    }
+    if part.authoring:
+        hands = part.authoring == "humanoit-hands"
+        row["handoff"] = {
+            "authoring": "Humanoit",
+            "editable_source": ".humanoit",
+            "transfer": "Self-contained skinned GLB with neutral Animation rig for reusable clips",
+            "tool": "astrally humanoit"
+            if hands
+            else "Blender glTF import into an unapproved review copy",
+            "retain": ("one editable Blender master", "source/export versions", "asset terms"),
+            "checks": ("finger bends", "other-hand isolation", "wrist/cuff contact")
+            if hands
+            else (
+                "approved turnarounds and scale",
+                "bind pose and deformation",
+                "actual export preserves materials / skin / clips as needed",
+                "hair roots and garment attachments",
+                "collisions and held-out angles",
+            ),
+            "status": "review_required",
+            "guide": "docs/HumanoitCharacterWorkflow.md",
+        }
+    if part.performance:
+        row["performance"] = {
+            "source": "annotated dialogue and performance reference, not a video render backend",
+            "separate_channels": (
+                "sound",
+                "visemes",
+                "emotion",
+                "gaze",
+                "blink",
+                "head_and_body",
+                "front_hair",
+                "side_hair",
+                "hair_tips",
+                "earrings",
+                "garment",
+            ),
+            "checks": (
+                "sound-aligned closure and holds",
+                "same-character expression poses",
+                "delayed secondary motion and contacts",
+                "approved plates at matched poses",
+            ),
+            "allowed_surface_motion": ("authored 3D rig", "authored alternate cels"),
+            "prohibited": "do not warp the whole picture to make it speak or turn",
+            "status": "review_required",
+        }
+    return row
+
+
 def plan(recipe: Creation) -> dict:
     report = {
         "finish": "Blender",
-        "parts": {
-            name: {
-                "kind": part.kind,
-                "geometry": part.engine,
-                "review": REVIEWS[part.kind],
-                "placements": len(part.positions_m) or 1,
-            }
-            for name, part in recipe.parts.items()
-        },
+        "parts": {name: _part_plan(part) for name, part in recipe.parts.items()},
     }
     surfaces = [
         name for name, part in recipe.parts.items() if part.kind not in {"rig", "shot", "fx"}

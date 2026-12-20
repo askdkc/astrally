@@ -87,7 +87,7 @@ const button=(msg,action)=>{
   b.textContent=msg;b.onclick=action;return b;
 };
 text('headline',events.length+' events · '+data.fps+' fps');
-text('coverage',regular.frames+' midpoint frames  ·  '+planned.frames+' planned  ·  '+(inspected?.frames||0)+' of '+planned.total+' inspected');
+text('coverage',regular.frames+' midpoint frames  ·  '+planned.frames+' planned  ·  '+(inspected?.frames||0)+' of '+planned.total+' scanned  ·  viewer shows event windows');
 const check=data.clock_comparison;
 text('status',(!inspected?'Planning only · No media inspected':check?
   check.pairs+' shared times · '+check.mismatched.length+' mismatches':'Single rate inspected')+' · Visual review pending');

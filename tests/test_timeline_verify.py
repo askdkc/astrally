@@ -257,7 +257,8 @@ def test_real_lispect_and_bad_boundary(tmp_path):
         event_proof.prove(code.replace("(>= n 1673)", "(>= n 1672)"), proof["generated"], LISPECT)
 
 
-def test_saved_review_windows_and_between_frame_mutation(edit, tmp_path):
+@pytest.mark.parametrize("scan_all", [False, True])
+def test_saved_review_windows_and_between_frame_mutation(edit, tmp_path, scan_all):
     from argparse import Namespace
 
     from PIL import Image
@@ -272,13 +273,33 @@ def test_saved_review_windows_and_between_frame_mutation(edit, tmp_path):
             Image.new("RGB", (8, 8)).save(root / f"frame-{i:06d}.png")
     out = tmp_path / "review"
     event_review.review(
-        Namespace(plan=edit, out=out, frames=frames, compare=fast, sources=None, stills=None)
+        Namespace(
+            plan=edit,
+            out=out,
+            frames=frames,
+            compare=fast,
+            sources=None,
+            stills=None,
+            scan_all=scan_all,
+        )
     )
     path = out / "report.json"
     saved = read_json(path)
     result = verify(edit, review=path)
-    assert 0 < result["clocks"][0]["review_samples"] == len(saved["samples"]) < 99
-    assert result["clocks"][1]["review_samples"] == len(saved["compare_samples"]) < 199
+    assert 0 < result["clocks"][0]["review_samples"] == len(saved["samples"])
+    assert result["clocks"][1]["review_samples"] == len(saved["compare_samples"])
+    if scan_all:
+        assert (len(saved["samples"]), len(saved["compare_samples"])) == (99, 199)
+        gap = saved["planned"]["gaps"][0][0]
+        row = next(item for item in saved["samples"] if item["frame"] == gap)
+        original = row["seconds"]
+        row["seconds"] = "wrong"
+        write(path, saved)
+        with pytest.raises(MismatchError, match="seconds"):
+            verify(edit, review=path)
+        row["seconds"] = original
+    else:
+        assert len(saved["samples"]) < 99 and len(saved["compare_samples"]) < 199
     saved["compare_samples"][0]["cels"][0]["cel"] = "wrong"
     write(path, saved)
     with pytest.raises(MismatchError) as error:

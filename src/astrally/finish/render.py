@@ -5,6 +5,7 @@ from time import perf_counter
 
 from astrally.movie.project import fingerprint, read_json, sha256
 
+from .cel_guard import check_policy, enforce
 from .composite import blend, graph, processor, read, save_exr
 from .counts import black_frame, count_pixels, same_frame
 from .storage import Assets, ShotCache, new_take, write
@@ -15,6 +16,7 @@ def estimate(recipe, out, proxy=False, checkpoint=None):
     """Uncompressed half RGBA and PCM budgets, grouped by destination volume."""
     edit = Edit.model_validate(read_json(recipe))
     edit.check()
+    guarded = check_policy(edit, proxy=proxy, checkpoint=checkpoint)
     size = edit.proxy_size if proxy else edit.size
     if not size or size[0] * edit.size[1] != size[1] * edit.size[0]:
         raise ValueError("Expected matching proxy and master aspect ratios")
@@ -35,7 +37,13 @@ def estimate(recipe, out, proxy=False, checkpoint=None):
         volume["bytes"] += sum(costs.values())
         volume["fits"] = volume["free"] >= volume["bytes"]
 
-    add(out, master=pixels * frames, shots=pixels * shots, pcm=audio)
+    add(
+        out,
+        master=pixels * frames,
+        shots=pixels * shots,
+        pcm=audio,
+        **({"guarded_frames_upper_bound": pixels * shots} if guarded else {}),
+    )
     if checkpoint:
         add(checkpoint, cache=pixels * shots)
     return dict(frames=frames, size=size, uncompressed_bytes=list(volumes.values()))
@@ -51,6 +59,9 @@ def run(
         edit.check()
         if not proxy and any(s.preview_only for s in edit.audio):
             raise ValueError("Scratch dialogue can only be used with finish render --proxy")
+        guard_results = enforce(
+            assets, edit, backend=backend, reuse=reuse, proxy=proxy, checkpoint=checkpoint
+        )
         size = edit.proxy_size if proxy else edit.size
         if not size or size[0] * edit.size[1] != size[1] * edit.size[0]:
             raise ValueError("Expected matching proxy and master aspect ratios")
@@ -154,6 +165,7 @@ def run(
             fps=edit.fps,
             audio=audio,
             unexpected=unexpected,
+            **({"cel_guard": guard_results, "cel_guard_backend": backend} if guard_results else {}),
             **({"checkpoint_hits": cache.hits} if cache else {}),
             seconds=perf_counter() - start,
         )

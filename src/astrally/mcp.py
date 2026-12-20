@@ -66,7 +66,10 @@ def context_page(cursor: str, size: int) -> dict:
 def guide_lookup(root: Path, name: str, query: str) -> str:
     paths = skill_paths(root)
     paths["event-review"] = root / "docs/EventReview.md"
+    paths["output-review"] = root / "docs/OutputReview.md"
     paths["anime-character-studio"] = root / "docs/AnimeCharacterStudio.md"
+    paths["humanoit-character"] = root / "docs/HumanoitCharacterWorkflow.md"
+    paths["shot-lighting"] = root / "docs/ShotLighting.md"
     paths["finishing"] = root / "docs/Finishing.md"
     paths["vfx"] = paths["astrally-cg-production"].parent / "references/vfx.md"
     for guide in ("character-modeling", "character-prompt"):
@@ -345,6 +348,7 @@ def event_summary(
     cut=None,
     offset=0,
     limit=16,
+    scan_all=False,
 ):
     from astrally.direct import event_review
 
@@ -365,6 +369,7 @@ def event_summary(
         compare=directory(compare),
         sources=directory(sources),
         stills=directory(stills),
+        scan_all=scan_all,
     )
 
     def validate(spec):
@@ -517,6 +522,8 @@ def finish_render(root, source, out, proxy, checkpoint, device):
                 raise ValueError("Use finish render CLI for external OCIO or LUT dependencies")
 
         def resolve_input(self, name):
+            if name.startswith("guarded/"):
+                return super().resolve_input(name)
             return local(self.recipe.parent, name)
 
     target = project_path(root, out)
@@ -607,7 +614,17 @@ def create_server(root: Path, *, allow_finish_render: bool = False):
     @server.tool(annotations=readonly, structured_output=False)
     def astrally_intent_preflight(
         task: Annotated[str, Field(min_length=1, max_length=32000)],
-        operation: Literal["auto", "diagnose", "line-art", "color", "animation", "movement", "rig", "replace", "production"] = "auto",
+        operation: Literal[
+            "auto",
+            "diagnose",
+            "line-art",
+            "color",
+            "animation",
+            "movement",
+            "rig",
+            "replace",
+            "production",
+        ] = "auto",
         target: Annotated[str, Field(max_length=200)] | None = None,
         prior_task: Annotated[str, Field(max_length=32000)] | None = None,
     ) -> str:
@@ -622,6 +639,22 @@ def create_server(root: Path, *, allow_finish_render: bool = False):
         return compact(assess(task, operation=operation, target=target, prior_task=prior_task))
 
     @server.tool(annotations=readonly, structured_output=False)
+    def astrally_lighting_plan(
+        brief: Annotated[str, Field(min_length=1, max_length=256)] | None = None,
+    ) -> str:
+        """List lighting patterns or compile a project-relative brief. Never approves art."""
+        from astrally.production.shot_lighting import compile_lighting, pattern_catalog
+
+        if brief is None:
+            return compact(pattern_catalog())
+        path = local(root, brief)
+        with path.open("rb") as stream:
+            payload = stream.read(65537)
+        if len(payload) > 65536:
+            raise ValueError("Use a lighting brief no larger than 64 KiB")
+        return compact(compile_lighting(json.loads(payload.decode("utf-8"))))
+
+    @server.tool(annotations=readonly, structured_output=False)
     def astrally_guide(name: str = "", query: Annotated[str, Field(max_length=120)] = "") -> str:
         """List guides, read one by name or find a literal phrase in one or all (up to 8 hits)."""
         return guide_lookup(guides, name, query)
@@ -630,6 +663,28 @@ def create_server(root: Path, *, allow_finish_render: bool = False):
     def astrally_check(files: Annotated[list[str], Field(min_length=1, max_length=16)]) -> str:
         """Check character YAML, reviews, worlds, boards, locks, creation or event plans."""
         return compact(check_files(root, files))
+
+    @server.tool(annotations=readonly, structured_output=False)
+    def astrally_output_check(image: str, spec: str, review: str | None = None) -> str:
+        """Inspect exact PNG/JPEG bytes and a visual report. Does not grant release.
+
+        Pass project-relative paths. Read guide output-review.
+        """
+        from astrally.production.output_check import (
+            MAX_BYTES,
+            read_bounded,
+            record_bytes,
+            review_still,
+        )
+
+        proof = record_bytes(local(root, review)) if review is not None else None
+        return compact(
+            review_still(
+                read_bounded(local(root, image), MAX_BYTES),
+                record_bytes(local(root, spec)),
+                proof,
+            )
+        )
 
     @server.tool(annotations=evidence, structured_output=False)
     async def astrally_review_events(
@@ -642,15 +697,28 @@ def create_server(root: Path, *, allow_finish_render: bool = False):
         cut: str | None = None,
         offset: Annotated[int, Field(ge=0)] = 0,
         limit: Annotated[int, Field(ge=1, le=32)] = 16,
+        scan_all: bool = False,
     ) -> str:
         """Plan retimed cel and edit windows. Omit out for an in-memory event page.
 
         Set a new out for the viewer and full report. Optional frames, compare, sources and
-        stills are directories. cut and offset filter only the response. Read guide event-review.
+        stills are directories. scan_all audits all frames while retaining event-window media.
+        cut and offset filter only the response. Read guide event-review.
         """
         return compact(
             await asyncio.to_thread(
-                event_summary, root, plan, out, frames, compare, sources, stills, cut, offset, limit
+                event_summary,
+                root,
+                plan,
+                out,
+                frames,
+                compare,
+                sources,
+                stills,
+                cut,
+                offset,
+                limit,
+                scan_all,
             )
         )
 

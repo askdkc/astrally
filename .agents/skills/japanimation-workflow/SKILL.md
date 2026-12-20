@@ -10,6 +10,18 @@ Use the existing [production instructions](../../../AGENTS.md), [direction](../.
 and [cinematic review](../astrally-cinematic-review/SKILL.md). Keep exceptions scoped to the
 authorized production. Keep the production credo internal.
 
+## Enforced cel no-warp route
+
+Do not distort a finished drawing to substitute for face, neck, body or hair performance.
+For drawn 2D/2.5D cel shots, use the [guarded finishing recipe](../../../docs/JAPANIMATION-WORKFLOW.md#作画セルの強制検査原画を歪ませない) with `workflow: japanimation-cel`.
+Keep separately drawn poses and breakdowns, an exposure sheet and controlled layer ownership.
+Use a new drawing for changes in face or body angle. The guard allows camera movement, rigid translation and in-plane cel rotation, but rejects turning a flat drawing out of plane, even via byte-identical copies.
+An ordinary image-sequence import, an intermediate warped from finished raster art, or an unverified external render is **not** an alternative to this guard.
+If the saved source or guard fails, correct the drawing or the editable scene; do not switch to a bypass.
+Inspect actual playback even after a technical pass. Use real volumetric 3D rigs and checks for 3D performance.
+
+For an existing parts-separated PSD, use the [StandRig paint-only adapter](../../../docs/StandRigCels.md) to build editable rigid cels and stepped exposures without importing StandRig deformations.
+
 ## Director and Astra
 
 For a cut or scene, the calling model selected by the user acts as creative director and supplies the
@@ -124,6 +136,7 @@ pipelines retain equivalent per-frame evidence. A gap or hidden mark stays open.
 
 Run `astrally direct world world.json NEW_TAKE --guides` for the supported single-shot
 case. For an existing CG simulation, preserve its native scene, caches and clock.
+For a Blender cloth take, follow [cache reuse and invalidation](../../../docs/BlenderMotionCache.md).
 Keep each joint, identified hair guide, cloth mesh, contact, prop and light tied to
 the same world revision. Check support and follow-through in 3D. Reproject with
 `--reuse PREVIOUS_TAKE` for camera revisions and review the new silhouettes.
@@ -162,6 +175,17 @@ Keep vector and 3D sources editable. Composite their renders separately from the
 character in-betweens.
 
 For native performance, keep original acting, music, dialogue and subtitle timing.
+For walking performance use [the gait reference catalog](../../../docs/GaitReferences.md)
+through `astrally docs gait`. Choose the style explicitly; do not treat runway
+sway as an everyday default. The five bundled clips are frontal
+2D skeleton references; check side-view knee timing and actual ground contact
+separately before approving body motion.
+
+Run the [full-frame automated event scan](../../../docs/EventReview.md)
+with `--scan-all` before technical handoff. Event-window PNGs stay small
+while the full edit clock is checked. Open the strongest flagged intervals
+and review final playback; no scan count grants aesthetic approval.
+
 Use 1/4 speed only for a directed slow-motion beat. Prefer 60 fps, or 120 fps for
 a high-rate take. These are trial rates. Preserve the director's delivery fps.
 Use the [native workflow](../../../docs/JAPANIMATION-WORKFLOW.md#native-performance)
@@ -178,6 +202,15 @@ selected scenes. Fill the approved art, performance beat, camera, and timing fro
 the cut sheet first. Give the generator only the intended shot instructions;
 keep exact editorial assignments, audio locking, and visual acceptance outside
 the prompt. No prompt alone is evidence that the output passes.
+
+**Face exposure gate for approved 2D-over-3D shots:** Follow
+[FaceExposure.md](../../../docs/FaceExposure.md). Features remain independently
+editable in the head's coordinates; align co-planar face artwork before applying
+a shared rigid transform, and keep foreground geometry/ownership independent. Verify timed visible
+changes and the swept interior for every decoded exposure, including a real
+occlusion holdout. A successful test on one expression sheet is not approval
+for a different character, camera or expression. This does not enable 2D-over-3D
+for shots that did not already receive that approval.
 
 1. With the cast, design artwork and world pass checked, pin the intended shot drawings
    and edit frames. Carry the approved composition into the edit.
@@ -208,6 +241,12 @@ the prompt. No prompt alone is evidence that the output passes.
    Use `direct motion --guides-only` and `direct hair-quality` for painted cels.
    Route changing depth order, contact or moving reflections through the shared 3D groom;
    do not accept a 2D cel or a guide-only receipt as proof of 3D motion.
+   **Required accessory gate:** For dangling accessories, use the
+   [hair and jewelry pass](../../../docs/JAPANIMATION-WORKFLOW.md#hair-jewelry-pass).
+   Model the visible hard parts in Sculta. Preserve separate rigid parts and
+   pivots in the shared 3D world. Hair and jewelry share head motion and wind
+   as inputs, not a transform. Check attachment, contact, depth order and
+   reflections through every delivered frame.
    For a 24 to 60 fps RIFE trial use `--fps 24 --output-fps 60` and check off-grid ideals.
    For automatic in-betweens or higher-fps trials, follow the [RIFE-Metal pass](references/rife.md).
    After key approval, pick the indispensable shapes (理想形) from the approved character
@@ -285,3 +324,15 @@ For Japanese scratch dialogue and timing, use `astrally finish voice-preview` (s
 
 ### Intent and motion gates
 Before converting a director revision into a generated picture, movement, or animation rig change, call the verbatim intent preflight and honor its disposition. Use astrally_intent_preflight or astrally agent preflight; ask the returned question before a blocked edit. Carry pending approvals across turns. For locomotion use garment-independent joint centers and all-frame world-space gait evidence; follow docs/DirectorIntentGuard.md.
+
+
+### Hand close-up output handoff
+
+Before showing a newly drawn hand close-up or offering it as a video reference,
+run [output review](../../../docs/OutputReview.md) on the final PNG/JPEG, not on
+the editable layer alone. Author crossing and grasp as distinct phases with their
+own camera-appropriate reference. Inspect both hands after any local correction.
+Only the operator's staged still may leave this workflow; reuse separate
+human approval for Muse submission or production replacement, never this
+inspection report alone. Do not route around `revise` or `awaiting_review`
+by attaching the draft path.

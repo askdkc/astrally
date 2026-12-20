@@ -314,3 +314,62 @@ def test_compare_clock_sees_a_cel_skipped_at_primary_rate(tmp_path):
     assert (fast["seconds"], fast["source_frame"], fast["cels"][0]["cel"]) == ("1/120", 2, "B")
     assert fast["cels"][0]["since"] == 2
     assert (fast["cut"], fast["source"], fast["camera"]) == ("cut", "turn", "arc")
+
+
+def test_scan_all_keeps_only_event_media_and_detects_unsampled_damage(tmp_path):
+    fixture(tmp_path)
+    sparse = event_review.review(command(tmp_path, "sparse"))
+    uncovered = next(a for a, _ in sparse["planned"]["gaps"])
+    assert uncovered not in {row["frame"] for row in sparse["samples"]}
+    full = command(tmp_path, "full")
+    full.scan_all = True
+    data = event_review.review(full)
+    assert data["inspected"]["frames"] == data["planned"]["total"]
+    assert data["inspected"]["gaps"] == []
+    assert "picture" not in next(row for row in data["samples"] if row["frame"] == uncovered)
+    assert len(list((tmp_path / "full").glob("edit-*.png"))) == data["planned"]["frames"]
+    assert data["clock_comparison"]["pairs"] == data["inspected"]["frames"]
+    Image.new("RGBA", (32, 18), "green").save(tmp_path / "fast" / f"frame-{uncovered * 2:06d}.png")
+    bad = command(tmp_path, "bad-all")
+    bad.scan_all = True
+    assert event_review.command(bad)["clock_comparison"]["mismatched"] == [uncovered]
+    (tmp_path / "final" / f"frame-{uncovered:06d}.png").unlink()
+    missing = command(tmp_path, "missing-all")
+    missing.scan_all = True
+    with pytest.raises(ValueError, match="Missing"):
+        event_review.review(missing)
+    assert not (tmp_path / "missing-all").exists()
+
+
+def test_scan_report_hashes_the_exact_bytes_it_decodes(tmp_path, monkeypatch):
+    fixture(tmp_path)
+    ordinary = event_review.review(command(tmp_path, "ordinary"))
+    n = ordinary["planned"]["gaps"][0][0]
+    source = tmp_path / "final" / f"frame-{n:06d}.png"
+    original = source.read_bytes()
+    replacement = tmp_path / "other-pixels.png"
+    Image.new("RGBA", (32, 18), "green").save(replacement)
+    alternate = replacement.read_bytes()
+    orig_open = Image.open
+    attacks = 0
+
+    def changed_while_opened(fp, *a, **kw):
+        nonlocal attacks
+        if isinstance(fp, Path) and fp == source:
+            attacks += 1
+            source.write_bytes(alternate)
+            try:
+                im = orig_open(fp, *a, **kw)
+                im.load()
+                return im
+            finally:
+                source.write_bytes(original)
+        return orig_open(fp, *a, **kw)
+
+    monkeypatch.setattr(Image, "open", changed_while_opened)
+    full = command(tmp_path, "pixels")
+    full.scan_all = True
+    report = event_review.review(full)
+    assert report["inputs"][str(source)] == sha256(source)
+    assert report["clock_comparison"]["mismatched"] == []
+    assert attacks == 0

@@ -29,6 +29,7 @@ class Clip(Span):
     fade_out: int = Field(default=0, ge=0)
     nodes: list[Node] = Field(min_length=1)
     proxy_nodes: list[Node] | None = Field(default=None, min_length=1)
+    cel_scene: Text | None = None
 
     def source_frame(self, frame):
         # Sum a linear ramp analytically. The final interval has speed 'ramp'.
@@ -68,6 +69,7 @@ class Title(Span):
 
 
 class Edit(Record):
+    workflow: Literal["japanimation-cel"] | None = None
     fps: Text
     size: list[Dimension] = Field(min_length=2, max_length=2)
     proxy_size: list[Dimension] | None = Field(None, min_length=2, max_length=2)

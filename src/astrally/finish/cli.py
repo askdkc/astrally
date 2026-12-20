@@ -13,6 +13,7 @@ def register(sub):
     for name, help_text in [
         ("crop", "Extract a subpixel cel and remove the old contour before compositing"),
         ("voice-preview", "Make local Japanese scratch dialogue with chibi-tts"),
+        ("standrig", "Import a StandRig PSD draft as rigid painted cels"),
         ("revise", "Apply frame edits to a fresh JSON recipe"),
         ("paint", "Bind ink regions to a scene palette"),
         ("render", "Render an edit to EXR, OTIO, subtitles and PCM stems"),
@@ -38,6 +39,8 @@ def register(sub):
             parser.add_argument("--engine", default="chibi-tts")
             for flag in ("model", "yomi", "yomi-words"):
                 parser.add_argument("--" + flag, required=True, type=Path)
+        if name == "standrig":
+            parser.add_argument("--exposures", required=True, type=Path)
         if name == "revise":
             parser.add_argument("--changes", required=True, type=Path)
         if name in ("paint", "render"):
@@ -73,6 +76,10 @@ def main(args):
             from .voice_preview import run
 
             result = run(args.source, args.out, args.engine, args.model, args.yomi, args.yomi_words)
+        elif args.operation == "standrig":
+            from .standrig import run
+
+            result = run(args.source, args.out, args.exposures)
         elif args.operation == "revise":
             from .revise import run
 

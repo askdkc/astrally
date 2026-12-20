@@ -13,6 +13,7 @@ import numpy as np
 
 from astrally.movie.project import read_json, sha256
 
+from .cel_guard import check_delivery
 from .composite import display, read
 from .profiles import PROFILES
 from .storage import new_take, write
@@ -25,7 +26,8 @@ def checked(take):
     required = {"source.json", "frames.json", "mix.wav", "edit.otio"}
     required.update(f"master/frame-{i:06}.exr" for i in range(report["frames"]))
     required.update(f"{stem}.wav" for stem in report["audio"]["stems"])
-    if read_json(take / "source.json").get("titles"):
+    source = read_json(take / "source.json")
+    if source.get("titles"):
         required.update({"subtitles.srt", "subtitles.ass", "subtitles.vtt"})
     if required - report["outputs"].keys():
         raise ValueError("Missing delivery assets")
@@ -37,6 +39,7 @@ def checked(take):
             or sha256(path) != record["sha256"]
         ):
             raise ValueError(f"Changed master dependency {name}")
+    check_delivery(take, source, report)
     if "subtitles.srt" in required:
         check_subtitles(take)
     report["black_frames"] = [

@@ -94,7 +94,7 @@ def coverage(mask, frames):
 
 
 def review_rows(report, events, frames, comparison):
-    """A review records sparse windows. Require exactly their union for each supplied clock."""
+    """Check the planned windows independently of full-clock sample coverage."""
     field = "compare_samples" if comparison else "samples"
     if report is None:
         return None, None
@@ -108,10 +108,13 @@ def review_rows(report, events, frames, comparison):
             regular[start:stop] = covered[start:stop]
     if not comparison:
         planned = coverage(covered, frames)
+    if report.get("scan_all"):
+        covered[frames.start:] = b"\x01" * len(frames)
+    if not comparison:
         for key, expected in (
             ("regular", coverage(regular, frames)),
             ("planned", planned),
-            ("inspected", planned if field in report else None),
+            ("inspected", coverage(covered, frames) if field in report else None),
         ):
             if canonical(report[key]) != canonical(expected):
                 raise MismatchError(key, expected, report[key], origin="review")
@@ -141,7 +144,9 @@ def read_review(path, plan_pin, contract):
     primary = report["inspected"] is not None
     comparison = report["clock_comparison"] is not None
     if (
-        primary != ("samples" in report)
+        type(report.get("scan_all", False)) is not bool
+        or (report.get("scan_all") and not primary)
+        or primary != ("samples" in report)
         or comparison != ("compare_samples" in report)
         or (comparison and (not primary or len(clocks) != 2))
     ):

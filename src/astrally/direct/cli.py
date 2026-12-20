@@ -47,6 +47,11 @@ def register(sub: argparse._SubParsersAction[Any]) -> None:
     events.add_argument("--sources", type=Path, help="Source PNG directories by source ID")
     events.add_argument("--stills", type=Path, help="Reference sheets named frame-NNNNNN.jpg")
     events.add_argument("--compare", type=Path, help="Second PNG sequence at compare_fps")
+    events.add_argument(
+        "--scan-all",
+        action="store_true",
+        help="Analyze every edit frame; copy only event-window media",
+    )
     cut = ops.add_parser(
         "cut-report",
         help="Check a cut for line stability, contact, colour, layout and background motion",
@@ -204,8 +209,11 @@ def register(sub: argparse._SubParsersAction[Any]) -> None:
     motion.add_argument("--edit", type=Path, help="Pinned single-shot Japanimation cut.json")
     motion.add_argument("--project", type=Path, default=Path.cwd(), help="Camera and pin root")
     _motion_director_request(motion)
-    motion.add_argument("--gait-evidence", type=Path,
-                        help="Reject a locomotion revision if supplied evidence does not pass for this recipe")
+    motion.add_argument(
+        "--gait-evidence",
+        type=Path,
+        help="Reject a locomotion revision if supplied evidence does not pass for this recipe",
+    )
     motion.add_argument(
         "--guides-only", action="store_true", help="Preflight hair geometry without painting frames"
     )
@@ -258,7 +266,12 @@ def register(sub: argparse._SubParsersAction[Any]) -> None:
     vfx.add_argument("--max-pulse", type=float, help="Maximum local luma pulse in 8-bit codes")
     gait = ops.add_parser("gait-audit", help="Check evaluated rig joints, foot rockers and support")
     gait.add_argument("evidence", type=Path, help="World-space gait evidence JSON")
-    gait.add_argument("--source", type=Path, required=True, help="Saved rig or animation which produced the evidence")
+    gait.add_argument(
+        "--source",
+        type=Path,
+        required=True,
+        help="Saved rig or animation which produced the evidence",
+    )
     gait.set_defaults(func=main)
     motion = ops.add_parser(
         "reference-motion", help="Stage unarmed humanoid reference motion for C++ and Metal"
@@ -374,12 +387,15 @@ def _motion_director_request(parser: argparse.ArgumentParser) -> None:
 
 def _preflight_motion(args: argparse.Namespace) -> int | None:
     task = getattr(args, "director_task", None)
-    if task is None and not (getattr(args, "director_target", None) or getattr(args, "prior_task", None)):
+    if task is None and not (
+        getattr(args, "director_target", None) or getattr(args, "prior_task", None)
+    ):
         return None
     from astrally.harness.intent import assess
 
-    decision = assess(task or "", operation="movement", target=args.director_target,
-                      prior_task=args.prior_task)
+    decision = assess(
+        task or "", operation="movement", target=args.director_target, prior_task=args.prior_task
+    )
     if decision["dispatch"]:
         return None
     print(json.dumps(decision, indent=2, ensure_ascii=False))

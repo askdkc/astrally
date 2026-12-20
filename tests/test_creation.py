@@ -162,3 +162,29 @@ assert len(items[0].instance_collection.objects) == 2
         assemble(recipe, tmp_path, failed, None, 60)
     assert not failed.exists() and not list(tmp_path.glob(".astrally-*.blend"))
     assert sha256(master) == before
+
+
+def test_humanoit_and_performance_handoff_is_operational_plan():
+    recipe = Creation(version="astrally.creation/1", parts={
+        "actor": {"kind": "character", "authoring": "humanoit"},
+        "hands": {"kind": "rig", "authoring": "humanoit-hands"},
+        "expressions": {"kind": "face", "performance": "dialogue-cues"},
+        "plain": {"kind": "face"},
+    })
+    report = creation.plan(recipe)["parts"]
+    assert "GLB" in report["actor"]["handoff"]["transfer"]
+    assert report["actor"]["geometry"] == "Blender"
+    assert report["actor"]["handoff"]["status"] == "review_required"
+    assert report["hands"]["handoff"]["tool"] == "astrally humanoit"
+    assert "sound" in report["expressions"]["performance"]["separate_channels"]
+    assert "performance" not in report["plain"]
+
+
+@pytest.mark.parametrize("row", [
+    {"kind": "architecture", "authoring": "humanoit"},
+    {"kind": "cloth", "authoring": "humanoit-hands"},
+    {"kind": "prop", "performance": "dialogue-cues"},
+])
+def test_component_handoffs_reject_incompatible_routes(row):
+    with pytest.raises(ValueError):
+        Component(**row)

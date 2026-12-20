@@ -3,7 +3,6 @@
 import asyncio
 import hashlib
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -12,6 +11,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
+import astrally
 from astrally.docs.astra import read_cards, search
 from astrally.docs.production import agent_context, production_root
 from astrally.mcp import check_files, context_page, fit_summary, guide_lookup, workflow_lookup
@@ -377,6 +377,7 @@ def test_opt_in_finish_stdio(tmp_path):
         Image.new("RGB", (32, 18), color).save(tmp_path / f"{frame}.png")
     params = StdioServerParameters(
         command=sys.executable,
+        env={"PYTHONPATH": str(Path(astrally.__file__).resolve().parents[1])},
         args=["-B", "-m", "astrally.cli", "mcp", "--root", str(tmp_path), "--allow-finish-render"],
     )
 
@@ -413,8 +414,8 @@ def test_stdio(tmp_path):
     shutil.copy(ROOT / "examples/minimal.yaml", tmp_path)
     params = StdioServerParameters(
         command=sys.executable,
+        env={"PYTHONPATH": str(Path(astrally.__file__).resolve().parents[1])},
         args=["-B", "-m", "astrally.cli", "mcp", "--root", str(tmp_path)],
-        env={"PYTHONPATH": os.environ["PYTHONPATH"]} if "PYTHONPATH" in os.environ else None,
     )
 
     async def exercise():
@@ -426,6 +427,8 @@ def test_stdio(tmp_path):
                 "astrally_plan",
                 "astrally_japanimation",
                 "astrally_intent_preflight",
+                "astrally_lighting_plan",
+                "astrally_output_check",
                 "astrally_guide",
                 "astrally_shot",
                 "astrally_fit",
@@ -467,8 +470,60 @@ def test_stdio(tmp_path):
                 assert response.structuredContent is None and len(response.content) == 1
                 return response.content[0].text
 
+            (tmp_path / "output-spec.json").write_text(
+                json.dumps(
+                    {
+                        "cut": "A02",
+                        "phase": "crossing",
+                        "producer": "artist",
+                        "stage": "line_art",
+                        "standard": "hand_cel",
+                        "pose_reference": {"id": "pose", "version": "1"},
+                        "production_reference": {"id": "paint", "version": "1"},
+                    }
+                )
+            )
+            output = json.loads(
+                await call(
+                    "astrally_output_check",
+                    image="hero.png",
+                    spec="output-spec.json",
+                )
+            )
+            assert output["status"] == "awaiting_review" and not output["suitable_for_staging"]
+            blocked_path = await client.call_tool(
+                "astrally_output_check",
+                {
+                    "image": "../hero.png",
+                    "spec": "output-spec.json",
+                },
+            )
+            assert blocked_path.isError
             await check_context_pages(call, result.contents[0].text)
             await check_japanimation(call, client)
+            guide = await call("astrally_guide", name="humanoit-character")
+            assert "Humanoit" in guide and "dialogue-cues" in guide
+
+            patterns = json.loads(await call("astrally_lighting_plan"))
+            assert len(patterns) == 14 and "reflective-prop" in patterns
+            settings = dict(
+                pattern="dialogue-close",
+                narrative_focus="eyes",
+                reference="board-7",
+                targets=["actor.face"],
+                protected=["window"],
+                motivated_by="side window",
+                frame_kind="dialogue",
+                transition="continuous",
+            )
+            (tmp_path / "lighting.json").write_text(json.dumps(settings))
+            result = json.loads(await call("astrally_lighting_plan", brief="lighting.json"))
+            assert result["human_approval"] == "pending"
+            assert result["lock"] and result["targets"] == ["actor.face"]
+            assert "カット照明" in await call("astrally_guide", name="shot-lighting")
+            for path in ("../lighting.json", str(tmp_path / "lighting.json")):
+                assert (await client.call_tool("astrally_lighting_plan", {"brief": path})).isError
+
             await check_atlas(call, client, tmp_path)
             await check_event_review(call, client, tmp_path)
             await check_cut_report(call, client, tmp_path)
