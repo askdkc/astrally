@@ -45,6 +45,7 @@ def compiled_host(
         "school",
         "finish_counts",
         "finish_lispect",
+        "finish_metal",
         "temporal_parts",
         "muse_rgb",
         "review_pixels",
@@ -69,6 +70,7 @@ def compiled_host(
         "school",
         "finish_counts",
         "finish_lispect",
+        "finish_metal",
         "temporal_parts",
         "muse_rgb",
         "review_pixels",
@@ -117,13 +119,17 @@ def compiled_host(
         "layer_scan",
         "score_mix",
     )
-    if name == "finish_lispect" or name in bridges:
-        source = source.with_name(
-            "finish_counts.lisp" if name == "finish_lispect" else name + ".lisp"
-        )
+    kernels = ()
+    if name == "finish_metal":
+        kernels = tuple(source.with_name(k + ".lisp") for k in ("finish_range", "finish_check"))
+    if name == "finish_lispect" or name in bridges or kernels:
+        if not kernels:
+            source = source.with_name(
+                "finish_counts.lisp" if name == "finish_lispect" else name + ".lisp"
+            )
         tool = shutil.which(os.getenv("LISPECT") or "lispect")
-        if not tool and not os.getenv("LISPECT") and sys.prefix != sys.base_prefix:
-            tool = shutil.which(str(Path(sys.prefix) / "bin" / "lispect"))
+        if (kernels or not tool) and not os.getenv("LISPECT") and sys.prefix != sys.base_prefix:
+            tool = shutil.which(str(Path(sys.prefix) / "bin" / "lispect")) or tool
         if not tool:
             raise RuntimeError("Lispect unavailable")
         exe = Path(tool).resolve()
@@ -138,7 +144,13 @@ def compiled_host(
         clang = shutil.which("clang")
         if clang:
             dependencies.extend([clang, Path(clang).stat().st_mtime_ns])
-        if name in bridges:
+        if kernels:
+            metal = header.with_name("lispect-metal.h").resolve()
+            if not metal.is_file():
+                raise RuntimeError("Set LISPECT_RUNTIME_DIR to the Lispect compiler directory")
+            flags.extend(["-dynamiclib", "-I", str(metal.parent)])
+            dependencies.extend([sha256(metal), *(sha256(k) for k in kernels)])
+        elif name in bridges:
             if not clang:
                 raise RuntimeError(f"{name} requires Clang")
             bridge = source.with_suffix(".c")
@@ -205,6 +217,19 @@ def compiled_host(
         stage = Path(tmp) / "bundle"
         stage.mkdir(mode=0o700)
         binary = stage / "draw"
+        for kernel in kernels:
+            code = subprocess.run(
+                [str(exe), "emit-metal-host", str(kernel)],
+                capture_output=True,
+                timeout=60,
+                env=env,
+                cwd=stage,
+            )
+            if code.returncode:
+                raise RuntimeError(code.stderr.decode(errors="replace")[-2000:] or "Lispect failed")
+            (Path(tmp) / (kernel.stem + ".inc")).write_bytes(code.stdout)
+        if kernels:
+            flags.extend(["-I", tmp])
         if bridge is not None:
             code = subprocess.run(emit, capture_output=True, timeout=60, env=env, cwd=stage)
             if code.returncode:

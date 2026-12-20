@@ -5,6 +5,7 @@ from time import perf_counter
 
 from astrally.movie.project import fingerprint, read_json, sha256
 
+from . import metal
 from .cel_guard import check_policy, enforce
 from .composite import blend, graph, processor, read, save_exr
 from .counts import black_frame, count_pixels, same_frame
@@ -77,6 +78,9 @@ def run(
         exchange(edit, work)
         (work / "master").mkdir()
 
+        def use_metal(image):
+            return backend == "metal" and metal.eligible(image) and metal.available()
+
         def fetch(c, f):
             nodes = c.proxy_nodes if proxy and c.proxy_nodes else c.nodes
             name = f"shots/{c.id}/frame-{f:06}.exr"
@@ -102,7 +106,11 @@ def run(
             deps = ["comp/2", device, size, proxy, f, [n.model_dump() for n in nodes], hashes]
 
             def produce(dest):
-                save_exr(dest, graph(nodes, assets, f, size, proxy, backend))
+                image = graph(nodes, assets, f, size, proxy, backend)
+                if use_metal(image):
+                    metal.save(dest, image)
+                else:
+                    save_exr(dest, image)
 
             if not cache:
                 return read(assets.build(name, deps, produce))
@@ -122,6 +130,7 @@ def run(
         log = []
         unexpected = []
         previous = None
+        metal_frames = 0
         for frame, active in edit.picture_frames():
             p = compose(active, frame, fetch)
             if edit.grade:
@@ -133,10 +142,14 @@ def run(
                     )
                     p = blend(p, layer, 1, over=True)
             dest = work / f"master/frame-{frame:06}.exr"
-            half = save_exr(dest, p)
-            outside_sdr, transparent = count_pixels(p, half)
-            black = black_frame(half)
-            repeat = same_frame(half, previous)
+            if use_metal(p) and (previous is None or previous.flags.c_contiguous):
+                half, outside_sdr, transparent, black, repeat = metal.save(dest, p, previous)
+                metal_frames += 1
+            else:
+                half = save_exr(dest, p)
+                outside_sdr, transparent = count_pixels(p, half)
+                black = black_frame(half)
+                repeat = same_frame(half, previous)
             for flag, allowed, label in [
                 (black, edit.black, "black"),
                 (repeat, edit.holds, "duplicate"),
@@ -159,6 +172,7 @@ def run(
         summary = assets.report(
             version="astrally.finish/1",
             device=device,
+            **({"lispect_metal_frames": metal_frames} if backend == "metal" else {}),
             proxy=proxy,
             size=size,
             frames=edit.frames,
