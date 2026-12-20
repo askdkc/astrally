@@ -319,3 +319,13 @@ def test_paper_flipping_does_not_route_to_shadows():
     for text in ("紙パラ", "パララックス", "パラメトリック"):
         assert "double" not in search(FOLDER, text)["scenes"]
     assert "double" in search(FOLDER, "パラ掛け")["scenes"]
+
+
+def test_scene_plan_selects_only_requested_production_prompts():
+    result = cli("--plan", "lens-mv", "talk", "catch", "lens-mv")
+    assert result.returncode == 0, result.stderr
+    prompts = json.loads(result.stdout)["shot_prompts"]
+    assert list(prompts) == ["lens-mv", "talk", "catch"]
+    assert "設定画" in prompts["lens-mv"]["生成指示"]
+    assert "接触" in prompts["catch"]["目視検査"]
+    assert "音声" in prompts["talk"]["必要資料"]

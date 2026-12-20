@@ -27,6 +27,8 @@
 
 日本語の仮セリフと尺の確認は[試聴用音声](VoicePreview.md)を使う。本番素材は置き換えない。
 
+[場面別の動画生成プロンプト](../.agents/skills/japanimation-workflow/references/shot-prompts.md)は `astrally docs japanimation --plan lens-mv talk catch` などで呼び出す。生成指示と、実出力を確認する項目を分けて使う。
+
 ## 監督とAstraの分担
 
 ユーザーが選んだ呼び出し元モデルを演出統括に置き（Astra固定ではない）、[演出カット指示と分担票](../.agents/skills/japanimation-workflow/references/director.md)からレイアウト・芝居・二次動作・撮影へ渡す。最終承認は引き続き人間の監督が行う。

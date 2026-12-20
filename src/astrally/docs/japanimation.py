@@ -14,6 +14,7 @@ FIELDS = {
     "scenes": ("検索", "作画", "撮影", "再検査", "技法"),
     "techniques": ("検索", "使う時", "手順", "検査と修正", "出典"),
     "sources": ("該当箇所", "記録"),
+    "shot-prompts": ("必要資料", "生成指示", "目視検査"),
 }
 LINKS = {"技法": "techniques", "出典": "sources"}
 Card = dict[str, str]
@@ -68,7 +69,9 @@ def related(cards: Catalog, field: str, targets: Catalog) -> Catalog:
 
 
 def plan(folder: Path, ids: list[str]) -> dict[str, Catalog]:
-    scenes, techniques, sources = (read_cards(folder, kind) for kind in FIELDS)
+    scenes, techniques, sources = (
+        read_cards(folder, kind) for kind in ("scenes", "techniques", "sources")
+    )
     unknown = set(ids) - scenes.keys() - techniques.keys()
     if unknown:
         raise ValueError(f"不明な場面・技法　{', '.join(sorted(unknown))}")
@@ -202,13 +205,32 @@ def character_prompt(folder: Path) -> str:
     return prompt
 
 
+def shot_prompts(folder: Path, ids: list[str]) -> Catalog:
+    """Select only the requested templates, preserving their scene order."""
+    cards = read_cards(folder, "shot-prompts")
+    return {i: cards[i] for i in dict.fromkeys(ids) if i in cards}
+
+
+def render_shot_prompts(cards: Catalog) -> str:
+    rows = []
+    for key, card in cards.items():
+        rows.extend([
+            f"### {key}　{card['title']}",
+            f"- 必要資料　{card['必要資料']}",
+            f"- 生成指示　{card['生成指示']}",
+            f"- 目視検査　{card['目視検査']}",
+            "",
+        ])
+    return "\n".join(rows).rstrip()
+
+
 def lookup(
     folder: Path,
     *,
     ids: list[str] | None = None,
     query: str | None = None,
     source: str | None = None,
-) -> tuple[dict[str, Catalog], dict[str, str]]:
+) -> tuple[dict[str, Catalog], dict[str, str | Catalog]]:
     """Return cards and the documents to hand to the production agent."""
     if sum(value is not None for value in (ids, query, source)) > 1:
         raise ValueError("Choose only one of plan, search or source")
@@ -216,7 +238,10 @@ def lookup(
         return from_source(folder, source), {}
     if ids is not None:
         cards = plan(folder, ids)
-        documents = {"template": plan_template(folder, ids)}
+        documents: dict[str, str | Catalog] = {"template": plan_template(folder, ids)}
+        selected_prompts = shot_prompts(folder, list(cards["scenes"]))
+        if selected_prompts:
+            documents["shot_prompts"] = selected_prompts
         if "character-modeling" in cards["scenes"]:
             documents["character_prompt"] = character_prompt(folder)
         return cards, documents
@@ -241,6 +266,10 @@ def show(args: argparse.Namespace) -> int:
             if "template" in documents:
                 print(documents["template"], end="\n\n")
             print(render(cards))
+            found_prompts = documents.get("shot_prompts")
+            if isinstance(found_prompts, dict):
+                print("\n## 動画生成プロンプトと目視検査\n")
+                print(render_shot_prompts(found_prompts))
             if "character_prompt" in documents:
                 print("\n## キャラクター生成AIへの作業指示（全文）\n")
                 print(documents["character_prompt"])

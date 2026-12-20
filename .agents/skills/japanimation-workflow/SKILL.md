@@ -163,6 +163,13 @@ Compare the same duration at 24 fps, RIFE 60, native 60 and native 120. Check
 or explicitly localized gaps. Preserve silhouettes, eyes, expressions and fingers.
 Review at 0° before testing 45° and 90°. Never use blur to conceal a defect.
 
+For video generation, select the matching [scene prompts](references/shot-prompts.md)
+through the existing shot plan. The CLI and MCP return `shot_prompts` for the
+selected scenes. Fill the approved art, performance beat, camera, and timing from
+the cut sheet first. Give the generator only the intended shot instructions;
+keep exact editorial assignments, audio locking, and visual acceptance outside
+the prompt. No prompt alone is evidence that the output passes.
+
 1. With the cast, design artwork and world pass checked, pin the intended shot drawings
    and edit frames. Carry the approved composition into the edit.
 2. Plan camera bounds and verify native detail with [check_canvas.py](scripts/check_canvas.py).
