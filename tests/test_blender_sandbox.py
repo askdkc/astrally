@@ -35,6 +35,9 @@ def test_other_platforms_and_network_only_restrictions(monkeypatch):
     monkeypatch.setattr(sys, "platform", "darwin")
     monkeypatch.delenv("CODEX_SANDBOX")
     monkeypatch.setenv("CODEX_SANDBOX_NETWORK_DISABLED", "1")
+    monkeypatch.setattr(subprocess, "run", lambda argv, **kw: subprocess.CompletedProcess(
+        argv, 0, stdout='{"desktop_session": true, "metal_device": true}', stderr=""
+    ))
     runner.require_blender_access()
 
 
@@ -81,3 +84,37 @@ def test_standalone_and_bundled_tools_reject_before_spawn(seatbelt, monkeypatch,
     assert main() == 2
     report = json.loads(capsys.readouterr().out)
     assert not report["ok"] and "require_escalated" in report["error"]
+
+
+@pytest.mark.parametrize("reason,report", [
+    ("desktop session", {"desktop_session": False, "metal_device": True}),
+    ("Metal device", {"desktop_session": True, "metal_device": False}),
+])
+def test_missing_marker_does_not_allow_worker(monkeypatch, reason, report):
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.delenv("CODEX_SANDBOX", raising=False)
+
+    def run(argv, **kwargs):
+        assert Path(argv[-1]).name == "_macos_preflight.py", argv
+        return subprocess.CompletedProcess(argv, 0, stdout=json.dumps(report), stderr="")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    with pytest.raises(PermissionError, match=reason):
+        runner.blender_worker("render.py", render=True, device="cpu")
+
+
+@pytest.mark.parametrize("mode", ["malformed", "timeout", "aborted"])
+def test_probe_failure_is_not_permission_to_start_blender(monkeypatch, mode):
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.delenv("CODEX_SANDBOX", raising=False)
+
+    def run(argv, **kwargs):
+        if mode == "timeout":
+            raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
+        if mode == "aborted":
+            raise subprocess.CalledProcessError(-6, argv)
+        return subprocess.CompletedProcess(argv, 0, stdout='{"metal_device": true}', stderr="")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    with pytest.raises(PermissionError, match="graphics preflight failed"):
+        runner.blender_worker("render.py", render=True, device="metal")
