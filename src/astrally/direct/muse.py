@@ -4,7 +4,7 @@ from fractions import Fraction
 from math import ceil
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from astrally.finish.storage import new_take, write
 from astrally.finish.timeline import Edit, Sound
@@ -12,6 +12,7 @@ from astrally.movie.project import Dimension, Name, Record, Sha, Text, read_json
 from astrally.production.director_packet import compile_packet
 
 from .events import Plan, Timeline, rate
+from .muse_sound import Note, Voice, prepare_sound, preview
 
 
 class Span(Record):
@@ -62,6 +63,7 @@ def _outputs(work, timing, cues, audio):
     write(work / "events.json", plan.model_dump(exclude_defaults=True))
     write(work / "edit.json", edit.model_dump(exclude_defaults=True))
     write(work / "timing.json", timing.model_dump(exclude_none=True))
+    return edit
 
 
 class _Meter:
@@ -203,6 +205,9 @@ class Beat(Record):
     kind: Literal["motion", "contact", "hold", "flash", "landing", "takeoff", "reentry"] = "motion"
     speaker: Text | None = None
     line: Text | None = None
+    line_end: int | None = Field(default=None, gt=0)
+    delivery: Text | None = None
+    offscreen: bool = False
     sound: Text | None = None
 
 
@@ -214,6 +219,7 @@ class Direction(Record):
     references: list[Reference] = Field(default_factory=list)
     join_check: Text | None = None
     continue_previous: bool = False
+    copy_audio: Text | None = None
     change: list[Text] = Field(min_length=1)
 
 
@@ -226,9 +232,56 @@ class Sequence(Record):
     shots: dict[Name, Direction]
     audio: list[Sound] = Field(default_factory=list)
     music: Text = "No music."
+    voices: dict[Text, Voice] = Field(default_factory=dict)
+    score: list[Note] = Field(default_factory=list)
+
+    @field_validator("voices", mode="before")
+    @classmethod
+    def canonical_names(cls, voices):
+        if isinstance(voices, dict) and any(k != k.strip() for k in voices):
+            raise ValueError("Remove surrounding whitespace from speaker names")
+        return voices
 
 
-def _compile(span, shot, sequence, fps, previous, cues):
+def _line(beat, span, beat_end, sequence, fps, bindings, tags, dialogue, copy_tag):
+    start = span.start + beat.frame
+    end = span.start + beat.line_end if beat.line_end is not None else beat_end
+    if not start < end <= span.end or (dialogue and dialogue[-1]["end"] > start):
+        raise ValueError(f"Invalid or overlapping line in {span.id} at {start}")
+    if sequence.voices and beat.speaker not in sequence.voices:
+        raise ValueError(f"Missing voice for {beat.speaker}")
+    dialogue.append(
+        dict(
+            id=f"line-{start}",
+            shot=span.id,
+            speaker=beat.speaker,
+            text=beat.line,
+            start=start,
+            end=end,
+            offscreen=beat.offscreen,
+            delivery=beat.delivery,
+        )
+    )
+    if beat.offscreen:
+        return " Keep visible mouths closed during the off-screen line added in post."
+
+    voice = sequence.voices.get(beat.speaker)
+    if voice and voice.reference and not copy_tag and beat.speaker not in tags:
+        index = 1 + sum(ref["kind"] == "Audio" for ref in bindings)
+        tag = tags[beat.speaker] = f"@Audio{index}"
+        bindings.append(
+            dict(kind="Audio", tag=tag, asset=voice.reference, role=f"voice of {beat.speaker}")
+        )
+    tag = tags.get(beat.speaker)
+    binding = f" in the voice of {tag}" if tag else ""
+    delivery = f" ({beat.delivery})" if beat.delivery else ""
+    timing = ""
+    if voice or copy_tag or beat.line_end is not None:
+        timing = f"At {float(beat.frame / fps):.3f}–{float((end - span.start) / fps):.3f} s, "
+    return f" {timing}{beat.speaker} says{binding}{delivery} “{beat.line}”."
+
+
+def _compile(span, shot, sequence, fps, previous, cues, dialogue):
     def seconds(frame):
         return str(Fraction(frame) / fps)
 
@@ -244,17 +297,30 @@ def _compile(span, shot, sequence, fps, previous, cues):
         tag = f"@{ref.kind}{counts[ref.kind]}"
         bindings.append(dict(tag=tag, **ref.model_dump()))
         lines.append(f"Use {tag} for {ref.role}.")
-    beats = []
+    copy_tag = None
+    if shot.copy_audio:
+        matches = [
+            r["tag"]
+            for r in bindings
+            if r["asset"] == shot.copy_audio and r["kind"] in ("Audio", "Video")
+        ]
+        if shot.continue_previous or len(matches) != 1:
+            raise ValueError("copy_audio requires one attached audio or video and no continuation")
+        copy_tag = matches[0]
+    first_line = len(dialogue)
+    beats, tags = [], {}
     for i, beat in enumerate(shot.beats):
         a = span.start + beat.frame
         b = span.start + shot.beats[i + 1].frame if i + 1 < len(shot.beats) else span.end
         if not a < b <= span.end:
             raise ValueError(f"Expected ordered local beats inside {span.id}")
-        if bool(beat.speaker) != bool(beat.line):
+        if bool(beat.speaker) != bool(beat.line) or (
+            not beat.line and (beat.delivery or beat.line_end is not None or beat.offscreen)
+        ):
             raise ValueError("Supply both speaker and line for dialogue")
         action = beat.action
         if beat.speaker:
-            action += f" {beat.speaker} says “{beat.line}”."
+            action += _line(beat, span, b, sequence, fps, bindings, tags, dialogue, copy_tag)
             cues.append((a, "sound", f"{beat.speaker}: {beat.line}"))
         if beat.sound:
             action += f" {beat.sound}"
@@ -263,12 +329,23 @@ def _compile(span, shot, sequence, fps, previous, cues):
         cues.append((a, beat.kind, beat.check))
         beats.append(dict(interval=[seconds(a), seconds(b)], intent=action, observable=beat.check))
     lines.extend([shot.camera, shot.light])
-    if not any(b.speaker for b in shot.beats):
+    if not copy_tag and not any(b.speaker and not b.offscreen for b in shot.beats):
         lines.append("No speech.")
-    lines.append(sequence.music)
+    counts["Audio"] = counts.get("Audio", 0) + len(tags)
+    music = f"Copy the audio from {copy_tag} as is." if copy_tag else sequence.music
+    if not copy_tag:
+        lines.append(music)
     if shot.join_check:
         cues.append((span.start, "motion", shot.join_check))
-    context = [shot.intent, shot.camera, shot.light, sequence.music]
+    context = [shot.intent, shot.camera, shot.light, f"Generator audio instruction: {music}"]
+    for line in dialogue[first_line:]:
+        role = "off-screen in post" if line["offscreen"] else "on screen"
+        context.append(
+            f"{line['speaker']} ({role}), edit frames [{line['start']}, {line['end']}): "
+            f"“{line['text']}”"
+        )
+    if sequence.score:
+        context.append("Use sound.json for the separate post-production score and effects.")
     if shot.join_check:
         context.append(f"Check the cut from {previous}: {shot.join_check}")
     context.extend(f"{ref['asset']} for {ref['role']}" for ref in bindings)
@@ -285,6 +362,10 @@ def _compile(span, shot, sequence, fps, previous, cues):
     )
     duration = Fraction(span.end - span.start) / fps
     notes = []
+    if len(tags) > 1:
+        notes.append("Check for voice swaps. Split similar speakers into separate takes.")
+    if shot.continue_previous and tags:
+        notes.append("Check speaker continuity. Mute the prior input audio if voices switch.")
     if duration.denominator != 1 or not 4 <= duration <= 30:
         notes.append("Group at cut points or use edit handles for a whole 4–30 second request.")
     if duration > 10 and len(shot.beats) > 1:
@@ -294,7 +375,7 @@ def _compile(span, shot, sequence, fps, previous, cues):
             notes.append(f"More than {limit} {kind} references in this shot.")
     return dict(
         muse_request_notes=notes,
-        prompt=" ".join(lines),
+        prompt=" ".join(lines) + ("\n" + music if copy_tag else ""),
         attachments=bindings,
         duration_seconds=str(duration),
         previous_video=previous if shot.continue_previous else None,
@@ -310,15 +391,31 @@ def plan(args):
     if sequence.shots.keys() != {s.id for s in timing.shots}:
         raise ValueError("Direction must cover exactly the timed shot IDs")
     fps = rate(timing.fps)
-    cues, shots = [], {}
+    cues, shots, dialogue = [], {}, []
     previous = None
     for span in timing.shots:
-        shots[span.id] = _compile(span, sequence.shots[span.id], sequence, fps, previous, cues)
+        shots[span.id] = _compile(
+            span, sequence.shots[span.id], sequence, fps, previous, cues, dialogue
+        )
         previous = span.id
     for sound in sequence.audio:
         cues.append((sound.start, "sound", sound.stem))
+    for note in sequence.score:
+        if not note.start < note.end <= timing.shots[-1].end:
+            raise ValueError("Score event outside edit")
+        cues.append((note.start, "sound", f"{note.instrument} {note.midi}"))
+    voice_take = getattr(args, "voice_take", None)
+    render_sound = getattr(args, "preview_sound", False) or voice_take is not None
     with new_take(args.out) as work:
-        _outputs(work, timing, cues, sequence.audio)
+        if render_sound:
+            # Bind existing stems once for both edits. Plan-only placeholders stay untouched.
+            for sound in sequence.audio:
+                sound.path = str((args.direction.parent / sound.path).resolve(strict=True))
+        edit = _outputs(work, timing, cues, sequence.audio)
+        if dialogue or sequence.score or render_sound:
+            prepare_sound(work, edit, sequence, dialogue)
+        if render_sound:
+            preview(work, edit, sequence, dialogue, voice_take)
         write(work / "direction.json", sequence.model_dump(exclude_none=True))
         write(
             work / "shots.json",
@@ -326,7 +423,7 @@ def plan(args):
                 shots=shots,
                 human_final_approval="pending",
                 source_sha256=timing.source_sha256,
-                execution="local plan only",
+                execution="local sound preview" if render_sound else "local plan only",
             ),
         )
         for name, shot in shots.items():
@@ -335,5 +432,6 @@ def plan(args):
         out=str(args.out),
         shots=len(shots),
         frames=timing.shots[-1].end,
+        **({"preview": str(args.out / "preview/mix.wav")} if render_sound else {}),
         human_final_approval="pending",
     )

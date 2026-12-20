@@ -57,6 +57,15 @@ def register(sub: argparse._SubParsersAction[Any]) -> None:
     muse.add_argument("timing", type=Path)
     muse.add_argument("direction", type=Path)
     muse.add_argument("out", type=Path, help="New shot plan directory")
+    sound = muse.add_mutually_exclusive_group()
+    sound.add_argument(
+        "--preview-sound",
+        action="store_true",
+        help="Render local score and effects, using macOS say for scripted scratch voices",
+    )
+    sound.add_argument(
+        "--voice-take", type=Path, help="Preview with a matching finish voice-preview take"
+    )
     events = ops.add_parser("review-events", help="Locate source changes and review edit windows")
     events.set_defaults(func=main)
     events.add_argument("plan", type=Path)

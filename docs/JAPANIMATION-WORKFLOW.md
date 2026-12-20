@@ -1006,6 +1006,11 @@ Muse Video 2の参考映像からカット尺や静かな区間を調べ、次�
 [計測・カット指示・音の同期](MuseVideo.md)を参照する。
 `direct muse-distill` で計測し、`direct muse-plan` で演出と確認項目をカットごとに分ける。
 
+キャラクターの声と劇伴は[台詞・劇伴の試聴手順](MuseVideo.md#character-voices-and-background-music)を使う。
+話者ごとに声を固定し、画面外の台詞は後から重ねる。カットをまたぐ劇伴は全編の編集尺で作る。
+`direct muse-plan` の `dialogue.json` を `finish voice-preview` に渡し、`--voice-take` で
+台詞・劇伴・効果音を重ねる。口形は仮の発話枠や音量から決めず、本番の声と照合する。
+
 Museなどが生成した映像の髪・口だけを直す場合は、
 [Muse映像の動作検査と局所修正](MuseMotionRepair.md)へ。
 元映像の時刻と演技を固定し、欠測を保留にしたうえで、毛束や発話ごとに監督票を分ける。

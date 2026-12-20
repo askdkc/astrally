@@ -88,6 +88,7 @@ def production_files():
         Path("examples/skychime-events.json"),
         Path("examples/muse-video/timing.json"),
         Path("examples/muse-video/direction.json"),
+        Path("examples/muse-video/sound.json"),
         Path("tools/benchmark_muse_rgb.py"),
         Path("examples/muse-motion/review.json"),
         Path("examples/muse-motion/make_observations.py"),

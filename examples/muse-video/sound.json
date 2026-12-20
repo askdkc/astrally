@@ -1,0 +1,60 @@
+{
+  "version": "astrally.muse-direction/1",
+  "reference_revision": "workshop-sound-v1",
+  "transfer_stage": "observe",
+  "references": [
+    {"kind": "Image", "asset": "ball.png", "role": "the scuffed red rubber ball"},
+    {"kind": "Image", "asset": "bench.png", "role": "the workshop and bench"}
+  ],
+  "voices": {
+    "Nao": {"say": "Kyoko", "chibi": "mio", "reference": "nao-solo.wav"},
+    "Ren": {"say": "Reed (日本語（日本）)", "chibi": "yamato", "reference": "ren-solo.wav"}
+  },
+  "protect": ["screen direction", "white scuff", "contact at frame 123"],
+  "shots": {
+    "wide": {
+      "intent": "Nao spots a loose ball before Ren does.",
+      "camera": "Locked wide shot. Nao on the left, Ren on the right.",
+      "light": "Soft light from the left window.",
+      "beats": [
+        {"frame": 0, "action": "A red ball rolls right along the bench.", "check": "Scuff rotates."},
+        {"frame": 24, "action": "Nao points at the ball.", "speaker": "Nao", "line": "あ、落ちるよ。", "line_end": 62, "delivery": "a quick warning", "check": "Only Nao speaks."},
+        {"frame": 62, "action": "Ren reaches toward the edge.", "speaker": "Ren", "line": "間に合う！", "line_end": 106, "delivery": "confidently", "check": "Ren answers before the ball falls."},
+        {"frame": 108, "action": "The ball rolls off the edge.", "check": "It is still falling at the cut."}
+      ],
+      "change": ["reaction timing"]
+    },
+    "close": {
+      "intent": "One bounce. Nao gets the last word.",
+      "camera": "Cut to floor level. Stay on the ball.",
+      "light": "The shadow falls right.",
+      "continue_previous": true,
+      "join_check": "Carry downward travel and the sustained chord across frames 119 and 120.",
+      "beats": [
+        {"frame": 0, "action": "The ball continues to fall.", "check": "Preserve the scuff."},
+        {"frame": 3, "kind": "contact", "action": "It hits concrete and rebounds.", "sound": "A single low thump.", "check": "Contact coincides with the thump."},
+        {"frame": 30, "action": "The ball settles against the bench leg.", "speaker": "Nao", "line": "ほらね。", "line_end": 65, "offscreen": true, "check": "Nao stays out of view."},
+        {"frame": 108, "kind": "hold", "action": "Hold the empty bench and the ball.", "check": "Let the last chord ring out."}
+      ],
+      "change": ["length of the pause after impact"]
+    }
+  },
+  "score": [
+    {"start": 0, "end": 75, "instrument": "pad", "midi": 50, "gain": 0.082},
+    {"start": 0, "end": 29, "instrument": "keys", "midi": 66, "gain": 0.14},
+    {"start": 9, "end": 46, "instrument": "keys", "midi": 69, "gain": 0.12},
+    {"start": 18, "end": 54, "instrument": "keys", "midi": 76, "gain": 0.10},
+    {"start": 48, "end": 84, "instrument": "keys", "midi": 73, "gain": 0.09},
+    {"start": 60, "end": 131, "instrument": "pad", "midi": 47, "gain": 0.09},
+    {"start": 78, "end": 108, "instrument": "keys", "midi": 66, "gain": 0.12},
+    {"start": 90, "end": 116, "instrument": "keys", "midi": 69, "gain": 0.105},
+    {"start": 102, "end": 129, "instrument": "keys", "midi": 73, "gain": 0.09},
+    {"start": 111, "end": 131, "instrument": "keys", "midi": 76, "gain": 0.08},
+    {"start": 123, "end": 135, "instrument": "impact", "midi": 38, "gain": 0.42},
+    {"start": 180, "end": 240, "instrument": "pad", "midi": 43, "gain": 0.09},
+    {"start": 184, "end": 221, "instrument": "keys", "midi": 59, "gain": 0.135},
+    {"start": 193, "end": 231, "instrument": "keys", "midi": 62, "gain": 0.12},
+    {"start": 202, "end": 240, "instrument": "keys", "midi": 69, "gain": 0.11},
+    {"start": 211, "end": 240, "instrument": "keys", "midi": 67, "gain": 0.09}
+  ]
+}
