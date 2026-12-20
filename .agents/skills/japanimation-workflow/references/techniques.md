@@ -13,10 +13,10 @@
 
 **01　原画と回転資料から設定指示書を作る**
 
-- 検索　設定指示書 8方向 全身図 回転資料 設定画 ターンアラウンド turnaround
+- 検索　設定指示書 キャラ資料パック キャラ作り キャラクター作り キャラデザ 設定資料 キャラ設定 頭部8方向 表情集 8方向 全身図 回転資料 設定画 ターンアラウンド turnaround settei anime-character character-reference character-making character-creation character-design character-pack character-sheet reference-pack head-studies expression-sheet
 - 使う時　人物の制作モデルに着手する前
 - 手順　正面で目の中心・肩上端・腰・足裏の高さを決める。横と後ろで奥行き、斜めで重なりを見る。別案を比較し、承認した正面と斜め前を基に設定用の立体を一つ作る。同じ姿勢と縮尺で45度ごとに正投影し、全身8枚に素体と細部4枚を添える。
-- 検査と修正　独立した目視審査と board art-check を経る。反転、切り抜きの拡大、別の版の混在を避ける。カット用のボードは監督のGOを得て、board preflight で対向4組を調べる。
+- 検査と修正　全身01と頭部02の各8方向を基準に顔03、表情04、髪と衣装05、色06を照合する。独立した目視審査と board art-check を経る。反転、切り抜きの拡大、別の版の混在を避ける。カット用のボードは監督のGOを得て、board preflight で対向4組を調べる。
 - 出典　[s70](sources.md#s70)
 
 ### head-sections

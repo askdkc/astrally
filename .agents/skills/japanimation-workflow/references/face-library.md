@@ -1,10 +1,12 @@
 # JAPANIMATION の顔と髪を選ぶ
 
-Blender 5.3.1 用の頭部モデル。全身のキャラクターを作る前のデザイン検討と、原画用の立体ガイドに使う。各版の候補と承認版を区別する。手順、技法、[外部資料の採寸表](face-references.md)は作品の承認を代替しない。
+Blender 5.3.1 用の頭部モデル。StudioHead/1 の旧版10体は比較と再現用に残す。
+人物の基準は[人物別の資料パック](character-pack.md)で管理する。正面一覧から横顔や後ろ姿を推定しない。
+手順、技法、[外部資料の採寸表](face-references.md)は作品の承認を代替しない。
 
 ## 選択と派生
 
-1. `astrally faces list --approved` で採用可能な版を探す。空なら `astrally faces list` で候補を見てデザイン検討に戻る。候補の使用には明示的に `--candidate` を付ける。
+1. `astrally faces list --approved` で採用可能な版を探す。該当する承認版がなければ正面と斜め前のマスター審査に戻る。旧版の検査を再現するときだけ `--candidate` を付ける。
 2. `astrally faces verify` で頭部と Mint 元データ、10体のファイルを照合する。承認対象はモデルの SHA-256 と revision の組み合わせ。承認後に担当者が記録を確認し、対応する JSON の status を approved に変更し approved_by を記入する。派生版に承認を継承しない。
 3. 髪なしの正面、左右45度、両横顔で目と顎を選ぶ。長さや顎幅の調整は少量ずつ行う。`--identity` は項目ごとに一度だけ指定する。頭部の選択と髪の初期設定を保存した後に演技を足す。
 

@@ -32,6 +32,7 @@ def test_agent_receives_every_skill_and_production_prompts() -> None:
     payload = json.loads(run.stdout)
     assert payload["task"] == task
     assert "character_prompt" not in payload
+    assert "character_sheet" not in payload and "character_pack" not in payload
     context = payload["agent_context"]
     credo = "DON'T BE LAZY. QUALITY IS MY SPIRIT."
     assert context["soul"] == (ROOT / "SOUL.md").read_text(encoding="utf-8")
@@ -74,6 +75,11 @@ def test_japanimation_character_agent_receives_full_prompt() -> None:
     assert payload["task"] == task
     prompt = ROOT / ".agents/skills/japanimation-workflow/references/character-prompt.md"
     assert payload["character_prompt"] == prompt.read_text(encoding="utf-8")
+    plan = json.loads(cli("--json", "docs", "japanimation", "--plan", "model-sheet").stdout)
+    assert payload["character_sheet"] == plan["template"]
+    assert payload["character_pack"] == plan["character_pack"]
+    for key in ("instructions", "soul"):
+        assert "character-pack.md" in payload["agent_context"][key]
 
 
 def test_agent_exit_and_missing_resources(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

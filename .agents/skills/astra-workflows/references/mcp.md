@@ -44,8 +44,13 @@ Keep the briefing and working notes out of blind review.
    For anime production, call `astrally_japanimation` with
    `{"plan":["character-modeling"]}` before building a character. The JSON
    matches `astrally --json docs japanimation --plan character-modeling`.
-   Its `template` is a blank 設定指示書 with eight full-body views and five
-   studies. For each character, give the production AI the entire
+   Read `character_pack` for how to handle missing or conflicting references,
+   revisions, validation and handoff. Its `template` is a blank eight-sheet
+   設定指示書 per character. Eight body views and five studies belong to the
+   board. Capture the eight head views separately. For a short context read
+   `astrally_guide` with name `character-pack`, then `character-sheet-01`
+   through `character-sheet-08` individually. The guide lists the PDF and
+   Shino example resource URIs. For each character, give the production AI the entire
    `character_prompt` with the project root, character ID, artwork and approval
    status. If truncated, request `astrally_guide` with `{"name":"character-prompt"}`.
    Use `{"plan":["model-sheet"]}` for just the sheet. Follow the seven linked

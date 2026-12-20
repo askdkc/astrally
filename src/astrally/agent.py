@@ -45,9 +45,10 @@ def dispatch(args: argparse.Namespace) -> int:
             "scene_skills": scene_skills({"task": args.task}, args.genre),
         }
         if args.japanimation_character:
-            payload["character_prompt"] = japanimation.character_prompt(
-                production_root() / japanimation.REFERENCES
-            )
+            folder = production_root() / japanimation.REFERENCES
+            payload["character_pack"] = japanimation.character_pack(folder)
+            payload["character_sheet"] = japanimation.character_sheet(folder)
+            payload["character_prompt"] = japanimation.character_prompt(folder)
         # Only the user-supplied argv is executable. Task and skill text are UTF-8 data.
         data = (json.dumps(payload, ensure_ascii=False) + "\n").encode()
         return subprocess.run(command, input=data, check=False).returncode
@@ -82,7 +83,7 @@ def register(commands: argparse._SubParsersAction) -> None:
     run.add_argument(
         "--japanimation-character",
         action="store_true",
-        help="Include the full JAPANIMATION avatar production prompt for this character",
+        help="Include the JAPANIMATION character pack, worksheet and full production prompt",
     )
     run.add_argument("--production", type=Path, help="Check task against the signed intent")
     run.add_argument("--genre", action="append", help="Override scene selection, repeatable")

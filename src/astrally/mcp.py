@@ -72,16 +72,19 @@ def guide_lookup(root: Path, name: str, query: str) -> str:
     paths["shot-lighting"] = root / "docs/ShotLighting.md"
     paths["finishing"] = root / "docs/Finishing.md"
     paths["vfx"] = paths["astrally-cg-production"].parent / "references/vfx.md"
-    for guide in ("character-modeling", "character-prompt"):
+    for guide in ("character-pack", "character-modeling", "character-prompt", "face-library"):
         paths[guide] = root / japanimation.REFERENCES / f"{guide}.md"
     paths.update({key: root / "docs" / file for key, file in PROMPTS.items()})
     paths.update(instructions=root / "AGENTS.md", soul=root / "SOUL.md")
-    if name:
+    section = japanimation.SHEET_GUIDES.get(name)
+    if section:
+        paths = {name: paths["character-modeling"]}
+    elif name:
         if name not in paths:
             raise ValueError("Unknown guide. Omit name to list guides.")
         paths = {name: paths[name]}
     elif not query:
-        return compact(list(paths))
+        return compact([*paths, *japanimation.SHEET_GUIDES])
 
     def normalize(text: str) -> str:
         return unicodedata.normalize("NFKC", text).casefold()
@@ -93,7 +96,11 @@ def guide_lookup(root: Path, name: str, query: str) -> str:
     for key, path in paths.items():
         if path.resolve() != path:
             raise ValueError(f"Linked guide: {key}")
-        content = path.read_text(encoding="utf-8")
+        content = (
+            japanimation.character_sheet(path.parent, section)
+            if section
+            else path.read_text(encoding="utf-8")
+        )
         if not needle:
             return content
         for number, line in enumerate(content.splitlines(), 1):
@@ -133,7 +140,16 @@ def workflow_lookup(path: Path):
         else:
             matches = ranked(brief)
             if not matches:
-                return {"matches": [], "available": list(cards)}
+                return {
+                    "matches": [],
+                    "available": list(cards),
+                    "next": (
+                        "Search astrally_guide by the observable issue. For anime characters "
+                        "read character-pack. Preserve the brief, approved revision and pending "
+                        "decisions. Identify missing evidence, test a reversible change on a "
+                        "copy when authorized and record the result and remaining uncertainty."
+                    ),
+                }
             selected = astra.select(cards, list(matches)[:2])
         if full:
             return selected
@@ -563,6 +579,8 @@ def create_server(root: Path, *, allow_finish_render: bool = False):
             "Read the full astrally://agent/context once at production start. If unavailable, "
             "page through astrally_context or run astrally agent context. Keep it out of blind "
             "review. Inventory cast and artwork first. Use project-relative paths. "
+            "For anime characters read astrally_guide(name='character-pack') and request "
+            "astrally_japanimation with plan=['model-sheet'] or ['character-modeling']. "
             "Atlas, event and cut reviews save evidence only with out. "
             "Preserve source pins and approval gates."
         ),
@@ -577,6 +595,22 @@ def create_server(root: Path, *, allow_finish_render: bool = False):
     def context() -> str:
         """Complete production handoff for the production agent. Exclude from blind review."""
         return compact(agent_context())
+
+    def register_reference(filename: str, mime_type: str, description: str) -> None:
+        @server.resource(
+            f"astrally://japanimation/{filename}",
+            name=filename,
+            mime_type=mime_type,
+            description=description,
+        )
+        def reference() -> bytes:
+            return local(guides, f"docs/assets/japanimation/{filename}").read_bytes()
+
+    register_reference(
+        "character-production-reference-pack.pdf", "application/pdf", "Eight-sheet specification"
+    )
+    register_reference("shino-turnaround.webp", "image/webp", "Shino body and head layout example")
+    register_reference("shino-expression.webp", "image/webp", "Shino expression and color example")
 
     @server.tool(annotations=readonly, structured_output=False)
     def astrally_context(
@@ -603,8 +637,10 @@ def create_server(root: Path, *, allow_finish_render: bool = False):
     ) -> str:
         """List anime cards with {} or choose search, source or plan (1–16 IDs).
 
-        Use plan=["character-modeling"] for the eight-view 設定指示書 and seven modeling steps.
-        Give the production AI the full character_prompt for each anime character it builds.
+        For character making, use plan=["model-sheet"] for the eight-sheet reference pack,
+        ["face-library"] for head diagnostics or ["character-modeling"] for a build.
+        Give the maker character_pack, template and the full character_prompt for each build.
+        Use astrally_guide names character-sheet-01 through character-sheet-08 for one section.
         """
         cards, documents = japanimation.lookup(
             guides / japanimation.REFERENCES, ids=plan, query=search, source=source

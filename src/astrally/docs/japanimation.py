@@ -9,7 +9,11 @@ import sys
 import unicodedata
 from pathlib import Path
 
+from astrally.docs.astra import matches_cue
+
 REFERENCES = Path(".agents/skills/japanimation-workflow/references")
+CHARACTER_PLANS = {"character-modeling", "model-sheet", "face-library"}
+SHEET_GUIDES = {f"character-sheet-{i:02}": f"{i:02}" for i in range(1, 9)}
 FIELDS = {
     "scenes": ("検索", "作画", "撮影", "再検査", "技法"),
     "techniques": ("検索", "使う時", "手順", "検査と修正", "出典"),
@@ -138,7 +142,7 @@ def search(folder: Path, query: str | None) -> dict[str, Catalog]:
             for cue in cues:
                 term = normalize(cue)
                 if term.isascii():
-                    matched = term in words
+                    matched = term in words or ("-" in term and matches_cue(term, text))
                 elif term[0].isdigit():
                     matched = re.search(r"(?<![0-9])" + re.escape(term), text) is not None
                 else:
@@ -177,18 +181,37 @@ def render(result: dict[str, Catalog]) -> str:
     return "\n".join(output).strip() or "該当なし。別の検索語か一覧から選んでください。"
 
 
+def character_sheet(folder: Path, number: str | None = None) -> str:
+    """Serve the full form or one numbered section from the same reviewed source."""
+    path = folder / "character-modeling.md"
+    if path.resolve() != path.absolute():
+        raise ValueError(f"Linked character worksheet: {path}")
+    _, _, body = path.read_text(encoding="utf-8").partition("```markdown\n")
+    sheet, closing, _ = body.partition("\n```")
+    sections = list(re.finditer(r"^## Sheet (\d{2})\s.*?(?=^## |\Z)", sheet, re.M | re.S))
+    if not closing or [s[1] for s in sections] != list(SHEET_GUIDES.values()):
+        raise ValueError("キャラクター設定指示書の全８シートを確認してください")
+    if number is None:
+        return sheet.strip()
+    return {s[1]: s[0].strip() for s in sections}[number]
+
+
+def character_pack(folder: Path) -> str:
+    path = folder / "character-pack.md"
+    if path.resolve() != path.absolute():
+        raise ValueError(f"Linked character pack: {path}")
+    pack = path.read_text(encoding="utf-8")
+    if not pack.strip():
+        raise ValueError("Empty character pack guide")
+    return pack
+
+
 def plan_template(folder: Path, ids: list[str]) -> str:
     """Put the character worksheet before any accompanying cut sheet."""
-    character_ids = {"character-modeling", "model-sheet"}
     forms = []
-    if character_ids.intersection(ids):
-        guide = (folder / "character-modeling.md").read_text(encoding="utf-8")
-        _, _, body = guide.partition("```markdown\n")
-        sheet, closing, _ = body.partition("\n```")
-        if not closing or not sheet.strip():
-            raise ValueError("キャラクター設定指示書のひな形がありません")
-        forms.append(sheet.strip())
-    if set(ids) - character_ids:
+    if CHARACTER_PLANS.intersection(ids):
+        forms.append(character_sheet(folder))
+    if set(ids) - CHARACTER_PLANS:
         cut = (folder / "cut.md").read_text(encoding="utf-8")
         forms.append(cut.partition("\n## ")[0].strip())
     return "\n\n".join(forms)
@@ -239,6 +262,8 @@ def lookup(
     if ids is not None:
         cards = plan(folder, ids)
         documents: dict[str, str | Catalog] = {"template": plan_template(folder, ids)}
+        if CHARACTER_PLANS.intersection(ids):
+            documents["character_pack"] = character_pack(folder)
         selected_prompts = shot_prompts(folder, list(cards["scenes"]))
         if selected_prompts:
             documents["shot_prompts"] = selected_prompts
@@ -278,6 +303,8 @@ def show(args: argparse.Namespace) -> int:
         else:
             if "template" in documents:
                 print(documents["template"], end="\n\n")
+            if "character_pack" in documents:
+                print(documents["character_pack"], end="\n\n")
             print(render(cards))
             found_prompts = documents.get("shot_prompts")
             if isinstance(found_prompts, dict):
@@ -298,7 +325,8 @@ def register(commands: argparse._SubParsersAction) -> None:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--muse-track", type=Path, nargs=2, metavar=("VIDEO", "SEEDS_JSON"),
                       help="Track seeded landmarks on actual local video PTS")
-    mode.add_argument("--muse-motion", type=Path, nargs=2, metavar=("SPEC_JSON", "OBSERVATIONS_JSON"),
+    mode.add_argument("--muse-motion", type=Path, nargs=2,
+                      metavar=("SPEC_JSON", "OBSERVATIONS_JSON"),
                       help="Audit guide-bound Muse motion and prepare scoped repair briefs")
     mode.add_argument("--director-brief", type=Path, metavar="BRIEF_JSON",
                       help="Compile one locked directing brief into separate creation handoffs")

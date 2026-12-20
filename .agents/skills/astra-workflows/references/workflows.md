@@ -2,6 +2,22 @@
 
 The steps and tests below are local adaptations. Linked posts are credited via the [pinned collection](sources.md). Their claims are unverified. Each recipe link goes to the curator’s interpretation.
 
+## settei
+
+**Build or repair one JAPANIMATION character reference pack**
+
+Cues · settei anime-character character-reference character-making character-creation character-design character-sheet character-pack model-sheet reference-pack head-studies expression-sheet turnaround VTuber キャラ資料パック キャラ作り キャラクター作り キャラデザ 設定資料 キャラクター設定 キャラ設定 設定画 設定指示書 頭部8方向 全身8方向 表情集 アニメキャラクター生成
+
+**Use** Start from the requested deliverable, the current character ID and the exact approved revision. Identify which views are observed, inferred, missing or rejected.
+
+**Build** Read astrally_guide(name="character-pack"). Request astrally_japanimation(plan=["model-sheet"]) for the eight-sheet worksheet or plan=["character-modeling"] for a production build. Review distinct front and three-quarter designs before projecting any turnaround.
+
+**Check** Can another artist reproduce the profile, back and smile? Match eight full-body and eight head views separately, compare expressions to neutral and trace hair, costume and palette through the turn. Check joint limits and playback after the relevant approvals.
+
+**Repair** Keep missing views open. Resolve registration and version conflicts before changing form. Return a rejected master to design, repair projection errors on the shared model and recheck every affected view. Preserve the director's pending decisions.
+
+- [Character pack](../../japanimation-workflow/references/character-pack.md) · [modeling demonstration](https://x.com/manaimovie/status/2132791365281120381) — The eight sheets come from the supplied specification. The demonstration covers the modeling sequence.
+
 ## archive
 
 **Reconstruct a place from conflicting records**

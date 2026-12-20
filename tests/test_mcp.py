@@ -1,6 +1,7 @@
 """Exercise the installed SDK over real pipes and check the underlying production results."""
 
 import asyncio
+import base64
 import hashlib
 import json
 import shutil
@@ -123,6 +124,10 @@ async def check_shot_batch(call, client, lock):
 
 async def check_japanimation(call, client):
     tool = "astrally_japanimation"
+    for brief in ("replace head studies", "make an anime character", "キャラ資料パック"):
+        route = json.loads(await call("astrally_plan", brief=brief))
+        assert "model-sheet" in route["settei"]["build"]
+        assert "model-sheet" in json.loads(await call(tool, search=brief))["techniques"]
     assert "character-modeling" in json.loads(await call(tool))["scenes"]
     hits = json.loads(await call(tool, search="全身８方向の設定指示書"))
     assert "character-modeling" in hits["scenes"]
@@ -142,6 +147,28 @@ async def check_japanimation(call, client):
         timeout=20,
     )
     assert sheet == json.loads(cli)
+    assert sheet["character_pack"] == await call("astrally_guide", name="character-pack")
+    guides = json.loads(await call("astrally_guide"))
+    for i in range(1, 9):
+        name = f"character-sheet-{i:02}"
+        assert name in guides
+        page = await call("astrally_guide", name=name)
+        assert page in sheet["template"] and page.startswith(f"## Sheet {i:02}")
+        assert page.count("## Sheet") == 1
+    assert (await client.call_tool("astrally_guide", {"name": "character-sheet-09"})).isError
+    resources = {str(r.uri): r for r in (await client.list_resources()).resources}
+    for filename, mime in (
+        ("character-production-reference-pack.pdf", "application/pdf"),
+        ("shino-turnaround.webp", "image/webp"),
+        ("shino-expression.webp", "image/webp"),
+    ):
+        uri = f"astrally://japanimation/{filename}"
+        assert uri in sheet["character_pack"]
+        assert resources[uri].mimeType == mime
+        item = (await client.read_resource(resources[uri].uri)).contents[0]
+        assert item.mimeType == mime
+        source = production_root() / "docs/assets/japanimation" / filename
+        assert base64.b64decode(item.blob) == source.read_bytes()
     assert sheet["character_prompt"] == await call("astrally_guide", name="character-prompt")
     assert "character_prompt" not in hits
     assert sheet["template"].count("![") == 13
@@ -647,7 +674,8 @@ def test_workflow_cache_invalidates(tmp_path):
     brief = "Three JS city sign"
     hits = search(read_cards(path), brief)
     assert list(lookup(brief, None, False)) == list(hits)[:2]
-    assert lookup("credit calculator", None, False)["matches"] == []
+    unknown = lookup("credit calculator", None, False)
+    assert unknown["matches"] == [] and "astrally_guide" in unknown["next"]
     path.write_text(path.read_text().replace("station signs", "credit station signs"))
     assert "route" in lookup("credit calculator", None, False)
     path.write_text("")

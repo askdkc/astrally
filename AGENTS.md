@@ -35,6 +35,31 @@ Develop general fixes separately from film revisions. Test upgrades on
 copies and preserve approved scenes and their dependencies. Carry validated
 techniques and reproducible checks back into Astrally after each production.
 
+## JAPANIMATION character making
+
+Keep one [character reference pack](.agents/skills/japanimation-workflow/references/character-pack.md)
+per character and revision. In MCP, use `astrally_plan` with the brief or the
+`settei` ID, then read `astrally_guide` with name `character-pack`.
+Use `astrally_japanimation` with `{"plan":["model-sheet"]}` for a worksheet or
+`{"plan":["character-modeling"]}` for a build. Without MCP, run
+`astrally docs japanimation --plan model-sheet` or use the matching build plan.
+Pass the pack, worksheet, original brief and approval state to the maker.
+Use `astrally agent run --japanimation-character` for the full build handoff.
+
+Keep observed, inferred, missing and rejected material separate. A front-only
+head grid cannot establish a profile, back or expression. Use the supplied
+Shino examples for layout only. Follow the master review below before any
+turnaround. Complete Sheets 01–06 before production modeling, including eight
+separate head projections in addition to the v3 board, a neutral construction,
+12 or more expressions, mouth shapes, hair and costume layers and numeric colors.
+Agree Sheet 07 limits before rigging. After rig approval review the Sheet 08
+motion tests. Preserve existing approval gates and the requested scope.
+
+For an unfamiliar case, state the observable issue, identify the missing
+evidence and test a reversible change on a copy. Keep unresolved choices
+with the director. Record verified findings, limits and reproducible checks
+in the shared guidance and tests so CLI and MCP callers can reuse them.
+
 ## Zero-based repair after three consecutive misses
 
 For code and production, fix the user's observable acceptance criteria before

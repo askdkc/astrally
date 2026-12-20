@@ -142,7 +142,27 @@
 頭部の多視点照合、未使用角度での確認、カメラ旋回と芝居の切り分けには
 [Anime Character Studio](AnimeCharacterStudio.md) を併用する。
 
-**制作モデルを作る前に、人物ごとの設定指示書に全身８方向をそろえる。**
+### 人物ごとのキャラ資料パック
+
+正面の顔を並べても、横顔の鼻の高さ、髪が背中のどこに届くか、笑ったときの目の閉じ方は決まらない。
+別の担当者がこの３点を推測せずに再現できるか、人物ごとに確認する。
+[資料パック仕様書](assets/japanimation/character-production-reference-pack.pdf)の８シートを
+[設定指示書](../.agents/skills/japanimation-workflow/references/character-modeling.md)で管理する。
+
+| 担当 | シート | 確認すること |
+| --- | --- | --- |
+| デザイン | 01 全身、06 色と材質 | 共通の接地線と頭身で他の人物と比べられるか。光を変えても指定色と素材を識別できるか。 |
+| モデリング | 02 頭部、03 顔、05 髪と衣装 | 頭蓋と髪の厚み、耳の位置、襟や裏地の重なりが両側と後ろから分かるか。 |
+| アニメーション | 04 表情と口形、07 変形、08 試写と検収 | 目鼻の位置を保って台詞を言えるか。振り向いたときの髪と肩、歩いたときの接地を動画で追えるか。 |
+
+**制作モデルの着手前に01〜06を確定する。** 全身８方向と頭部８方向は同じ設定用立体から別々に撮る。
+版３のボードには従来どおり全身８方向・素体・細部４点の原寸画像が必要。追加図と動画は人物ごとの資料に残す。
+造形と照合の承認後に07の可動域を決め、リグを組んで変形を確認する。リグ承認後に08を再生して検収する。
+
+J02 Shino の[全身・頭部・細部](assets/japanimation/shino-turnaround.webp)と
+[表情・構造・色](assets/japanimation/shino-expression.webp)は情報の配置例。
+全身４方向や表情８種だけでは不足する。作例の寸法・色・衣装は人物ごとに決め直す。
+
 新しい人物の作業ディレクトリで次の作業票を保存する。
 
 ```sh
@@ -159,7 +179,9 @@ astrally docs japanimation --source manaimovie
 自分が制作を担当するときも全文を読み、全14工程を実行する。
 `astrally --json docs japanimation --plan character-modeling` と
 MCPの `astrally_japanimation`（`{"plan":["character-modeling"]}`）では `character_prompt` に全文が入る。
-表示が途中で切れたら原文を開く。設定指示書だけが必要な場合は `--plan model-sheet` を使う。
+同じ応答の `character_pack` で不足や矛盾への対処を確認し、`template` に人物ごとの記録を残す。
+表示が途中で切れたら `astrally_guide` の `character-pack` と `character-sheet-01` から
+`character-sheet-08` を個別に開く。設定指示書だけが必要な場合は `--plan model-sheet` を使う。
 
 修正の原文は [意図・リグ確認](DirectorIntentGuard.md) に先に通す。質問と観察は制作指示に置き換えず、曖昧さがあれば確認して止める。
 
@@ -168,7 +190,8 @@ MCPの `astrally_japanimation`（`{"plan":["character-modeling"]}`）では `cha
 検査漏れや不合格があれば、確認用の共有にも進めない。
 
 外部の制作AIを起動する場合は `astrally agent run --japanimation-character --task "人物別の依頼内容" -- PROGRAM`
-を使う。`PROGRAM` には依頼先のコマンドを指定する。標準入力のJSONに依頼内容 `task` と作業指示全文
+を使う。`PROGRAM` には依頼先のコマンドを指定する。標準入力のJSONに依頼内容 `task`、資料の扱い方
+`character_pack`、設定指示書 `character_sheet`、作業指示全文
 `character_prompt` が入る。独立審査の担当にはこの制作依頼を転送しない。
 
 顔は拡大原画、体の比率は全身８方向に含まれる正面・左右の横・背面の４面図を優先する。
@@ -196,7 +219,8 @@ Blenderで編集する同じ人物をC++ソースからGLBに再生成し、書�
 `astrally faces list --approved` で承認版を探す。
 [編集手順と確認項目](../.agents/skills/japanimation-workflow/references/face-library.md)に従い、
 [参考資料と採寸表](../.agents/skills/japanimation-workflow/references/face-references.md)も参照する。
-未承認のモデルはデザイン検討用。採用した人物は派生版を一度だけ保存し、カット間で同じ版を引き継ぐ。
+StudioHead/1 の旧版10体は比較・再現用。正面一覧から人物の造形を決めず、承認版がなければ人物ごとの設定に戻る。
+採用した人物は派生版を一度だけ保存し、カット間で同じ版を引き継ぐ。
 
 ### 3Dキャラクターの生成と動作確認
 

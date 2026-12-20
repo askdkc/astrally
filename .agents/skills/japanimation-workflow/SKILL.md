@@ -61,6 +61,15 @@ of character holds, then verify the composite at the approved delivery fps.
 
 ## Anime character modeling basics
 
+Use one [character reference pack](references/character-pack.md) per person and revision,
+including for standalone settei and repairs. Read it through MCP with
+`astrally_guide` name `character-pack`. For a single worksheet section use
+`character-sheet-01` through `character-sheet-08`. A front-only cast grid cannot
+define a character. Follow the pack's missing, conflicting and rejected art paths.
+Lock sheets 01–06 before production modeling. Keep the eight head views separate
+from the eight full-body views and five studies on the v3 board. Agree deformation
+limits in 07 before rigging and inspect 08 in motion after rig approval.
+
 Apply [Anime Character Studio](../astrally-anime-character-studio/SKILL.md) alongside the existing
 character prompt and director gates for matched head views and an editable motion check.
 
@@ -77,7 +86,7 @@ Read the local file if the client omits or truncates it. When delegating, pass
 the full text verbatim with the project root, character ID, art and approval
 status. With `astrally agent run`, always add `--japanimation-character`
 before `--task` for this handoff. The agent receives `character_prompt` on
-stdin. Resume from that character's saved revision. Keep the prompt and
+stdin alongside `character_sheet` and `character_pack`. Resume from that character's saved revision. Keep the prompt and
 production notes out of blind reviews. For a 設定指示書 alone, use `--plan model-sheet`.
 
 Use the face close-up and the front, back and two profiles from the eight
@@ -101,7 +110,7 @@ For a new head or a hair change, run `astrally docs japanimation --plan face-lib
 Follow the [template handoff](references/face-library.md) and inspect the
 [visual source catalog](references/face-references.md). Check `astrally faces list --approved`
 before selecting a master. Derive a single editable character, verify the fit and pin it
-before animation. Unapproved candidates are available only for design study.
+before animation. Retain the old StudioHead/1 tests for diagnosis only.
 
 For each [3D character](../../../docs/JAPANIMATION-WORKFLOW.md#3dキャラクターの生成と動作確認),
 set facial dimensions in millimeters from Python and measure them again after
