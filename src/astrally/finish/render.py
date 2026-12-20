@@ -3,12 +3,10 @@
 from shutil import disk_usage
 from time import perf_counter
 
-import numpy as np
-
 from astrally.movie.project import fingerprint, read_json, sha256
 
 from .composite import blend, graph, processor, read, save_exr
-from .counts import count_pixels
+from .counts import black_frame, count_pixels, same_frame
 from .storage import Assets, ShotCache, new_take, write
 from .timeline import Edit, captions, compose, exchange, mix, title_layer
 
@@ -126,8 +124,8 @@ def run(
             dest = work / f"master/frame-{frame:06}.exr"
             half = save_exr(dest, p)
             outside_sdr, transparent = count_pixels(p, half)
-            black = bool(np.max(half[..., :3]) == 0)
-            repeat = np.array_equal(half, previous)
+            black = black_frame(half)
+            repeat = same_frame(half, previous)
             for flag, allowed, label in [
                 (black, edit.black, "black"),
                 (repeat, edit.holds, "duplicate"),
