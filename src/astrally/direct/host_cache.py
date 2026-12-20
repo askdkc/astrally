@@ -45,6 +45,7 @@ def compiled_host(
         "school",
         "finish_counts",
         "finish_lispect",
+        "temporal_parts",
     ],
     log: Path | None = None,
 ) -> Iterator[Path]:
@@ -59,6 +60,7 @@ def compiled_host(
         "school",
         "finish_counts",
         "finish_lispect",
+        "temporal_parts",
     ):
         raise ValueError("unknown packaged host")
     source = Path(__file__).with_name(name + ".mm")
@@ -84,8 +86,11 @@ def compiled_host(
         ]
     env = None
     dependencies = []
-    if name == "finish_lispect":
-        source = source.with_name("finish_counts.lisp")
+    bridge = None
+    if name in ("finish_lispect", "temporal_parts"):
+        source = source.with_name(
+            "finish_counts.lisp" if name == "finish_lispect" else name + ".lisp"
+        )
         tool = shutil.which(os.getenv("LISPECT") or "lispect")
         if not tool and not os.getenv("LISPECT") and sys.prefix != sys.base_prefix:
             tool = shutil.which(str(Path(sys.prefix) / "bin" / "lispect"))
@@ -103,18 +108,28 @@ def compiled_host(
         clang = shutil.which("clang")
         if clang:
             dependencies.extend([clang, Path(clang).stat().st_mtime_ns])
-        flags = [
-            str(exe),
-            "build",
-            "--shared",
-            "--verified",
-            "--jobs",
-            "8",
-            "--batch",
-            "(sum flags (u32 4 0 1 2) (u16 4 3)) "
-            "(any positive (u16 4 0 1 2)) (any zero (u16 4 0 1 2)) "
-            "(any different (u16 1 0) (u16 1 0))",
-        ]
+        if name == "temporal_parts":
+            if not clang:
+                raise RuntimeError("Temporal parts require Clang")
+            bridge = source.with_suffix(".c")
+            emit = [str(exe), "emit-c", "--shared", "--verified", str(source)]
+            flags = [clang, "-O3", "-std=c11", "-shared", "-fPIC", "-x", "c"]
+            if header.is_file():
+                flags.extend(["-I", str(header.parent.resolve())])
+            dependencies.extend([emit, sha256(bridge)])
+        else:
+            flags = [
+                str(exe),
+                "build",
+                "--shared",
+                "--verified",
+                "--jobs",
+                "8",
+                "--batch",
+                "(sum flags (u32 4 0 1 2) (u16 4 3)) "
+                "(any positive (u16 4 0 1 2)) (any zero (u16 4 0 1 2)) "
+                "(any different (u16 1 0) (u16 1 0))",
+            ]
     key = fingerprint(
         [
             name,
@@ -148,6 +163,12 @@ def compiled_host(
         stage = Path(tmp) / "bundle"
         stage.mkdir(mode=0o700)
         binary = stage / "draw"
+        if bridge is not None:
+            code = subprocess.run(emit, capture_output=True, timeout=60, env=env, cwd=stage)
+            if code.returncode:
+                raise RuntimeError(code.stderr.decode(errors="replace")[-2000:] or "Lispect failed")
+            source = Path(tmp) / "verified.c"
+            source.write_bytes(code.stdout + b"\n" + bridge.read_bytes())
         result = subprocess.run(
             [*flags, str(source), "-o", str(binary)],
             capture_output=True,

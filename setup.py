@@ -74,6 +74,7 @@ def production_files():
         Path("examples/world/part-motion.json"),
         Path("tools/benchmark_finish.py"),
         Path("tools/benchmark_finish_counts.py"),
+        Path("tools/benchmark_temporal_parts.py"),
         Path("tools/benchmark_threadfit.py"),
         Path("tools/benchmark_edit_schedule.py"),
         Path("examples/skychime-events.json"),
