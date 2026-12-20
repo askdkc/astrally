@@ -5,6 +5,31 @@
 `direct` や `movie` の納品条件には変更を加えない。カットの承認状態は引き継がない。
 技術検査後も `review` は `pending` のまま。
 
+## Lispectで原画を切り抜く
+
+`astrally finish crop` は sRGB の8/16ビット画像を読み、切り抜きとアルファを16ビットPNGで保存する。Lispectの共有ライブラリ対応版、Z3、Cコンパイラ、OpenCVが必要。コンパイラは `LISPECT` またはPATHから選ぶ。セルフホスト版の場合は `LISPECT_RUNTIME_DIR` に対応する `lispect.h` のあるディレクトリを指定できる。検証またはビルドが失敗したら出力を止める。
+
+```sh
+astrally finish crop art.png detail --rect 540 570 335 370 --size 1340 1480
+astrally finish crop art.png layer --contour paths.json --samples 16
+astrally finish crop art.png shot --contour paths.json --size 1920 1080 \
+  --transform 1 0 48.5 0 1 22.25 --plate before.png --remove-mask old.png \
+  --guard 4 --clean background.png
+```
+
+- `--rect` は左上X、Y、幅、高さ。整数範囲では拡大フィルターが隣のセルを読まない。`--transform` は原画から出力への2行3列の行列。座標は左上の画素中心が (0,0)。`--size` は出力の幅と高さ。
+- 既存のRGBA、グレースケールの `--mask`、または `--contour` のいずれかを使う。下記の例は時計回り。閉曲線が入れ子になった領域は偶奇で抜く。輪郭は出力座標で水平区間を積分し、縦は `--samples` で1、2、4、8、16回標本化する。
+- `refine` は省略可能。0始まりの頂点番号で先頭と末尾を含む区間を指定する。線の内外の明るさの変化を、時計回りで内側が明るければ `falling`、外側が明るければ `rising`、両方探す場合は `either` とする。`radius` は探索半径（1〜32画素）、`smooth` は移動量の平滑化幅（0.1〜12標本）。変更したい線に沿って点を密に置く。区間の端点は固定する。映像では原画上で一度だけ決めて、保存した `contour.json` を各フレームで使う。
+- `--inset` は汚染された縁の色を内側の色に置き換える距離（0〜8画素）。シルエットを縮めない。`--softness` は出力上の光学的なぼけの幅（標準偏差、0〜8画素）。元の絵にない細部は復元しない。
+- `--plate` は出力サイズのRGB背景。`--remove-mask` は移動前の対象を覆う別マスク。残像を覆うために `--guard` で消去範囲を広げる。`--clean` は同じ位置の背景のみの画像。省略時は各フレームの周辺色から推定するため、見えていなかった背景は要確認。
+
+```json
+{"paths":[[[10,10],[20,10],[30,10],[40,10],[50,10],[50,50],[10,50]]],
+ "refine":[{"path":0,"first":0,"last":4,"radius":4,"edge":"falling","smooth":1.2}]}
+```
+
+新規出力先の `crop.png` はストレートアルファの切り抜き、`alpha.png` は被覆率。`--plate` 指定時は `composite.png` も保存する。`report.json` に入力、実行したLispectソースとCブリッジのハッシュ、出力の検証情報を記録する。Lispectは座標変換、フィルターの参照範囲、被覆率、8タップの重み付き和と範囲制限、線形光での合成を担当する。Cが配列を走査し、PythonとOpenCVが入出力、輪郭探索、色空間変換、背景の推定などを担当する。証明対象はカーネルに明記した性質に限る。
+
 ## 最初の動作確認
 
 Python 環境に `pip install -e '.[finish]'` で追加する。映像の書き出しと検査には

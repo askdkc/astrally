@@ -139,10 +139,16 @@ def test_verified_lispect_body(tmp_path):
     code = subprocess.check_output([LISPECT, "emit-c", "--verified", source], text=True, timeout=60)
     # Pin the allocation-free leaf. Only slot lifetime and error propagation
     # differ from Lispect's checked translation. Never override the global GC.
-    start = "static V f0(V self,V *a){V *s=enter(54);\n"
-    end = 'if(!s[41].n)p_error(lit("'
+    if "{V s[54]={0};" in code:
+        start = "static V f0(V self,V *a){V s[54]={0};\n"
+        end = 'if(!s[41].n)LP_FAIL(lit("'
+        tail = "return s[0];}"
+    else:
+        start = "static V f0(V self,V *a){V *s=enter(54);\n"
+        end = 'if(!s[41].n)p_error(lit("'
+        tail = "return leave(s,s[0]);}"
     body = code.split(start)[1].split(end)[0]
-    assert code.split(end)[1].splitlines()[1] == "return leave(s,s[0]);}"
+    assert code.split(end)[1].splitlines()[1] == tail
     expected = (
         "inline V flags(const V *a) { V s[54]{};\n"
         + body

@@ -11,6 +11,7 @@ def register(sub):
     group = sub.add_parser("finish", help="Paint, composite, conform and master editable shots")
     ops = group.add_subparsers(dest="operation", required=True)
     for name, help_text in [
+        ("crop", "Extract a subpixel cel and remove the old contour before compositing"),
         ("voice-preview", "Make local Japanese scratch dialogue with chibi-tts"),
         ("revise", "Apply frame edits to a fresh JSON recipe"),
         ("paint", "Bind ink regions to a scene palette"),
@@ -29,6 +30,10 @@ def register(sub):
             if name == "revise"
             else ("Existing delivery" if name == "verify" else "New take directory"),
         )
+        if name == "crop":
+            from .crop import options
+
+            options(parser)
         if name == "voice-preview":
             parser.add_argument("--engine", default="chibi-tts")
             for flag in ("model", "yomi", "yomi-words"):
@@ -60,7 +65,11 @@ def register(sub):
 
 def main(args):
     try:
-        if args.operation == "voice-preview":
+        if args.operation == "crop":
+            from .crop import run
+
+            result = run(args)
+        elif args.operation == "voice-preview":
             from .voice_preview import run
 
             result = run(args.source, args.out, args.engine, args.model, args.yomi, args.yomi_words)
