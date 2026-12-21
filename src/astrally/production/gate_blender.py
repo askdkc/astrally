@@ -1,5 +1,6 @@
 """Read-only worker for packed 3D scenes. Invoked on a saved file with autoexec disabled."""
 
+import hashlib
 import json
 import re
 import sys
@@ -86,6 +87,59 @@ def check_contact(row, objects, scale):
         raise ValueError(f"Broken physical contact: {gap} m")
 
 
+def check_face_controls(body, controls):
+    keys = body.data.shape_keys
+    if not keys or not keys.use_relative:
+        raise ValueError("Missing relative facial shape keys")
+    seen = set()
+    for name in controls.values():
+        key = keys.key_blocks.get(name)
+        if not key or key.mute or key == keys.reference_key:
+            raise ValueError(f"Missing or disabled face control {name}")
+        coords = np.empty(len(key.data) * 3, dtype=np.float32)
+        relative = np.empty_like(coords)
+        key.data.foreach_get("co", coords)
+        key.relative_key.data.foreach_get("co", relative)
+        delta = (coords - relative).reshape(-1, 3)
+        if key.vertex_group:
+            group = body.vertex_groups[key.vertex_group]
+            weights = [
+                next((g.weight for g in v.groups if g.group == group.index), 0)
+                for v in body.data.vertices
+            ]
+            delta *= np.array(weights)[:, None]
+        if not np.isfinite(delta).all() or np.count_nonzero(np.any(delta, axis=1)) < 2:
+            raise ValueError(f"Empty or invalid face control {name}")
+        digest = hashlib.sha256(delta.tobytes()).digest()
+        if digest in seen:
+            raise ValueError(f"Duplicate face control deformation {name}")
+        seen.add(digest)
+
+
+def check_skin(body, name):
+    slot = body.material_slots.get(name)
+    if (
+        not slot
+        or not slot.material.node_tree
+        or not any(body.material_slots[p.material_index].name == name for p in body.data.polygons)
+    ):
+        raise ValueError(f"Missing assigned skin material {name}")
+    output = slot.material.node_tree.get_output_node("CYCLES")
+    if output:
+        for link in output.inputs["Surface"].links:
+            node = link.from_node
+            if (
+                node.type == "BSDF_PRINCIPLED"
+                and not node.mute
+                and not link.is_muted
+                and node.subsurface_method in {"RANDOM_WALK", "RANDOM_WALK_SKIN"}
+            ):
+                weight = node.inputs["Subsurface Weight"]
+                if not weight.is_linked and weight.default_value > 0:
+                    return
+    raise ValueError(f"{name}: require active Cycles Random Walk skin")
+
+
 def inspect(job):
     scene = bpy.context.scene
     plan, stage = job["intent"], job["stage"]
@@ -107,6 +161,21 @@ def inspect(job):
         if any(m.show_render != m.show_viewport for m in obj.modifiers):
             raise ValueError(f"{obj.name}: different viewport and render modifiers")
     cast = plan["cast"]
+    for actor, geometry in job.get("face_landmarks", {}).items():
+        body = scene.objects[cast[actor]["body"]]
+        scale = scene.unit_settings.scale_length * 1000
+        if body.type != "MESH" or not np.allclose(body.scale, 1, rtol=0, atol=1e-6):
+            raise ValueError(f"{actor}: apply body scale for millimeter face measurements")
+        if geometry.get("skin_material"):
+            check_skin(body, geometry["skin_material"])
+        if geometry.get("controls"):
+            check_face_controls(body, geometry["controls"])
+        origin = np.asarray(geometry["origin_mm"])
+        for name, index in geometry["vertices"].items():
+            actual = np.asarray(body.data.vertices[index].co) * scale - origin
+            expected = geometry["landmarks_mm"][name]
+            if not np.allclose(actual, expected, rtol=0, atol=0.001):
+                raise ValueError(f"{actor}: facial landmark differs from body vertex {name}")
     if stage >= 8:
         for actor in cast.values():
             check_rig(scene.objects[actor["body"]], scene.objects[actor["rig"]], actor["hands"])

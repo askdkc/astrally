@@ -31,6 +31,12 @@ Run `astrally production intent ROOT` and compare the echoed request and pins to
 
 An administrator provisions `/etc/astrally/productions/PROJECT.json` on the verification host. Set `intent_sha256` to the independently checked value from the intent command and `roles` to an object containing every listed role. Each entry has a distinct `name` and `public_key`, the lowercase hex of the raw 32-byte Ed25519 public key. Keep each private key with its owner. Reserve `director` for the human director. A project cannot install its own trust file through Astrally. Protect the verifier, tools, machine configuration and signing accounts from the production agent. Distinct keys establish signing authority. The studio must verify that different people actually hold them.
 
+## Realistic human faces
+
+Use [3D Face Creation](FaceCreation.md) for each realistic face in a 3D cast.
+Pin the actor's `face` policy before signing intent. Production stages 06–10
+require the corresponding face receipts and recheck them at publication.
+
 ## Cel motion and authority
 
 Signed `method: "2d"` productions default to `workflow: "japanimation-cel"`, including background-only cuts. A cast-free 2D project using a different technique, such as a synthetic color chart, can specify `"workflow": "non-cel"` in the **director contract** before signing. Changing this selection invalidates the trusted intent. Existing 2D projects need fresh evidence from stage 08, or fresh director intent for a non-cel study. The 3D mesh route retains its own checks.

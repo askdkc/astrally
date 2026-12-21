@@ -453,6 +453,7 @@ def test_stdio(tmp_path):
             assert {t.name for t in tools} == {
                 "astrally_context",
                 "astrally_face_inventory",
+                "astrally_face_workflow",
                 "astrally_master_register",
                 "astrally_face_sample",
                 "astrally_face_actor",
@@ -539,6 +540,11 @@ def test_stdio(tmp_path):
             assert blocked_path.isError
             await check_context_pages(call, result.contents[0].text)
             await check_japanimation(call, client)
+            guide = await call("astrally_guide", name="face-creation")
+            assert "face-workflow" in guide and "Lispect" in guide
+            if shutil.which("lispect") and shutil.which("z3"):
+                face_plan = json.loads(await call("astrally_face_workflow"))
+                assert len(face_plan["phases"]) == 10 and len(face_plan["views"]) == 50
             guide = await call("astrally_guide", name="humanoit-character")
             assert "Humanoit" in guide and "dialogue-cues" in guide
 

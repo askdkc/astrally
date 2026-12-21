@@ -157,14 +157,37 @@ def _layers(path: Path) -> dict:
     return dict(layers=len(layers))
 
 
-def inspect_scene(scene: Path, plan: Intent, stage: int, contacts: dict | None = None) -> dict:
+def face_inputs(root, actor, phase):
+    from .gates import local
+
+    def document(number):
+        return read_json(local(root, f"faces/{actor}/{number:02}.json"))
+
+    geometry = document(1)["geometry"]
+    if phase >= 3:
+        geometry["skin_material"] = document(3)["skin_material"]
+    if phase >= 6:
+        geometry["controls"] = document(6)["controls"]
+    return geometry
+
+
+def inspect_scene(
+    scene: Path, plan: Intent, stage: int, contacts: dict | None = None, *, face_landmarks=None
+) -> dict:
     if scene.suffix.lower() != ".blend":
         raise ValueError("Production 3D requires a saved Blender scene")
     with TemporaryDirectory() as tmp:
         request = Path(tmp) / "request.json"
         out = Path(tmp) / "report.json"
         request.write_text(
-            json.dumps(dict(intent=plan.model_dump(), stage=stage, contacts=contacts))
+            json.dumps(
+                dict(
+                    intent=plan.model_dump(),
+                    stage=stage,
+                    contacts=contacts,
+                    face_landmarks=face_landmarks or {},
+                )
+            )
         )
         result = run_blender_script(
             Path(__file__).with_name("gate_blender.py"),
@@ -347,7 +370,14 @@ def validate(
                 not isinstance(rows, list) or len(rows) != plan.frames for rows in contacts.values()
             ):
                 raise ValueError("Contact witnesses must cover every actor and frame")
-        proof = inspect_scene(source, plan, stage, contacts)
+        from astrally.face.workflow_policy import GROUPS
+
+        landmarks = {
+            actor: face_inputs(root, actor, GROUPS[stage][-1])
+            for actor, spec in plan.cast.items()
+            if spec.face
+        }
+        proof = inspect_scene(source, plan, stage, contacts, face_landmarks=landmarks)
         if first_frame is not None and first_frame != proof["first_frame"]:
             raise ValueError("Render frame range differs from assessed scene")
         if plan.cast and stage in (6, 8, 10):

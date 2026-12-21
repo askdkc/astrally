@@ -74,6 +74,7 @@ def guide_lookup(root: Path, name: str, query: str) -> str:
     paths["3d-creation"] = root / "docs/3D-CREATION-WORKFLOW.md"
     paths["finishing"] = root / "docs/Finishing.md"
     paths["music"] = root / "docs/Music.md"
+    paths["face-creation"] = root / "docs/FaceCreation.md"
     paths["face-avatar"] = root / "docs/FaceAvatar.md"
     paths["vfx"] = paths["astrally-cg-production"].parent / "references/vfx.md"
     for guide in ("character-pack", "character-modeling", "character-prompt", "face-library"):
@@ -825,6 +826,24 @@ def create_server(root: Path, *, allow_finish_render: bool = False):
         """Ping the client, inventory pinned character and hair assets and verify with Lispect."""
         from astrally.face.gate import preflight
         return compact(await preflight(server.get_context().session))
+
+    @server.tool(annotations=readonly, structured_output=False)
+    async def astrally_face_workflow(
+        humanoit: Literal["portrait", "female-bob"] | None = None,
+    ) -> str:
+        """Plan the mandatory realistic 3D face checks or capture the Humanoit preflight."""
+        from astrally.face.gate import preflight
+        from astrally.face.workflow_policy import plan
+
+        evidence = await preflight(server.get_context().session)
+        if humanoit is None:
+            return compact(plan())
+        from astrally.face.fitting import prepare_humanoit
+        from astrally.face.gate import prove
+
+        fit, _ = await asyncio.to_thread(prepare_humanoit, humanoit)
+        proof = await asyncio.to_thread(prove, True, evidence["inventory"], fitting=fit)
+        return compact(dict(**evidence, humanoit=fit, profile=humanoit, fit_proof=proof))
 
     @server.tool(annotations=evidence, structured_output=False)
     async def astrally_master_register(

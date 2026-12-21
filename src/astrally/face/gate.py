@@ -196,6 +196,7 @@ async def _request(args):
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
+    workflow = getattr(args, "workflow", None)
     paths = [
         *([args.source] if args.source else []),
         *([args.output] if args.output else []),
@@ -224,10 +225,17 @@ async def _request(args):
         names = {t.name for t in (await client.list_tools()).tools}
         if not {"astrally_face_inventory", "astrally_face_actor"} <= names:
             raise ValueError("MCP actor tools unavailable")
-        if args.live:
+        if workflow or args.live:
             check = await client.call_tool("astrally_face_inventory", {})
             if check.isError:
                 raise ValueError(check.content[0].text)
+            if workflow:
+                if "astrally_face_workflow" not in names:
+                    raise ValueError("MCP face workflow unavailable")
+                response = await client.call_tool("astrally_face_workflow", workflow)
+                if response.isError:
+                    raise ValueError(response.content[0].text)
+                return json.loads(response.content[0].text)
             from .performance import serve
 
             verify_live(args.source)

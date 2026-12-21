@@ -11,6 +11,7 @@ from typing import Literal, overload
 
 from pydantic import Field
 
+from astrally.face.workflow_policy import FacePolicy
 from astrally.harness.intent import assess
 from astrally.movie.project import Name, Record, Sha, Text, fingerprint, read_json, sha256
 
@@ -68,6 +69,7 @@ class Actor(Record):
     body: Text
     rig: Text | None = None
     hair: Text | None = None
+    face: FacePolicy | None = None
 
 
 class Intent(Record):
@@ -153,6 +155,8 @@ def contract(root: Path) -> tuple[Intent, str]:
         raise ValueError("Resolve director intent or pending review before production")
     if plan.workflow == "non-cel" and (plan.method != "2d" or plan.cast):
         raise ValueError("Invalid director intent: only cast-free 2D studies may declare non-cel")
+    if plan.method != "3d" and any(actor.face for actor in plan.cast.values()):
+        raise ValueError("Face creation requires 3D production")
     if plan.method == "3d":
         if plan.workflow is not None:
             raise ValueError("3D production uses the inspected mesh route")
@@ -192,10 +196,13 @@ def _messages(payload: dict) -> dict[str, str]:
 
 
 def _verify(payload: dict, signatures: dict, trust: Trust) -> None:
+    verify_messages(_messages(payload), signatures, trust)
+
+
+def verify_messages(messages: dict[str, str], signatures: dict, trust: Trust) -> None:
     from cryptography.exceptions import InvalidSignature
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-    messages = _messages(payload)
     if not isinstance(signatures, dict) or signatures.keys() != messages.keys():
         raise ValueError(f"Required independent signatures: {', '.join(messages)}")
     for role, message in messages.items():
@@ -229,6 +236,7 @@ def check(
     payload: dict = {}
     files: dict[int, dict[str, Path]] = {}
     pins: dict[Path, str] = {}
+    faces = {name: 0 for name, actor in plan.cast.items() if actor.face}
     for number in range(1, through + 1):
         payload = dict(
             version="astrally.receipt/1",
@@ -250,7 +258,15 @@ def check(
                 if pins.setdefault(path, inputs[k]) != inputs[k]:
                     raise ValueError("Evidence changed between stages")
             try:
+                if faces and 6 <= number <= 10:
+                    from astrally.face.workflow import production_reviews
+
+                    reviews = production_reviews(
+                        root, plan, trust, previous, faces, number, inputs["source"], pins
+                    )
                 proof = validate(root, plan, trust, number, evidence, files)
+                if faces and 6 <= number <= 10:
+                    proof["faces"] = reviews
             except (KeyError, TypeError, IndexError) as exc:
                 raise ValueError(f"Missing or invalid stage {number:02} evidence: {exc}") from exc
             if plan.requires_cels and number == 10:

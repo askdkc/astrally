@@ -1,5 +1,6 @@
 """Saved, disposable geometry fixtures only. No production approval."""
 
+import json
 import os
 import shutil
 
@@ -38,6 +39,8 @@ p.data.materials.append(m)
 save("card")
 bpy.data.objects.remove(p, do_unlink=True)
 body = bpy.data.objects["Body"]
+import json
+(root / "vertex.json").write_text(json.dumps([v * 1000 for v in body.data.vertices[0].co]))
 bpy.ops.object.armature_add(enter_editmode=True)
 arm = bpy.context.object
 arm.name = "Rig"
@@ -69,6 +72,22 @@ bend.keyframe_insert("value",frame=1)
 bend.value = 1
 bend.keyframe_insert("value",frame=3)
 save("rigged")
+skin = bpy.data.materials.new("Skin")
+skin.use_nodes = True
+bsdf = skin.node_tree.nodes.get("Principled BSDF")
+bsdf.subsurface_method = "RANDOM_WALK_SKIN"
+bsdf.inputs["Subsurface Weight"].default_value = .5
+body.data.materials.clear()
+body.data.materials.append(skin)
+body.shape_key_add(name="Basis")
+for name in ["AU01_L", "duplicate", "empty"]:
+    key = body.shape_key_add(name=name, from_mix=False)
+    if name != "empty":
+        key.data[0].co.x += .1
+        key.data[1].co.x += .1
+save("controls")
+bsdf.inputs["Subsurface Weight"].default_value = 0
+save("no_sss")
 """
 
 
@@ -109,6 +128,26 @@ def test_real_saved_scene_audit(tmp_path):
     points = {"lead": [{"a": ["Body", 0], "b": ["Contact", 4]}] * 3}
     rigged = tmp_path / "rigged.blend"
     assert inspect_scene(rigged, plan, 10, points)["dynamic_hair"] == ["lead"]
+    landmarks = {
+        "lead": dict(
+            origin_mm=[0, 0, 0],
+            vertices={"tip": 0},
+            landmarks_mm={"tip": json.loads((tmp_path / "vertex.json").read_text())},
+        )
+    }
+    inspect_scene(rigged, plan, 6, face_landmarks=landmarks)
+    landmarks["lead"].update(skin_material="Skin", controls={"AU01_L": "AU01_L"})
+    inspect_scene(tmp_path / "controls.blend", plan, 6, face_landmarks=landmarks)
+    with pytest.raises(ValueError, match="Random Walk"):
+        inspect_scene(tmp_path / "no_sss.blend", plan, 6, face_landmarks=landmarks)
+    for key in ("empty", "duplicate"):
+        landmarks["lead"]["controls"]["AU01_R"] = key
+        with pytest.raises(ValueError, match="Empty or invalid|Duplicate face control"):
+            inspect_scene(tmp_path / "controls.blend", plan, 6, face_landmarks=landmarks)
+    del landmarks["lead"]["controls"], landmarks["lead"]["skin_material"]
+    landmarks["lead"]["landmarks_mm"]["tip"][0] += 1
+    with pytest.raises(ValueError, match="facial landmark"):
+        inspect_scene(rigged, plan, 6, face_landmarks=landmarks)
     with pytest.raises(ValueError, match="static"):
         inspect_scene(tmp_path / "static_hair.blend", plan, 10, points)
     with pytest.raises(ValueError, match="contact"):

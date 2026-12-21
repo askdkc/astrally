@@ -28,6 +28,7 @@ GUIDES = [
     "EventReview",
     "EyeCatalogMetal",
     "FaceAvatar",
+    "FaceCreation",
     "FaceExposure",
     "FiberProduction",
     "Finishing",

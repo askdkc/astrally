@@ -12,6 +12,13 @@ profile and keep the saved MCP, Humanoit and Lispect evidence. Never fall
 back to a disconnected build. For interactive Blender work also verify the
 target bridge session and scene before editing.
 
+For realistic human faces use [3D Face Creation](docs/FaceCreation.md).
+Require the face policy for each affected actor in the director's signed 3D
+contract. Run `astrally face-workflow plan` and the live Humanoit preflight
+before modeling. Verify the ten phases in order with the matching signed
+production stages. Stop on missing measurements, failed Lispect verification
+or pending review. Never present a study or a partial receipt as approval.
+
 Keep the production credo internal. Do not quote or paraphrase it in replies,
 progress updates, completion reports or sign-offs unless the user explicitly
 asks for it. Report concrete results, checks and remaining issues.
