@@ -124,7 +124,7 @@ def export_sakuga(args: argparse.Namespace) -> int:
 
 
 def register(commands: argparse._SubParsersAction) -> None:
-    from astrally.docs import astra, gait, japanimation, scene, studio
+    from astrally.docs import astra, color_quality, gait, japanimation, scene, studio
 
     export = commands.add_parser(
         "sakuga", help="Copy Sakuga tools and study guides into a new directory"
@@ -132,6 +132,7 @@ def register(commands: argparse._SubParsersAction) -> None:
     export.add_argument("output", type=Path)
     export.set_defaults(func=export_sakuga)
     astra.register(commands)
+    color_quality.register(commands)
     gait.register(commands)
     japanimation.register(commands)
     scene.register(commands)

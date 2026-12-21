@@ -4,6 +4,9 @@ CG Creation と Japanimation で同じ照明計画・比較検査を使う。実
 カット内の意図、光を当てる場所、残すものを人間が比較する。
 
 ## 使い方
+- [色と光の推奨品質設定](ColorQuality.md)を `astrally docs color-quality` または MCP の
+  `astrally_guide`（`name="color-quality"`）で参照する。照明計画の `color_quality` は両制作工程の
+  共通推奨。OKLCH 色票や表示用 PNG の確認には `astrally_color_quality` を使う。
 - `astrally --json docs lighting`：14パターンを一覧（会話の寄り／二人、窓、晴天／曇天／夕景、
   実景光の夜／月夜、逆光・霧、ステージ、反射小物、斜光、髪の縁光、感情のための誇張）。
 - `astrally --json docs lighting --brief BRIEF.json`：カットを設計。パターン、見せたいもの、

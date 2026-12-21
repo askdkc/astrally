@@ -105,6 +105,7 @@ async def check_shot_batch(call, client, lock):
     assert [row["shot"]["id"] for row in batch["shots"]] == ids
     assert not batch["art_approved"]
     assert batch["scene_skills"]["rigging"]["shots"] == ["close"]
+    assert batch["scene_skills"]["color_quality"]["guide"] == "color-quality"
     shared = {k: v for k, v in batch.items() if k not in ("shots", "scene_skills")}
     singles = []
     for row in batch["shots"]:
@@ -455,6 +456,7 @@ def test_stdio(tmp_path):
                 "astrally_japanimation",
                 "astrally_intent_preflight",
                 "astrally_lighting_plan",
+                "astrally_color_quality",
                 "astrally_output_check",
                 "astrally_guide",
                 "astrally_shot",
@@ -546,6 +548,19 @@ def test_stdio(tmp_path):
             (tmp_path / "lighting.json").write_text(json.dumps(settings))
             result = json.loads(await call("astrally_lighting_plan", brief="lighting.json"))
             assert result["human_approval"] == "pending"
+            assert "OKLCH" in await call("astrally_guide", name="color-quality")
+            frame = tmp_path / "color.png"
+            Image.new("RGBA", (3, 2), (255, 32, 0, 127)).save(frame)
+            colors = json.loads(
+                await call("astrally_color_quality", frame=frame.name, swatches=["#E9604D"])
+            )
+            assert result["color_quality"] == colors["recommendations"]
+            assert colors["swatches"][0]["oklch"]["L"] == pytest.approx(0.659905)
+            assert colors["frame"]["any_255"] == 6 and colors["frame"]["true_white"] == 0
+            assert colors["human_approval"] == "pending"
+            (tmp_path / "linked.png").symlink_to(frame)
+            for path in ("../color.png", str(frame), "linked.png", "lighting.json"):
+                assert (await client.call_tool("astrally_color_quality", {"frame": path})).isError
             assert result["lock"] and result["targets"] == ["actor.face"]
             assert "カット照明" in await call("astrally_guide", name="shot-lighting")
             for path in ("../lighting.json", str(tmp_path / "lighting.json")):

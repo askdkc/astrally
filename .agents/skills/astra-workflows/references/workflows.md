@@ -93,11 +93,11 @@ Cues · painting painted ink scroll illustration landscape world parallax panora
 
 **Prove the lighting effect independently**
 
-Cues · lighting bounce relight shadows shader reflections GI illumination WebGL Afterlight 光源 反射 間接光 照明 ライティング
+Cues · lighting bounce relight shadows shader reflections GI illumination WebGL Afterlight OKLCH true-black 光源 反射 間接光 照明 ライティング 影色 色管理 純黒
 
 **Use** Choose this when indirect light or surface response is the point of the scene. Choose a patch in shadow, a colored neighbor and a neutral control within the approved set.
 
-**Build** Lock the camera, exposure, seed and material. Save direct light alone, then add indirect diffuse, specular and grading separately. Compare the same region with the colored neighbor visible to light and with a neutral material in its place.
+**Build** Lock the camera, exposure, seed and material. Save direct light alone, then add indirect diffuse, specular and grading separately. Compare the same region with the colored neighbor visible to light and with a neutral material in its place. In Astrally use `astrally docs color-quality` to compare OKLCH light and shadow swatches. Keep light transport scene-linear.
 
 **Check** Move the key or block the light path. Check that color transfer follows the geometry, dark contacts stay attached and highlights move with view. Measure interactive frame time separately from the image comparison.
 

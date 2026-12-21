@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 from astrally.docs.astra import matches_cue
 from astrally.docs.production import production_root
+from astrally.production.color_quality import recommendations
 
 RIG_CUES = (
     "リグ",
@@ -138,6 +139,7 @@ def scene_skills(shots: dict[str, str], genres: list[str] | None = None) -> dict
             applications[key] = f"## {entry.title}\n\n{entry.body}"
     result = {
         "skill": "astrally-cinematography",
+        "color_quality": recommendations(),
         "shots": selections,
         "essence": _reference("astrally-cinematography", "essence.md"),
         "applications": applications,
@@ -160,6 +162,7 @@ def show(args: argparse.Namespace) -> int:
         if args.task or args.genre:
             result = scene_skills({"task": args.task}, args.genre)
             output = "\n\n".join([result["essence"], *result["applications"].values()])
+            output += "\n\n色と光の推奨品質設定（OKLCH）　" + result["color_quality"]["cli"]
             candidates = result["vfx"]["shots"]["task"]["candidates"]
             output += "\n\nVFX候補　" + (" / ".join(candidates) or "絵から確認")
             output += "\n\n" + result["vfx"]["guide"]

@@ -26,16 +26,22 @@ def test_entry_point_routes_to_creation_but_never_final_approval(tmp_path):
     assert v["human_final_approval"]=="pending"
     assert {x["role"] for x in v["handoffs"]}=={"layout","acting","secondary","finishing"}
     assert {x["scope"] for x in v["handoffs"]}=={"read_only"}
+    finishing = next(row for row in v["handoffs"] if row["role"] == "finishing")
+    assert "OKLCH" in finishing["color_quality"]["palette"]
     assert set(v["reviewer"]["exclude"])=={"implementation_notes","previous_verdicts"}
 
 
 def test_wrong_time_or_locked_features_stop_handoff():
     x=sample()
     x["beats"][1]["interval"]=["10.9","13"]
-    with pytest.raises(ValueError,match="overlap"): compile_packet(x)
-    y=sample();y["change"].append("face")
-    with pytest.raises(ValueError,match="protected"): compile_packet(y)
-    z=sample();z["transfer_stage"]="production"
+    with pytest.raises(ValueError, match="overlap"):
+        compile_packet(x)
+    y = sample()
+    y["change"].append("face")
+    with pytest.raises(ValueError, match="protected"):
+        compile_packet(y)
+    z = sample()
+    z["transfer_stage"] = "production"
     assert {p["scope"] for p in compile_packet(z)["handoffs"]}=={"isolated_candidate"}
 
 def test_director_model_does_not_change_handoffs_or_grant_approval():

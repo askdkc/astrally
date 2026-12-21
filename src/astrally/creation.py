@@ -17,6 +17,7 @@ from pydantic import Field, model_validator
 from astrally.blender_bridge.runner import run_blender_script
 from astrally.model import compile_model
 from astrally.movie.project import Name, Record, Text, read_json, sha256
+from astrally.production.color_quality import recommendations
 
 # The need for deformation or authored surfaces takes precedence over repetition.
 REVIEWS = {
@@ -148,6 +149,7 @@ def _part_plan(part: Component) -> dict:
 def plan(recipe: Creation) -> dict:
     report = {
         "finish": "Blender",
+        "color_quality": recommendations(),
         "parts": {name: _part_plan(part) for name, part in recipe.parts.items()},
     }
     surfaces = [

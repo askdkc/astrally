@@ -70,6 +70,7 @@ def guide_lookup(root: Path, name: str, query: str) -> str:
     paths["anime-character-studio"] = root / "docs/AnimeCharacterStudio.md"
     paths["humanoit-character"] = root / "docs/HumanoitCharacterWorkflow.md"
     paths["shot-lighting"] = root / "docs/ShotLighting.md"
+    paths["color-quality"] = root / "docs/ColorQuality.md"
     paths["finishing"] = root / "docs/Finishing.md"
     paths["vfx"] = paths["astrally-cg-production"].parent / "references/vfx.md"
     for guide in ("character-pack", "character-modeling", "character-prompt", "face-library"):
@@ -673,6 +674,22 @@ def create_server(root: Path, *, allow_finish_render: bool = False):
         from astrally.harness.intent import assess
 
         return compact(assess(task, operation=operation, target=target, prior_task=prior_task))
+
+    @server.tool(annotations=readonly, structured_output=False)
+    def astrally_color_quality(
+        frame: Annotated[str, Field(min_length=1, max_length=256)] | None = None,
+        swatches: Annotated[
+            list[Annotated[str, Field(max_length=7)]], Field(min_length=1, max_length=64)
+        ] | None = None,
+    ) -> str:
+        """Get recommendations, OKLCH for #RRGGBB swatches or counts for a project RGB(A)8 PNG.
+
+        Read astrally_guide with name color-quality for the full CG and cel workflow.
+        No edits or approval.
+        """
+        from astrally.production.color_quality import report
+
+        return compact(report(local(root, frame) if frame is not None else None, swatches))
 
     @server.tool(annotations=readonly, structured_output=False)
     def astrally_lighting_plan(

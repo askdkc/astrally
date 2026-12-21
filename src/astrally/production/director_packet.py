@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from fractions import Fraction
 
+from astrally.production.color_quality import recommendations
+
 ROLES = {
     "layout": ("camera", "composition", "eyelines", "screen_direction"),
     "acting": ("expression", "gesture", "dialogue_timing", "key_poses"),
@@ -176,8 +178,11 @@ def compile_packet(x):
                 ],
             )
         )
+    finishing = next(h for h in handoffs if h["role"] == "finishing")
     if lighting is not None:
-        next(h for h in handoffs if h["role"] == "finishing")["lighting"] = lighting
+        finishing["lighting"] = lighting
+    else:
+        finishing["color_quality"] = recommendations()
     result = dict(
         director="calling_model",
         director_model=model,

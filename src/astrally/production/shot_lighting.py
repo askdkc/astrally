@@ -6,6 +6,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
+from astrally.production.color_quality import recommendations
+
 Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
 Targets = Annotated[list[Label], Field(min_length=1, max_length=24)]
 
@@ -166,6 +168,7 @@ def compile_lighting(raw: object) -> dict[str, object]:
         "version": "astrally.shot-lighting-plan/1",
         **brief.model_dump(exclude={"pattern"}),
         "pattern": _pattern(brief.pattern),
+        "color_quality": recommendations(),
         "lock": (
             "editable_scene",
             "camera",

@@ -68,6 +68,9 @@ Keep the briefing and working notes out of blind review.
    `name` for matching lines in one guide. Search ignores case and character
    width. Results include up to eight excerpts, line numbers and the total
    match count. Narrow the phrase or read a named guide for more detail.
+   For shared CG and cel recommendations read `{"name":"color-quality"}`.
+   Use `astrally_color_quality` with `{"swatches":["#E9604D","#A43442"],"frame":"review.png"}`
+   for OKLCH and visible RGB endpoints. Both inputs are optional.
 4. Call `astrally_check` with
    `{"files":["examples/minimal.yaml","examples/world/terrace.json"]}`.
    Check up to 16 character YAML, character master or sheet reviews, world,

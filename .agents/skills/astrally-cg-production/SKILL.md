@@ -131,6 +131,16 @@ For every new or revised film, animation or walkthrough, follow the mandatory [c
 
 For a new production brief, start with [Astra’s image-board workflow](../astrally-image-board/SKILL.md) before building shot assets. Keep any supplied source art as a separate fidelity target. This is not required for isolated diagnostics of an existing take.
 
+## Recommended color settings
+
+Use [Color quality](../../../docs/ColorQuality.md) or `astrally docs color-quality`
+for CG and cel work. Compare OKLCH light and shadow choices against approved
+swatches. Check dielectric black and white against measured references, read
+data maps as Non-Color and test neutral light before shot lighting. Composite
+light in scene-linear EXR. Compare AgX for realistic CG and protect specified
+cel colors through display conversion. Use `astrally_color_quality` for a
+read-only check and review the decoded cut, including intentional extremes.
+
 ## VFX for CG Movie and JAPANIMATION
 
 Use the [VFX checklist](references/vfx.md) for every shot. Compare the art with

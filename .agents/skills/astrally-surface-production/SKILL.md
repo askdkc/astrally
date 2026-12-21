@@ -5,6 +5,11 @@ description: Use Astrally's shared catalog, geometry and shader paths to author 
 
 # Character surface production
 
+Follow [Color quality](../../../docs/ColorQuality.md) for material checks.
+Record reflectance units, preserve the approved palette and compare OKLCH
+swatches under a fixed view. Check true black and white against the actual
+material. Keep normals, roughness, height and masks in Non-Color.
+
 1. Lock Astra's image board first when this is a new brief. Preserve the user's original art, intended output and fit/review views separately. Separate primary geometry, groom, and surface optics; use independently judged silhouette, highlights, attachment and motion. Read [workflow and commands](../../../docs/SurfaceProduction.md).
 2. Use `astrally surface list` and `show` to choose provisional IDs from the 69 templates. Copy `surface brief-example`, record image checksums and revise artist seeds with visible evidence. Run `surface plan` and `surface prepare`. An unobserved source or an unavailable asset remains open. Place the 8 Pixar-inspired proposals behind the same test gates; they are not Pixar code, production values or ready assets.
 3. **Groom:** use the [four hair layers and turn test](../../../docs/CharacterFidelity.md#hair) for a character. Separate silhouette locks, independently curved middle locks, fine escapes and backlit wisps. Inspect per-lock lag and settling on twin tails. Author style guides from the image board and actual scalp. Start from large, medium and fine locks, with an explicit part and silhouette; choose curve-driven generation only when it fits the design. Persist the same guide lineage and stable strand IDs for both renderers. Run a Cycles reference with Chiang or Huang and compare native Metal curve geometry at the same framing and LOD. Metal's approximate preview shading does not replace the Cycles lighting/optics reference. Simulate only the guide layer; assess length drift and collisions before using shots. Use the eyelid-specific path for anchored upper/lower lashes; a general groom is not a lash binding.

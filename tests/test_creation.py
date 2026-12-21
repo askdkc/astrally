@@ -22,6 +22,8 @@ def test_plan_without_tools(tmp_path, monkeypatch):
     args = [sys.executable, "-m", "astrally.cli", "--json", "create-3d", str(spec), "--plan"]
     plan = json.loads(subprocess.check_output(args, text=True))
     assert plan["finish"] == "Blender"
+    assert "OKLCH" in plan["color_quality"]["palette"]
+    assert "Non-Color" in plan["color_quality"]["surface"]
     assert {k for k, v in plan["parts"].items() if v["geometry"] == "Sculta"} == {
         "mechanical",
         "architecture",

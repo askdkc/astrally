@@ -56,6 +56,17 @@ review. Give reviewers the actual media. Keep working notes out of blind review.
 Test engine fixes on copies before adopting them in a cut. Save validated
 methods with reusable assets, guides, regression cases or benchmarks.
 
+## Recommended color settings
+
+Use the [shared color guide](../../../docs/ColorQuality.md) and
+`astrally docs japanimation --plan palette sequence-light`. Keep the approved
+values and their color space on Sheet 06. Compare OKLCH light, shadow and ink
+by region and lighting condition. Avoid fixed white and black mixes. Check
+intentional black ink, catchlights and thin colored lines against the actual
+background and decoded delivery. Preserve matte values and the preview's
+neutral white multiplier. For numeric checks use `astrally docs color-quality`
+or MCP `astrally_color_quality`. Counts cannot determine artistic approval.
+
 ## VFX handoff
 
 Use `astrally docs japanimation --plan vfx` and the shared

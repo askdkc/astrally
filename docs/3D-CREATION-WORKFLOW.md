@@ -52,7 +52,20 @@
 
 [`astrally surface texture` の `height`](SurfaceProduction.md#bind-actual-texture-images-on-an-authored-surface)
 は陰影だけに効く。輪郭が欠ける場合はメッシュか実変位を修正する。
-色は sRGB、法線・高さ・粗さなどの数値マップは Non-Color として読み込む。
+色は入力の色空間（一般的な色票は sRGB）、法線・高さ・粗さなどの数値マップは Non-Color として読み込む。
+
+## 色と光の推奨品質設定
+
+部品表を作る前に[共通の推奨設定](ColorQuality.md)で地色、照明、表示の条件を分ける。
+`create-3d --plan` の `color_quality` は推奨事項で、既存の材質や出力設定は変更しない。
+
+1. 黒い塗膜などの非金属で True Black や純白を広く使うときは、実物の反射率と入力単位を照合する。
+   露出金属と塗膜を分け、面取り、法線の向き、接地を中立光で確認する。
+2. 主光と周囲の反射色を OKLCH の色票で比較し、光量と光源色を分けて設定する。
+   光源の寸法と距離を記録し、影の硬さと反射の幅を見てから粗さを調整する。
+3. 光をシーンリニアで合成し、実写調は同一 EXR から AgX と比較用の表示を出す。
+   `astrally --json docs color-quality --frame review.png` で表示値の分布の両端を確認し、
+   意図した黒や点光と、残すべき形が消えた場所を目視で区別する。復号後の階調と細線も確認する。
 
 ## 部品表を作る
 
