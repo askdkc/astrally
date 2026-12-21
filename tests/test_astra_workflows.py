@@ -78,6 +78,8 @@ def test_skill_links_and_all_recipes_reachable() -> None:
         ("ナレーションと字幕の図解", "explain"),
         ("WebGPU racing game controls", "play"),
         ("music instrument audio sync", "sync"),
+        ("create music with Soundbox", "music"),
+        ("Mirliで劇伴を作曲する", "music"),
     ],
 )
 def test_relevant_workflow_ranks_first(query: str, first: str) -> None:

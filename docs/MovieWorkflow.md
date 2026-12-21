@@ -192,7 +192,7 @@ After a change, review the new take and replay the assembled transition.
 
 An [authored shot](AuthoredShots.md) can be produced with `astrally direct render` using native Metal or Blender before editorial import. Verify its silent H.264 movie, match the project clock and use the existing `import` source once approved. The `native` type below remains the C++ lake worker.
 
-Start with a finished PCM master. Plan cuts in frames, give each shot a source and direction, then approve the exact takes that belong in the cut. Run from the checkout with its Python environment active. The existing avatar CLI stays separate.
+Start with a finished PCM master. To compose a new track, [audition music with local Mirli](Music.md) before the first plan locks the master. Plan cuts in frames, give each shot a source and direction, then approve the exact takes that belong in the cut. Run from the checkout with its Python environment active. The existing avatar CLI stays separate.
 
 ```sh
 source .venv/bin/activate

@@ -72,6 +72,7 @@ def guide_lookup(root: Path, name: str, query: str) -> str:
     paths["shot-lighting"] = root / "docs/ShotLighting.md"
     paths["color-quality"] = root / "docs/ColorQuality.md"
     paths["finishing"] = root / "docs/Finishing.md"
+    paths["music"] = root / "docs/Music.md"
     paths["vfx"] = paths["astrally-cg-production"].parent / "references/vfx.md"
     for guide in ("character-pack", "character-modeling", "character-prompt", "face-library"):
         paths[guide] = root / japanimation.REFERENCES / f"{guide}.md"
@@ -193,6 +194,12 @@ def check_file(path: Path) -> dict:
             },
         )
     version = data.get("version")
+    if version == "astrally.music/1":
+        from astrally.music import Cue
+
+        plan = Cue.model_validate(data).plan()
+        request = plan.pop("request")
+        return dict(kind="music", model=request["model"], duration_s=request["duration_s"], **plan)
     if version in ("astrally.character-master/1", "astrally.character-sheet/1"):
         from astrally.production import art
 
@@ -714,7 +721,7 @@ def create_server(root: Path, *, allow_finish_render: bool = False):
 
     @server.tool(annotations=readonly, structured_output=False)
     def astrally_check(files: Annotated[list[str], Field(min_length=1, max_length=16)]) -> str:
-        """Check character YAML, reviews, worlds, boards, locks, creation or event plans."""
+        """Check character YAML, reviews, worlds, boards, locks, music, creation or event plans."""
         return compact(check_files(root, files))
 
     @server.tool(annotations=readonly, structured_output=False)

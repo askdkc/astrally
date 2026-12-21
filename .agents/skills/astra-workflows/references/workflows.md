@@ -283,6 +283,22 @@ Cues · dash noise motion-only temporal perception optical pattern 錯視 残像
 
 - [@Elizaveta_ai](https://x.com/Elizaveta_ai/status/2131841074440118479) · [recipe](https://github.com/flowith-ai/awesome-gpt-6.3-astra/blob/52562efa62984ae97dfba7bb0278827cbffe75e1/skills/gpt-6-3-astra-cases/recipes/elizaveta-ai-118479.md) — A post shared by this account describes a pause-dependent illusion. Creator and construction are unknown.
 
+## music
+
+**Create a local instrumental or song with Mirli (Soundbox)**
+
+Cues · Mirli Soundbox ACE-Step BGM compose songwriting instrumental lyrics music-generation music-creation 作曲 楽曲制作 音楽生成 劇伴 歌詞
+
+**Use** Audition original music before locking the movie master. Keep approved recordings and existing projects intact.
+
+**Build** Read astrally_guide(name="music"). Set the prompt, optional lyrics, seed and full edit clock in cue.json. Run `astrally music plan cue.json` offline. Check `astrally music status` for an installed local model, then run `astrally music render cue.json -o music/take-01` in a fresh directory.
+
+**Check** Compare source.wav with music.wav. Listen for abrupt cuts, check the sample count against the edit, and review dialogue balance and beat timing before selecting a take.
+
+**Repair** Give a short take more time with extra_seconds or revise the ending and fades. Compare in a new directory and keep the chosen mix separate from alternative takes.
+
+- [Mirli render API](https://github.com/mirli-ai/soundbox/blob/v0.10.0/docs/API-GENERATE.md) — Mirli generates the source WAV. Astrally prepares the edit copy.
+
 ## sync
 
 **Drive sound and movement from a shared event list**

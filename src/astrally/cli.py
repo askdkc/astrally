@@ -671,6 +671,7 @@ def main() -> int:
     from astrally.manga.cli import register as register_manga
     from astrally.master.cli import register as register_master
     from astrally.model import register as register_model
+    from astrally.music import register as register_music
     from astrally.production.board import register as register_board
     from astrally.production.catalog_eyes import register as register_eye_catalog
     from astrally.production.gates import register as register_gates
@@ -681,6 +682,7 @@ def main() -> int:
 
     register_creation(subparsers)
     register_model(subparsers)
+    register_music(subparsers)
     register_world(subparsers)
     register_humanoit(subparsers)
     register_unimate(subparsers)
