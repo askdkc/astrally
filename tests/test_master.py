@@ -209,14 +209,16 @@ b.ops.wm.save_as_mainfile(filepath=sys.argv[-1])
         assert result.returncode == code, (result.stdout, result.stderr)
         return json.loads(result.stdout)
 
-    register = ["register", "asset.json", "--scene", "author.blend"]
-    assert cli(*register)["pin"] == recipe(doc)["master"]["pin"]
-    assert "exists" in cli(*register, code=2)["error"]
-    params = ["fit.json", "--out", "result"]
+    draft = ["draft", "asset.json", "--scene", "author.blend"]
+    assert cli(*draft)["pin"] == recipe(doc)["master"]["pin"]
+    assert "exists" in cli(*draft, code=2)["error"]
+    assert cli("list")["masters"] == []
+    assert "unknown master" in cli("fit", "fit.json", "--out", "result", code=2)["error"]
+    params = ["--draft", "fit.json", "--out", "result"]
     result = cli("fit", *params)
     assert result["changed"]["reach"]["Body"] == {"positive": 4, "midline": 0, "negative": 0}
     assert cli("verify", *params)["geometry"] == result["geometry"]
-    assert cli("fit", "fit.json", "--out", "repeat")["geometry"] == result["geometry"]
+    assert cli("fit", "--draft", "fit.json", "--out", "repeat")["geometry"] == result["geometry"]
     seen = json.loads((tmp_path / "result/observed.json").read_bytes())
     assert seen["before"] != seen["evaluated"]
     info = seen["invariants"]["meshes"]["Body"]

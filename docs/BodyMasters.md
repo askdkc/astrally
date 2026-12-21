@@ -37,7 +37,7 @@ astrally master verify examples/body-masters/gym-fitness-ladies.json --library .
 
 To rebuild the editable source from the exact bundle identified in the descriptor,
 run `blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/gym_fitness_master.py -- --cycles-device METAL human.blend new-master.blend`.
-Register the new file with its own hash and revision.
+Use a fresh draft with its own hash and revision for a rebuild.
 
 ## Articulated hands
 
@@ -65,7 +65,7 @@ for generating the depth and contact diagnostics and transparent camera guides.
 The shapes, finger angles and contact pressure require shot-specific review.
 
 Rebuild in a fresh location from a checkout with Blender 5.3.1. Inspect the saved
-asset and register a fresh descriptor and pin after changes.
+asset and create a fresh draft after changes.
 
 ```sh
 blender -b --factory-startup -Y --python-exit-code 1 -P tools/articulated_hands.py -- \
@@ -78,17 +78,121 @@ Use a local, self-contained, trusted Blender scene with one Blender unit per met
 
 Choose a neutral, rigged body with single-user meshes, named armature, applied rest world scale if possible, relative shape keys and sensible weights. A rigid proxy is also supported. Check the reported group names, bound counts and actual modifiers before describing it as skinned. `Fit.` is reserved for generated keys. Separate clothes and props in the source. Keep hidden surfaces and interpretations marked as such. Record a new revision for changes to a scene or any control definition.
 
+## Drafts and approved character masters
+
+Run the commands from the checkout with its virtual environment active. A
+previous release of the CLI may still accept an unsigned registration.
+
 ```sh
 astrally master schema asset
 astrally master schema fit
-shasum -a 256 source.blend
-astrally master register asset.json --scene source.blend --library ./library
+astrally master draft asset.json --scene source.blend --library ./library
 astrally master list --library ./library
-astrally master fit fit.json --library ./library --out ./fit-01
-astrally master verify fit.json --library ./library --out ./fit-01
+astrally master fit --draft fit.json --library ./library --out ./fit-01
+astrally master verify --draft fit.json --library ./library --out ./fit-01
 ```
 
-Use the returned `id`, `revision` and full descriptor `pin` in the fit document. Keep the approved pin separately. The scene hash is included in the canonical descriptor. List displays the catalog. Fit and verify check the selected file bytes. Registration refuses a duplicate revision. Fit refuses an occupied destination. Local Blender runs in background with factory startup, automatic scripts disabled, two worker threads and a timeout. Open output scenes with auto-execution disabled.
+The catalog separates `masters` (signed), `bases` (exact bundled construction
+assets), `drafts` (under `.drafts/`) and `unverified` (legacy or invalid).
+`--draft` selects only the separate working directory. A successful fit or
+verify checks edit integrity. The edited result needs its own review.
+Keep legacy directories intact. Use a fresh revision to register their
+reviewed replacement. The original descriptor and fit pins remain usable
+for the two stock bases. A renamed or changed base requires a new review.
+
+### Reference contract
+
+```sh
+astrally master plan
+astrally master schema review
+astrally master schema trust
+astrally master plan review.json
+```
+
+The first command prints the authoritative camera, landmark, segment, base
+and role names and the thresholds. Use one `astrally.master-review/1` file
+per actor. The final command validates its structure and prints the
+canonical `plan_sha256` for independent review. Fields are as follows.
+
+* `actor` matches the asset and the selected [character master](ImageBoard.md#character-art-review).
+  `sheet` is a relative `file` and `sha256` for the independently accepted
+  `astrally.character-sheet/1`. Its pins cover the original candidates, selected
+  front and three-quarter pair, design model, eight projected full-body views
+  and five studies. Keep all dependencies below the review directory.
+* `cameras` maps all 13 sheet keys to cameras in the saved Blender scene.
+  The full-body views use distinct orthographic cameras at 45-degree intervals.
+  The approved scale is Blender's ortho scale in metres. Each camera looks at
+  the common centred target with zero elevation and roll. Use the first
+  registered pose. Configure the five study cameras to show the opaque
+  mannequin and the hair, eye, nose and mouth details. Check the actual
+  framing and visibility before signing.
+* `angled` is `front_left` or `front_right`. Register the two selected original
+  images to the front and angled canvases before approval. Each entry of
+  `points` has `object`, `vertex`, `front` and `three_quarter`. Use a unique
+  evaluated, weighted vertex on a visible body mesh, and two measured
+  `[x,y]` pairs in original pixels from the top left. For example,
+  `"nose_tip": {"object":"Anatomy","vertex":807,"front":[200,110],"three_quarter":[226,111]}`.
+  Left and right are the subject's. Use the same anatomical point in both
+  views. Approvers check that the points actually identify the named features.
+  Never derive reference coordinates from the candidate under review.
+* `humanoit` is the pinned fit profile (`portrait` or `female-bob`).
+  Configure [Humanoit](FaceAvatar.md#required-order) on the verification host.
+  `bases` maps each bundled body ID to its comparison findings. Record the
+  choice and rationale in `selection` and concrete observations in
+  `likeness` and `anatomy`. The inventory and fit are rerun during preparation
+  and registration. They establish which inputs were checked. They cannot
+  establish which tools an artist used during sculpting.
+
+### Review and registration
+
+Use an independently managed `/etc/astrally/masters/ACTOR.json` containing
+`plan_sha256` and `roles`. Each role has a distinct `name` and Ed25519
+`public_key` in hex. The artist, art director and visual reviewer must
+match the character review records. The trust file is outside the project.
+Replacing its plan pin or keys invalidates earlier approvals for that actor.
+Keep the signing keys and verifier installation outside producer control.
+
+```sh
+astrally master prepare asset.json --scene source.blend --review review.json --out inspection
+astrally master register asset.json --scene source.blend --review review.json \
+  --signatures signatures.json --library ./library
+astrally master list --library ./library
+```
+
+Inspect `inspection/master.blend`, `references/`, `observed.json`,
+`captures/` and `request.json`. Preparation never registers an asset.
+After acceptance, each of the artist, art director, modeler, visual reviewer,
+technical reviewer and director signs their own ASCII string from
+`request.json.messages` without a newline. Assemble `signatures.json` as
+a map from each role name to its hex signature. A refusal leaves the model
+in the draft workspace. Never put private keys in either directory.
+
+Registration repeats the measurements from the saved file. The MCP tool
+`astrally_master_register` takes the same `descriptor`, `scene`, `review`,
+`signatures` and `library` paths relative to the server root. Use trusted,
+self-contained scenes with packed textures. Review rendering uses one CPU
+worker, square pixels, 100% resolution, 8-bit RGBA PNG, and disables
+compositing and sequencing. The verifier discards volatile metadata and
+checks that every pixel survives encoding. Use reproducible render settings.
+
+Astrally projects each bound vertex in both selected views. For every
+segment, each endpoint error and the length error must be at most 2% of that
+segment's reference length, using the existing 98% point target. The
+weaker of the initial image and line scores must reach 90% on each of
+the 13 captures. Final acceptance requires zero different RGBA pixels on
+every capture. A missing measurement or incomplete proof blocks registration.
+Lispect verifies the fixed numerical requirements and coverage of the six
+authenticated roles. Reviewers judge visual fidelity and the validity of
+the reference annotations.
+
+Each registered revision includes an immutable reference snapshot and its
+signed observations. Catalog and selection check current trust, file hashes,
+review dependencies, point errors, captures, signatures and Lispect again.
+They replay signed measurements without launching Blender. Editing the original
+working directory cannot rewrite that snapshot. Use a new revision for any
+change. [Production gates](ProductionGates.md) still apply to film work.
+
+Use the returned `id`, `revision` and full descriptor `pin` in the fit document. Keep the approved pin separately. The scene hash is included in the canonical descriptor. List displays the catalog. Fit and verify check the selected file bytes. Registration refuses a duplicate revision. Fit refuses an occupied destination. Local Blender runs in background with factory startup, automatic scripts disabled and a timeout. Open output scenes with auto-execution disabled.
 
 [Example asset](../examples/body-masters/asset.json) and [example fit](../examples/body-masters/fit.json) are real local-study documents. They identify one specifically prepared file in `output/master-study/input/study.blend`. The examples contain no model data. The upstream Blender bundle alone has a different hash and lacks this local rig. To use another scene replace the provenance, names, bounds, scene hash and revision, register it, and copy the new pin into its own fit.
 

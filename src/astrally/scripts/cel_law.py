@@ -68,11 +68,11 @@ def prove_cels(facts, frames):
     return verify_program(program(facts, frames), 4)
 
 
-def verify_program(source, count):
+def verify_program(source, count, *, subject="cel motion"):
     path = tool_path()
     compiler = shutil.which("lispect", path=path)
     if not compiler or not shutil.which("z3", path=path):
-        raise ValueError("Lispect and Z3 are required for cel motion")
+        raise ValueError(f"Lispect and Z3 are required for {subject}")
     result = subprocess.run(
         [compiler, "--json", "verify", "-"],
         env={"PATH": path},
@@ -84,15 +84,17 @@ def verify_program(source, count):
         check=False,
     )
     if result.returncode:
-        raise ValueError(f"Lispect rejected cel motion: {(result.stderr or result.stdout)[:500]}")
+        raise ValueError(f"Lispect rejected {subject}: {(result.stderr or result.stdout)[:500]}")
     answer = json.loads(result.stdout)
     if (
         not isinstance(answer, dict)
         or answer.get("ok") is not True
+        or type(answer.get("theorems")) is not int
+        or type(answer.get("obligations")) is not int
         or answer.get("theorems") != count
         or answer.get("obligations") != 2 * count
     ):
-        raise ValueError("Incomplete Lispect cel motion proof")
+        raise ValueError(f"Incomplete Lispect {subject} proof")
     return dict(
         program_sha256=hashlib.sha256(source.encode()).hexdigest(),
         status="proved",

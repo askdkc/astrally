@@ -231,6 +231,84 @@ def observe(scene):
     )
 
 
+def capture_review(scene, plan):
+    """Project evaluated, bound body vertices and capture the same saved pose."""
+    folder = work / "captures"
+    folder.mkdir()
+    render = scene.render
+    render.use_compositing = False
+    render.use_sequencer = False
+    render.use_border = False
+    render.use_multiview = False
+    if render.engine == "CYCLES":
+        scene.cycles.device = "CPU"
+        scene.cycles.denoising_use_gpu = False
+    render.resolution_percentage = 100
+    render.pixel_aspect_x = render.pixel_aspect_y = 1
+    render.image_settings.file_format = "PNG"
+    render.image_settings.color_mode = "RGBA"
+    render.image_settings.color_depth = "8"
+    require(not bpy.data.libraries, "linked review scene")
+    for image in bpy.data.images:
+        if image.source not in {"GENERATED", "VIEWER"}:
+            require(image.source == "FILE" and image.packed_file, "pack all master textures")
+    projected = {}
+    for name, camera in plan["cameras"].items():
+        obj = scene.objects.get(camera)
+        require(obj and obj.type == "CAMERA", f"{name}: missing review camera")
+        scene.camera = obj
+        width, height = plan["sizes"][name]
+        render.resolution_x, render.resolution_y = width, height
+        bpy.context.view_layer.update()
+        graph = bpy.context.evaluated_depsgraph_get()
+        cam = obj.evaluated_get(graph)
+        if name in plan["views"]:
+            view = plan["views"][name]
+            angle = math.radians(view["azimuth"])
+            axis = Vector((math.sin(angle), -math.cos(angle), 0))
+            basis = cam.matrix_world.to_3x3().normalized()
+            centre = world_to_camera_view(scene, cam, Vector(view["target"]))
+            require(
+                cam.data.type == "ORTHO"
+                and abs(cam.data.ortho_scale - view["scale"]) < 1e-5
+                and (basis.col[2] - axis).length < 1e-5
+                and (basis.col[1] - Vector((0, 0, 1))).length < 1e-5
+                and math.dist(centre[:2], (0.5, 0.5)) < 1e-5
+                and cam.data.clip_start < centre.z < cam.data.clip_end,
+                f"{name}: camera differs from approved orthographic view",
+            )
+        if name in ("front", plan["angled"]):
+            points = projected["front" if name == "front" else "three_quarter"] = {}
+            for key, mark in plan["points"].items():
+                body = scene.objects[mark["object"]]
+                require(
+                    not body.hide_render
+                    and body.visible_get()
+                    and any(
+                        m.type == "ARMATURE"
+                        and m.object == scene.objects[asset["rig"]]
+                        and m.show_render
+                        and m.show_viewport
+                        for m in body.modifiers
+                    ),
+                    f"{key}: require a visible rigged body",
+                )
+                evaluated = body.evaluated_get(graph)
+                require(mark["vertex"] < len(evaluated.data.vertices), f"{key}: invalid vertex")
+                vertex = evaluated.data.vertices[mark["vertex"]]
+                require(any(g.weight > 0 for g in vertex.groups), f"{key}: unbound vertex")
+                pos = evaluated.matrix_world @ vertex.co
+                x, y, z = world_to_camera_view(scene, cam, pos)
+                require(
+                    0 <= x < 1 and 0 < y <= 1 and cam.data.clip_start < z < cam.data.clip_end,
+                    f"{key}: landmark outside camera",
+                )
+                points[key] = [round(x * width, 6), round((1 - y) * height, 6)]
+        require("FINISHED" in bpy.ops.render.render(), f"{name}: render failed")
+        bpy.data.images["Render Result"].save_render(str(folder / f"{name}.png"), scene=scene)
+    return projected
+
+
 def run():
     scene = read_scene(request["source"])
     rig, targets, _ = objects(scene)
@@ -257,6 +335,8 @@ def run():
         if not resolved:
             deform(targets, None)
         actual = observe(scene)
+    if request.get("review"):
+        actual["projected"] = capture_review(scene, request["review"])
     if resolved:
         for c in asset["controls"]:
             name = c["name"]

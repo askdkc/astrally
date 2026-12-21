@@ -453,6 +453,7 @@ def test_stdio(tmp_path):
             assert {t.name for t in tools} == {
                 "astrally_context",
                 "astrally_face_inventory",
+                "astrally_master_register",
                 "astrally_face_sample",
                 "astrally_face_actor",
                 "astrally_face_refine",
@@ -473,6 +474,7 @@ def test_stdio(tmp_path):
                 "astrally_world_query",
             }
             assert {t.name for t in tools if not t.annotations.readOnlyHint} == {
+                "astrally_master_register",
                 "astrally_face_sample",
                 "astrally_face_actor",
                 "astrally_face_refine",

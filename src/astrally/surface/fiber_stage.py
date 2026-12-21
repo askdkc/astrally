@@ -200,9 +200,10 @@ def body_study(asset_path, body, bone, calibration, out, strands=768):
     from dataclasses import asdict
 
     from astrally.blender_bridge.runner import blender_worker, resolve_blender
+    from astrally.master.cli import pinned_body
 
-    asset = read_json(asset_path)
     source = asset_path.parent / "master.blend"
+    asset = pinned_body(asset_path, source)
     pin = sha256(source)
     if (
         asset["version"] != "astrally.master/1"

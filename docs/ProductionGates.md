@@ -2,6 +2,10 @@
 
 A production lives under a directory with `production.json`. Use one directory per revision. Astrally verifies signed evidence in order and rejects missing, changed or unapproved inputs. Standalone studies, rehearsals, technical previews, board GO and world review decisions carry no delivery authority. Movie release, finish delivery and cinema packaging require signed production evidence even when the project file is absent.
 
+For a standalone Blender character, use the [signed master workflow](BodyMasters.md#drafts-and-approved-character-masters).
+The library verifies the saved pose against its own reference contract. Film
+stages still require the shot-specific evidence below.
+
 ## Establish the director's intent
 
 Save the verbatim request, including whitespace, in `request`. The director confirms the method, requirements, reference paths, complete cast and delivery clock. Here is a contract for a character-free study.

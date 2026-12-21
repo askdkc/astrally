@@ -827,6 +827,25 @@ def create_server(root: Path, *, allow_finish_render: bool = False):
         return compact(await preflight(server.get_context().session))
 
     @server.tool(annotations=evidence, structured_output=False)
+    async def astrally_master_register(
+        descriptor: str, scene: str, library: str, review: str, signatures: str
+    ) -> str:
+        """Reopen a local Blender master and enforce the signed master workflow before registration."""
+        from astrally.face.gate import preflight
+        from astrally.master.cli import execute
+
+        args = argparse.Namespace(
+            operation="register",
+            descriptor=local(root, descriptor),
+            scene=local(root, scene),
+            review=local(root, review),
+            signatures=local(root, signatures),
+            library=project_path(root, library),
+        )
+        await preflight(server.get_context().session)
+        return compact(await asyncio.to_thread(execute, args))
+
+    @server.tool(annotations=evidence, structured_output=False)
     async def astrally_face_sample(
         sample: Literal["female-12"], out: str, audio: str | None = None
     ) -> str:
