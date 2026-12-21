@@ -23,9 +23,23 @@ Save the verbatim request, including whitespace, in `request`. The director conf
 
 Each cast entry names a body, rig and any required dynamic hair. For example, `"lead": {"body":"LeadBody","rig":"LeadRig","hands":true,"hair_dynamics":true,"hair":"LeadHair"}`. The supported methods are packed Blender mesh scenes (`3d`) and intentionally layered OpenRaster artwork (`2d`). Rig names are optional for 2D. The current certification path requires integer fps, at least two frames and a MOV or MP4 with one audio stream. Existing low-level tools retain their own format support.
 
-Run `astrally production intent ROOT` and compare the echoed request and pins to the original handoff. Questions and unresolved line-art holds block this step. Use `astrally agent run --production ROOT --task … -- PROGRAM` for signed handoffs. From inside a production the agent command finds the contract automatically.
+Run `astrally production intent ROOT` and compare the echoed request and pins to the original handoff. Questions and unresolved line-art holds block this step. For other workflows, use `astrally agent run --production ROOT --task … -- PROGRAM` for signed handoffs. Signed cel projects reject arbitrary program launch. From inside a production the agent command finds the contract automatically.
 
 An administrator provisions `/etc/astrally/productions/PROJECT.json` on the verification host. Set `intent_sha256` to the independently checked value from the intent command and `roles` to an object containing every listed role. Each entry has a distinct `name` and `public_key`, the lowercase hex of the raw 32-byte Ed25519 public key. Keep each private key with its owner. Reserve `director` for the human director. A project cannot install its own trust file through Astrally. Protect the verifier, tools, machine configuration and signing accounts from the production agent. Distinct keys establish signing authority. The studio must verify that different people actually hold them.
+
+## Cel motion and authority
+
+Signed `method: "2d"` productions default to `workflow: "japanimation-cel"`, including background-only cuts. A cast-free 2D project using a different technique, such as a synthetic color chart, can specify `"workflow": "non-cel"` in the **director contract** before signing. Changing this selection invalidates the trusted intent. Existing 2D projects need fresh evidence from stage 08, or fresh director intent for a non-cel study. The 3D mesh route retains its own checks.
+
+Keep the OpenRaster `source` and observations in the table. For cel work add the following to each stage's `files`.
+
+- At 08 supply the exact PNG files reviewed for animation, e.g. `"cel.harbor": "art/harbor.png"` and `"cel.surf": "art/surf.png"`. Include hidden artwork. A changed or re-encoded PNG needs a fresh review. StandRig verifies stepped poses and co-exposed artwork before creating the scene. In production it also requires these signed files.
+- At 09 and 10 add `"recipe": "edit.json"` and one `"scene.SHOT_ID": "shots/SHOT_ID.blend"` per clip. Use paths relative to the recipe for `cel_scene` and paths relative to the production root for stage files. Use a separate revision for camera changes. The verifier audits the actual packed stills, rigid transforms, UVs and projected overlap for every requested frame on both stages. Alternate render recipes, proxy routes and ordinary sequence substitutes cannot satisfy this contract.
+- At 12 always include `master` and `package`. Astrally checks the rendered scene hashes and Lispect evidence against the signed camera audit. Rebuild old cel takes with the current worker. The production verifier recomputes the evidence on publication.
+
+Lispect checks the allowed operations and measured coverage. The host supplies pixel correspondences, file identity, scene evaluation and signatures. It accepts no operator-provided assertion that a backing is clean. Verify the drawing and the composite visually, especially when changes are baked into a still. The cel verifier resolves Lispect and Z3 from Homebrew, standard system directories or the verifier account's `~/.local/bin`. On macOS it uses `/Applications/Blender.app`. Project environment overrides are ignored.
+
+Keep the verifier installation, tool directories and signing credentials outside the production agent's write access. Run the verifier under a separate trusted account for untrusted jobs. Standalone tools can make unsigned studies. A process with arbitrary access to the host can still run outside Astrally. An unsigned file cannot acquire production approval that way.
 
 ## Review one stage
 

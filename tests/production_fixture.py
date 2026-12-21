@@ -20,7 +20,7 @@ def authorize(root, number, keys):
     return gates.check(root, number, signatures=signatures)
 
 
-def fixture(root, monkeypatch, width=96, height=64, frames=48, method="2d"):
+def fixture(root, monkeypatch, width=96, height=64, frames=48, method="2d", *, cels=False):
     home = root.with_name(root.name + "-test-home")
     monkeypatch.setenv("HOME", str(home))
     request = f"Create an animated abstract {method} test pattern with a timed color change.\n"
@@ -31,6 +31,7 @@ def fixture(root, monkeypatch, width=96, height=64, frames=48, method="2d"):
             project="stripes",
             request=request,
             method=method,
+            **({"workflow": "non-cel"} if method == "2d" and not cels else {}),
             rationale="Draw abstract color bars",
             requirements={"change": "Change the color on cue"},
             references={},

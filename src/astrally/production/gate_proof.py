@@ -63,6 +63,9 @@ def stage_law(
         selected = sum(d.decision == "select" for d in evidence.decisions.values())
         rejected = sum(d.decision == "reject" for d in evidence.decisions.values())
         claims.append(f"(= (+ {selected} {rejected}) {proof['resources']})")
+    if number in (9, 10, 12) and plan.requires_cels:
+        measured = sum(shot["motion"]["facts"]["frames"] for shot in proof["cel_shots"].values())
+        claims.append(f"(= {measured} {plan.frames})")
     if number in (9, 10) and plan.method == "3d":
         actors = len(plan.cast)
         hair = sum(actor.hair_dynamics for actor in plan.cast.values())

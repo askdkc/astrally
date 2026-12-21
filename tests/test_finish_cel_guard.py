@@ -2,9 +2,17 @@ import json
 
 import pytest
 
+from astrally.finish.cel_guard import WORKER
 from astrally.finish.storage import Assets
 from astrally.finish.timeline import Edit
 from astrally.movie.project import sha256
+from astrally.scripts.cel_guard import VERSION
+from astrally.scripts.cel_law import measurements, prove_cels
+
+
+def motion(frames):
+    facts = dict(measurements(), frames=frames)
+    return dict(facts=facts, lispect=prove_cels(facts, frames), rasters=["a" * 64])
 
 
 def recipe(**changes):
@@ -50,7 +58,8 @@ def test_recipe_selects_guarded_fresh_blender_source(tmp_path, monkeypatch):
             image.write_bytes(b"worker-produced" + bytes([f]))
             frames.append(dict(frame=f, path=image.name, sha256=sha256(image)))
         result = dict(
-            version="astrally.cel-guard/1",
+            version=VERSION,
+            motion=motion(2),
             source_sha256=sha256(source),
             first=first,
             end=end,
@@ -59,10 +68,10 @@ def test_recipe_selects_guarded_fresh_blender_source(tmp_path, monkeypatch):
             backend=backend,
             frames=frames,
             audited_keyframes=[1, 2],
-            worker_sha256="4" * 64,
+            worker_sha256=sha256(WORKER),
         )
         (output / "cel-guard.json").write_text(json.dumps(result))
-        return "4" * 64
+        return sha256(WORKER)
 
     monkeypatch.setattr("astrally.finish.cel_guard._run_worker", fake_worker)
     summary = enforce(assets, edit, backend="cpu")
@@ -113,21 +122,34 @@ def test_renderer_receipt_cannot_cover_replaced_or_omitted_frame(tmp_path):
     good.write_bytes(b"allowed")
     key = "a" * 64
     record = dict(
-        version="astrally.cel-guard/1",
+        version=VERSION,
         source_sha256=key,
+        motion=motion(1),
         first=1,
         end=1,
         size=[640, 360],
         fps="24",
         backend="cpu",
         audited_keyframes=[1],
-        worker_sha256="4" * 64,
+        worker_sha256=sha256(WORKER),
         frames=[dict(frame=1, path=good.name, sha256=sha256(good))],
     )
     receipt = tmp_path / "cel-guard.json"
     receipt.write_text(json.dumps(record))
-    args = tmp_path, key, 1, 1, [640, 360], "24", "cpu", "4" * 64
+    args = tmp_path, key, 1, 1, [640, 360], "24", "cpu", sha256(WORKER)
     assert _validate_worker_result(*args) == record
+    missing = dict(record)
+    del missing["motion"]
+    receipt.write_text(json.dumps(missing))
+    with pytest.raises(ValueError, match="Missing Lispect"):
+        _validate_worker_result(*args)
+    receipt.write_text(json.dumps(dict(record, motion=dict(record["motion"], lispect={}))))
+    with pytest.raises(ValueError, match="Stale Lispect"):
+        _validate_worker_result(*args)
+    receipt.write_text(json.dumps(dict(record, version="astrally.cel-guard/1")))
+    with pytest.raises(ValueError, match="masked duplicate"):
+        _validate_worker_result(*args)
+    receipt.write_text(json.dumps(record))
     good.write_bytes(b"old or substituted raster")
     with pytest.raises(ValueError, match="Wrong guarded cel render"):
         _validate_worker_result(*args)

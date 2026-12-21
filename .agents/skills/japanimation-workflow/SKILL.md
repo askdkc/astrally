@@ -13,6 +13,11 @@ authorized production. Keep the production credo internal.
 ## Enforced cel no-warp route
 
 Do not distort a finished drawing to substitute for face, neck, body or hair performance.
+Apply the same rule to backgrounds, water, reflections and title cards. Never
+slide or rotate a masked copy over its original detail, including through
+camera parallax or a feathered matte. Use a clean backing and independent
+artwork or real geometry. Check fixed contours in the composite on every frame.
+Use the guarded route for background-only raster cel cuts too.
 For drawn 2D/2.5D cel shots, use the [guarded finishing recipe](../../../docs/JAPANIMATION-WORKFLOW.md#作画セルの強制検査原画を歪ませない) with `workflow: japanimation-cel`.
 Keep separately drawn poses and breakdowns, an exposure sheet and controlled layer ownership.
 Use a new drawing for changes in face or body angle. The guard allows camera movement, rigid translation and in-plane cel rotation, but rejects turning a flat drawing out of plane, even via byte-identical copies.

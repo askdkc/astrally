@@ -155,6 +155,21 @@ Use the
 [JAPANIMATION WORKFLOW skill](.agents/skills/japanimation-workflow/SKILL.md)
 and its [production workflow](docs/JAPANIMATION-WORKFLOW.md).
 
+### No distortion of finished artwork
+
+Never fake motion by warping finished pixels or UVs, or by sliding, rotating
+or reprojecting a masked copy over details still present in its source.
+This includes backgrounds, water, reflections, hair, faces and title cards.
+Feathered masks, smaller offsets, depth separation and blur do not fix it.
+Use independent artwork with the revealed area drawn in, or animate the
+actual geometry. Keep fixed details registered through the entire shot.
+For raster cel work use the [guarded finish](docs/JAPANIMATION-WORKFLOW.md#作画セルの強制検査原画を歪ませない).
+Use the [signed cel inventory and motion checks](docs/ProductionGates.md#cel-motion-and-authority)
+for production. Do not substitute an unsigned study, a generic sequence or
+a self-reported clean plate for the measured Lispect evidence.
+Inspect all shots sharing the method, including the composite at playback
+speed. If the guard rejects a shot, repair its source before rendering.
+
 ## Highest priority — artwork comes first
 
 For every new production or design revision, first inventory the cast and all

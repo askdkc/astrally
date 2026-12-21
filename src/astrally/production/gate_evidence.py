@@ -331,7 +331,15 @@ def validate(
                         raise ValueError("Expected the inspected scene in the render recipe")
                     first_frame = shot.source.first_frame
         if plan.method == "2d":
-            return _layers(source)
+            proof = _layers(source)
+            if plan.requires_cels and stage >= 8:
+                from .cel_evidence import audit_edit, inventory
+
+                artwork = inventory(files[8])
+                proof["cel_inventory"] = sorted(artwork)
+                if stage >= 9:
+                    proof["cel_shots"] = audit_edit(plan, paths, artwork)
+            return proof
         contacts = {}
         if stage >= 9 and plan.cast:
             contacts = read_json(paths["contacts"])
@@ -348,7 +356,7 @@ def validate(
         return proof
     elif stage in (11, 12):
         key = "cut" if stage == 12 else "preview"
-        if stage == 12 and ("master" in paths or "package" in paths):
+        if stage == 12 and (plan.requires_cels or "master" in paths or "package" in paths):
             from astrally.finish.delivery import approved_master, verify_candidate
 
             master, package = paths["master"], paths["package"]
@@ -359,6 +367,13 @@ def validate(
             if sha256(paths[key]) not in {o["sha256"] for o in outputs.values()}:
                 raise ValueError("Cut does not belong to the verified master")
         proof = _media(paths[key], plan, final=stage == 12)
+        if stage == 12 and plan.requires_cels:
+            from astrally.finish.cel_guard import check_delivery
+
+            take = paths["master"].parent
+            proof["cel_shots"] = check_delivery(
+                take, read_json(take / "source.json"), read_json(paths["master"])
+            )
         if stage == 12 and plan.method == "3d":
             proof["render_sha256"] = _rendered_picture(plan, files)
         for index, flag in enumerate(proof["flags"]):

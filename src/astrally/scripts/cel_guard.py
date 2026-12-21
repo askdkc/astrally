@@ -7,14 +7,21 @@ This cannot tell whether a still was already distorted before being imported.
 
 import hashlib
 import json
+import runpy
 import struct
 import sys
 from dataclasses import dataclass
 from fractions import Fraction
+from functools import cache, lru_cache
+from itertools import combinations
 from math import isfinite, sqrt
 from pathlib import Path
 
-VERSION = "astrally.cel-guard/1"
+import numpy as np
+
+# Blender runs this worker by absolute filename without importing the host package.
+_POLICY = runpy.run_path(str(Path(__file__).with_name("cel_law.py")))
+VERSION = "astrally.cel-guard/3"
 SHADERS = {
     "TEX_IMAGE",
     "EMISSION",
@@ -27,6 +34,8 @@ SHADERS = {
 OBJECT_KINDS = {"MESH", "CAMERA", "LIGHT", "EMPTY"}
 # Chord length of unit normals; 1e-4 is about 0.006 degrees.
 NORMAL_TOLERANCE_SQUARED = 1e-8
+# At delivery resolution, allow only subpixel registration noise between copies.
+REGISTRATION_PX = 0.25
 
 
 @dataclass(frozen=True)
@@ -329,8 +338,175 @@ def audited_cels(scene, bpy, req):
     return records
 
 
-def audit(scene, bpy, req):
+def _pixels(image):
+    """Read a packed image in Blender's bottom-up texel order."""
+    w, h = image.size
+    pixels = np.empty((h, w, 4), dtype=np.float32)
+    if len(image.pixels) != pixels.size:
+        raise ValueError(f"Cannot inspect cel RGBA: {image.name}")
+    image.pixels.foreach_get(pixels.ravel())
+    if image.alpha_mode == "PREMUL":
+        alpha = pixels[:, :, 3:]
+        np.divide(pixels[:, :, :3], alpha, out=pixels[:, :, :3], where=alpha > 0)
+    np.clip(pixels, 0, 1, out=pixels)
+    pixels *= 255
+    return np.rint(pixels, out=pixels).astype(np.uint8)
+
+
+def _crop_offsets(base, patch):
+    """Locate a cropped cutout using distinctive RGB runs for registration."""
+    h, w = patch.shape[:2]
+    if w < 8 or h < 2:
+        return
+    # A change of canvas must not make a copied strip independent artwork.
+    # Use exact anchors only for registration, never as evidence on their own.
+    y, x = np.nonzero(patch[:: max(1, h // 32), : w - 7 : max(1, w // 32), 3] >= 64)
+    x, y = x * max(1, w // 32), y * max(1, h // 32)
+    runs = patch[y[:, None], x[:, None] + np.arange(8)]
+    score = np.ptp(runs[:, :, :3], axis=1).max(axis=1)
+    score[runs[:, :, 3].min(axis=1) < 64] = 0
+    if not np.any(score >= 12):
+        return
+    raw = base[:, :, :3].tobytes()
+    seen = set()
+    for i in score.argsort()[::-1][:4]:
+        if score[i] < 12:
+            break
+        start = raw.find(runs[i, :, :3].tobytes())
+        if start < 0 or start % 3:
+            continue
+        row, col = divmod(start // 3, base.shape[1])
+        dx, dy = col - int(x[i]), row - int(y[i])
+        if (dx, dy) not in seen and 0 <= dx <= base.shape[1] - w and 0 <= dy <= base.shape[0] - h:
+            seen.add((dx, dy))
+            yield dx, dy
+
+
+def copied_texels(base, patch):
+    """Return registered source points only for a textured, mostly copied visible patch.
+
+    Compare straight RGB, not file hashes. Alpha masking and PNG re-encoding can
+    change both the hash and the low bits of RGB at feathered edges. A clean
+    plate with the moving subject removed must fail the copy test.
+    """
+    h, w = patch.shape[:2]
+    if h > base.shape[0] or w > base.shape[1]:
+        return None
+    same = (h, w) == base.shape[:2]
+    if same and np.array_equal(base[:, :, 3], patch[:, :, 3]) and np.any(patch[:, :, 3] < 64):
+        return None  # Distinct instances of a transparent sprite can share a matte.
+    # Opaque copies can still be masked by the plane boundary or cropped UVs.
+    step = max(1, max(w, h) // 384)
+    # Bound the comparison per pair, retaining visibility on hard and soft mattes.
+    y, x = np.nonzero(patch[::step, ::step, 3] >= 64)
+    if len(x) < 16:
+        return None
+    x, y = x * step, y * step
+    ink = patch[y, x].astype(np.int16)
+    if np.ptp(ink[:, :3], axis=0).max() < 12:
+        return None
+    for dx, dy in [(0, 0)] if same else _crop_offsets(base, patch):
+        backing = base[y + dy, x + dx].astype(np.int16)
+        shared = (backing[:, 3] >= 128) & (np.abs(ink[:, :3] - backing[:, :3]).max(axis=1) <= 5)
+        if shared.sum() < 0.85 * len(x):
+            continue
+        # Flat fills alone are not evidence. Count contrast on the matched
+        # texels so that two-tone ink drawings are also protected.
+        if np.ptp(ink[shared, :3], axis=0).max() < 12:
+            continue
+        # Include both ends. A fixed stride can alias down to a single column.
+        indices = np.flatnonzero(shared)
+        chosen = indices[np.linspace(0, len(indices) - 1, min(512, len(indices)), dtype=int)]
+        points = np.column_stack((x[chosen], y[chosen])).astype(float) + 0.5
+        return (points + (dx, dy)) / base.shape[1::-1], points / (w, h)
+    return None
+
+
+def shared_detail(left, right):
+    points = copied_texels(left, right)
+    if points is None:
+        reverse = copied_texels(right, left)
+        if reverse is not None:
+            return reverse[::-1]
+    return points
+
+
+def _local_points(mesh, uv):
+    """Map matching texels onto the actual faces, excluding unused UV islands."""
+    coords = np.zeros((len(uv), 4))
+    layer = mesh.uv_layers.active.uv
+    for tri in mesh.loop_triangles:
+        t = np.array([tuple(layer[i].vector) for i in tri.loops])
+        basis = np.column_stack((t, np.ones(3)))
+        if abs(np.linalg.det(basis)) < 1e-14:
+            continue
+        weights = np.column_stack((uv, np.ones(len(uv)))) @ np.linalg.inv(basis)
+        inside = weights.min(axis=1) >= -1e-6
+        xyz = np.array([tuple(mesh.vertices[i].co) for i in tri.vertices])
+        coords[inside, :3] = weights[inside] @ xyz
+        coords[inside, 3] = 1
+    return coords
+
+
+def overlay_detector(scene, bpy, records):
+    """Compare only co-exposed layers. Keep at most two decoded images between frames."""
+
+    @lru_cache(maxsize=2)
+    def pixels(key):
+        return _pixels(bpy.data.images[key])
+
+    @cache
+    def match(a, b):
+        return shared_detail(pixels(a), pixels(b))
+
+    @cache
+    def pair(a, b):
+        points = match(records[a][2], records[b][2])
+        if points is None:
+            return None
+        left = _local_points(scene.objects[a].data, points[0])
+        right = _local_points(scene.objects[b].data, points[1])
+        common = (left[:, 3] > 0) & (right[:, 3] > 0)
+        if common.any():
+            return left[common], right[common]
+
+    def overlays(visible, facts):
+        for a, b in combinations(visible, 2):
+            points = pair(a, b)
+            facts["checked_pairs"] += 1
+            if points is not None:
+                yield a, b, *points
+
+    return overlays
+
+
+def check_overlay(first, second, size, names, frame):
+    """Reject double imaging in camera space, including parallax from a moving camera."""
+    if not np.isfinite(first).all() or not np.isfinite(second).all():
+        raise ValueError(f"Non-finite cel projection at frame {frame}")
+    valid = (first[:, 3] > 0) & (second[:, 3] > 0)
+    if not valid.any():
+        return
+    a, b = (x[valid, :3] / x[valid, 3:] for x in (first, second))
+    visible = (np.abs(a) <= 1).all(axis=1) & (np.abs(b) <= 1).all(axis=1)
+    if not visible.any():
+        return
+    a, b = a[visible, :2], b[visible, :2]
+    if np.any(a.min(axis=0) > b.max(axis=0)) or np.any(b.min(axis=0) > a.max(axis=0)):
+        return
+    shift = np.linalg.norm((a - b) * np.array(size) / 2, axis=1)
+    if shift.max() > REGISTRATION_PX:
+        raise ValueError(
+            f"Masked duplicate artwork drifts {shift.max():.2f}px at frame {frame}: "
+            f"{names[0]} / {names[1]}. Remove the copied detail from the backing "
+            "or author an independent layer. Do not slide a masked copy over its source."
+        )
+
+
+def audit(scene, bpy, req, evidence=None):
+    facts = _POLICY["measurements"]()
     records = audited_cels(scene, bpy, req)
+    detect = overlay_detector(scene, bpy, records)
     scales, layer_normals, raster_normals = {}, {}, {}
     frames = list(range(req.first, req.end + 1))
     # Partial requests must not redefine the approved scene's orientation baseline.
@@ -343,6 +519,7 @@ def audit(scene, bpy, req):
         if any(instance.is_instance for instance in graph.object_instances):
             raise ValueError(f"Unsupported generated instance at cel frame {frame}")
         visible = 0
+        transforms = {}
         for name, (geometry, material, image, uv_normal, raster_digest) in records.items():
             obj = scene.objects[name].evaluated_get(graph)
             if obj.animation_data and any(
@@ -380,9 +557,44 @@ def audit(scene, bpy, req):
                 normal,
                 f"Packed raster reused at incompatible face orientation: {name} frame {frame}",
             )
-            visible += not obj.hide_render
+            if not obj.hide_render:
+                visible += 1
+                transforms[name] = matrix.copy()
+        if frame < req.first:
+            continue
+        facts["frames"] += 1
+        facts["expected_pairs"] += visible * (visible - 1) // 2
+        overlays = list(detect(transforms, facts))
+        facts["copies"] += len(overlays)
+        if overlays:
+            cam = scene.camera.evaluated_get(graph)
+            projection = cam.calc_matrix_camera(graph, x=req.size[0], y=req.size[1])
+            camera = np.array(projection @ cam.matrix_world.normalized().inverted())
+            for a, b, left, right in overlays:
+                try:
+                    check_overlay(
+                        left @ (camera @ np.array(transforms[a])).T,
+                        right @ (camera @ np.array(transforms[b])).T,
+                        req.size,
+                        (a, b),
+                        frame,
+                    )
+                except ValueError as exc:
+                    facts["drifting"] += 1
+                    # Keep the offending pair and frame in the error even when
+                    # the theorem fails, and never continue on a false positive proof.
+                    try:
+                        _POLICY["prove_cels"](facts, facts["frames"])
+                    except ValueError as error:
+                        raise ValueError(f"{exc} {error}") from error
+                    raise
         if not visible and frame >= req.first:
             raise ValueError(f"No visible guarded cels at frame {frame}")
+    proof = _POLICY["prove_cels"](facts, len(frames))
+    if evidence is not None:
+        evidence.update(
+            rasters=sorted({row[4].hex() for row in records.values()}), facts=facts, lispect=proof
+        )
     return frames
 
 
@@ -435,12 +647,14 @@ def run(req, bpy):
     initial_worker = file_digest(worker)
     initial = file_digest(req.source)
     scene = bpy.context.scene
-    audited = audit(scene, bpy, req)
+    evidence = {}
+    audited = audit(scene, bpy, req, evidence)
     frames = render_frames(scene, bpy, req, audited) if req.mode == "render" else []
     if file_digest(req.source) != initial or file_digest(worker) != initial_worker:
         raise ValueError("Saved Blender source or worker changed during the cel guard")
     return dict(
         version=VERSION,
+        motion=evidence,
         source_sha256=initial,
         worker_sha256=initial_worker,
         first=req.first,

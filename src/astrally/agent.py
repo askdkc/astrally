@@ -32,12 +32,21 @@ def dispatch(args: argparse.Namespace) -> int:
             raise ValueError("Supply an agent command after --")
         from astrally.production.gates import check, contract, project_root
 
-        root = args.production or project_root(Path.cwd(), required=False)
+        here = project_root(Path.cwd(), required=False)
+        if here and args.production and args.production.resolve() != here:
+            raise ValueError("Cannot switch production roots for an agent command")
+        root = args.production or here
         if root:
             root = root.resolve(strict=True)
-            if contract(root)[0].request != args.task:
+            plan, _ = contract(root)
+            if plan.request != args.task:
                 raise ValueError("Task differs from the original director request")
             check(root, 1)
+            if plan.requires_cels:
+                raise ValueError(
+                    "Signed cel production cannot launch arbitrary agent programs. "
+                    "Use the typed exposure sheet and production prepare gates."
+                )
         payload = {
             "agent_context": agent_context(),
             "task": disposition["task"],

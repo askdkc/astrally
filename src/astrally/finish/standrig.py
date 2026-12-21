@@ -13,7 +13,10 @@ from tempfile import TemporaryDirectory
 
 from PIL import Image
 
-from astrally.blender_bridge.runner import require_blender_access, resolve_blender
+from astrally.blender_bridge.runner import require_blender_access
+
+from .cel_guard import trusted_blender, worker_environment
+from .cel_plan import verify_plan
 
 _TRANSFORM = dict(x=0, y=0, rotation=0, scaleX=1, scaleY=1, pivotX=0, pivotY=0, opacity=1)
 _PART_FIELDS = {
@@ -283,13 +286,16 @@ def prepare(bundle, sheet):
                 )
             )
     _check_exclusive_banks(layers, sheet.get("exclusive", {}))
-    return dict(
+    plan = dict(
         size=[width, height], fps=[fps.numerator, fps.denominator], frames=end, parts=layers
-    ), assets
+    )
+    plan["lispect"] = verify_plan(plan, assets)
+    return plan, assets
 
 
 def run(source, out, exposures):
-    require_blender_access()
+    from astrally.production.gates import guard_work
+
     if exposures is None:
         raise ValueError("Supply an authored --exposures JSON sheet")
     if out.suffix.lower() != ".blend" or out.exists() or out.is_symlink():
@@ -297,6 +303,12 @@ def run(source, out, exposures):
     bundle, source_sha = _bounded_json(source, _LIMIT)
     sheet, exposures_sha = _bounded_json(exposures, 2 << 20)
     plan, files = prepare(bundle, sheet)
+    approval = guard_work(source, exposures, out, stage=8)
+    if approval:
+        approved = {v for k, v in approval["files"][8].items() if k.startswith("cel.")}
+        if not {sha256(data).hexdigest() for data in files.values()} <= approved:
+            raise ValueError("StandRig uses unreviewed cel artwork")
+    require_blender_access()
     plan.update(bundle_sha256=source_sha, exposure_sha256=exposures_sha)
     worker = Path(__file__).resolve().parents[1] / "scripts" / "standrig_cels.py"
     with TemporaryDirectory(prefix="astrally-standrig-") as temp:
@@ -306,7 +318,7 @@ def run(source, out, exposures):
         (stage / "plan.json").write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
         result = subprocess.run(
             [
-                resolve_blender(),
+                trusted_blender(),
                 "--background",
                 "--factory-startup",
                 "--disable-autoexec",
@@ -317,6 +329,7 @@ def run(source, out, exposures):
                 "--",
                 str(stage),
             ],
+            env=worker_environment(),
             capture_output=True,
             text=True,
             timeout=180,

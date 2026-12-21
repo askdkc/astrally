@@ -75,6 +75,7 @@ class Intent(Record):
     project: Name
     request: str
     method: Literal["3d", "2d"]
+    workflow: Literal["japanimation-cel", "non-cel"] | None = None
     rationale: Text
     requirements: dict[Name, Text] = Field(min_length=1)
     references: dict[Name, Text]
@@ -84,6 +85,10 @@ class Intent(Record):
     height: int = Field(gt=0)
     fps: int = Field(gt=0)
     frames: int = Field(ge=2)
+
+    @property
+    def requires_cels(self) -> bool:
+        return self.method == "2d" and self.workflow != "non-cel"
 
 
 class Identity(Record):
@@ -146,7 +151,11 @@ def contract(root: Path) -> tuple[Intent, str]:
     disposition = assess(plan.request)
     if not disposition["dispatch"] or disposition["review_required"]:
         raise ValueError("Resolve director intent or pending review before production")
+    if plan.workflow == "non-cel" and (plan.method != "2d" or plan.cast):
+        raise ValueError("Invalid director intent: only cast-free 2D studies may declare non-cel")
     if plan.method == "3d":
+        if plan.workflow is not None:
+            raise ValueError("3D production uses the inspected mesh route")
         for actor in plan.cast.values():
             if not actor.rig or (actor.hair_dynamics and not actor.hair):
                 raise ValueError("Name the actual rig and required dynamic hair")
@@ -215,6 +224,7 @@ def check(
     trust = authorities(root, plan, digest)
     previous = None
     prior_stage = 0
+    approved_shots = None
     laws = []
     payload: dict = {}
     files: dict[int, dict[str, Path]] = {}
@@ -243,6 +253,14 @@ def check(
                 proof = validate(root, plan, trust, number, evidence, files)
             except (KeyError, TypeError, IndexError) as exc:
                 raise ValueError(f"Missing or invalid stage {number:02} evidence: {exc}") from exc
+            if plan.requires_cels and number == 10:
+                approved_shots = proof["cel_shots"]
+            if (
+                plan.requires_cels
+                and number == 12
+                and (not approved_shots or approved_shots != proof.get("cel_shots"))
+            ):
+                raise ValueError("Rendered cel scenes differ from the signed camera audit")
             payload.update(evidence_sha256=pins[doc], files=inputs, proof=proof)
         law = gate_proof.stage_law(
             number, prior_stage, SIGNERS[number - 1], plan, evidence, payload.get("proof", {})
@@ -262,7 +280,12 @@ def check(
         _verify(payload, stored["signatures"], trust)
         prior_stage = stored["payload"]["stage"]
         previous = fingerprint(stored)
-    verified = gate_proof.verify("\n".join(laws), through)
+    if plan.requires_cels:
+        from astrally.scripts.cel_law import verify_program
+
+        verified = verify_program("\n".join(laws), through)
+    else:
+        verified = gate_proof.verify("\n".join(laws), through)
 
     if (
         authorities(root, plan, digest) != trust
