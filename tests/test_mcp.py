@@ -452,6 +452,10 @@ def test_stdio(tmp_path):
             tools = (await client.list_tools()).tools
             assert {t.name for t in tools} == {
                 "astrally_context",
+                "astrally_face_inventory",
+                "astrally_face_sample",
+                "astrally_face_actor",
+                "astrally_face_refine",
                 "astrally_plan",
                 "astrally_japanimation",
                 "astrally_intent_preflight",
@@ -469,6 +473,9 @@ def test_stdio(tmp_path):
                 "astrally_world_query",
             }
             assert {t.name for t in tools if not t.annotations.readOnlyHint} == {
+                "astrally_face_sample",
+                "astrally_face_actor",
+                "astrally_face_refine",
                 "astrally_atlas",
                 "astrally_review_events",
                 "astrally_cut_report",

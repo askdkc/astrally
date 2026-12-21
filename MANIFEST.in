@@ -6,6 +6,15 @@ recursive-include src/astrally/scripts *.py *.m *.metal
 recursive-include tests *.py *.smt2
 recursive-include examples *.yaml
 recursive-include src/astrally/face/templates/data *.blend *.json
+include src/astrally/face/avatar.html
+include src/astrally/face/landmarks.m
+include src/astrally/face/splat.cpp
+include src/astrally/face/splat.html
+include src/astrally/face/performance.js
+include src/astrally/face/humanoit.mjs
+recursive-include src/astrally/face/data *.npz
+include src/astrally/face/actor.metal
+include src/astrally/face/adjoint.metal
 include LICENSE
 include README.md
 include CHANGELOG.md

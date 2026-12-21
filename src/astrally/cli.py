@@ -663,7 +663,10 @@ def main() -> int:
     from astrally.detail.cli import register as register_detail
     from astrally.direct.cli import register as register_direct
     from astrally.eyes.cli import register as register_eyes
+    from astrally.face.actor import register as register_actor
+    from astrally.face.avatar import register as register_face_avatar
     from astrally.face.templates.cli import register as register_faces
+    from astrally.face.train import register as register_face_train
     from astrally.finish.cli import register as register_finish
     from astrally.hand.cli import register as register_hand
     from astrally.harness.cli import register as register_world
@@ -697,6 +700,9 @@ def main() -> int:
     register_costume(subparsers)
     register_threadfit(subparsers)
     register_faces(subparsers)
+    register_actor(subparsers)
+    register_face_avatar(subparsers)
+    register_face_train(subparsers)
     register_manga(subparsers)
     register_master(subparsers)
     register_detail(subparsers)

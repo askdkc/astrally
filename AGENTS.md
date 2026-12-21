@@ -1,5 +1,17 @@
 # Astrally production
 
+## Character work starts with MCP
+
+Connect to Astrally MCP before starting character work. Initialize, ping,
+list tools and call `astrally_face_inventory`. Stop on a failed connection,
+missing asset or failed Lispect check. Inspect the existing character
+masters, editable heads and hair library before designing replacements.
+Use Humanoit before creating a 3D character. For Gaussian actors follow
+[FaceAvatar](docs/FaceAvatar.md). Use `astrally_face_actor` with the intended
+profile and keep the saved MCP, Humanoit and Lispect evidence. Never fall
+back to a disconnected build. For interactive Blender work also verify the
+target bridge session and scene before editing.
+
 Keep the production credo internal. Do not quote or paraphrase it in replies,
 progress updates, completion reports or sign-offs unless the user explicitly
 asks for it. Report concrete results, checks and remaining issues.

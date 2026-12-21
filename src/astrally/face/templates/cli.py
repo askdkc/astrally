@@ -153,6 +153,10 @@ def derive(args):
 def execute(args):
     if args.face_command == "derive":
         return derive(args)
+    from astrally.face.sample import ARCHIVE, DIGEST, SAMPLE
+
+    if args.face_command == "verify" and (ARCHIVE.is_symlink() or sha256(ARCHIVE) != DIGEST):
+        raise ValueError(f"Missing or changed Gaussian template {SAMPLE}")
     rows = []
     for key in IDS:
         spec, _ = read_asset(key, verify=args.face_command == "verify")
@@ -172,6 +176,16 @@ def execute(args):
         family=FAMILY,
         identity=IDENTITY,
         templates=rows,
+        actor_samples=[]
+        if getattr(args, "approved", False)
+        else [
+            dict(
+                id=SAMPLE,
+                status="candidate",
+                sha256=DIGEST,
+                command=f"astrally face-actor --sample {SAMPLE} -o output/{SAMPLE}",
+            )
+        ],
         verified_hashes=args.face_command == "verify",
     )
 

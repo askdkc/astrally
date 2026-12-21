@@ -74,6 +74,7 @@ def guide_lookup(root: Path, name: str, query: str) -> str:
     paths["3d-creation"] = root / "docs/3D-CREATION-WORKFLOW.md"
     paths["finishing"] = root / "docs/Finishing.md"
     paths["music"] = root / "docs/Music.md"
+    paths["face-avatar"] = root / "docs/FaceAvatar.md"
     paths["vfx"] = paths["astrally-cg-production"].parent / "references/vfx.md"
     for guide in ("character-pack", "character-modeling", "character-prompt", "face-library"):
         paths[guide] = root / japanimation.REFERENCES / f"{guide}.md"
@@ -818,6 +819,56 @@ def create_server(root: Path, *, allow_finish_render: bool = False):
             return compact(
                 await asyncio.to_thread(finish_render, root, source, out, proxy, checkpoint, device)
             )
+
+    @server.tool(annotations=readonly, structured_output=False)
+    async def astrally_face_inventory() -> str:
+        """Ping the client, inventory pinned character and hair assets and verify with Lispect."""
+        from astrally.face.gate import preflight
+        return compact(await preflight(server.get_context().session))
+
+    @server.tool(annotations=evidence, structured_output=False)
+    async def astrally_face_sample(
+        sample: Literal["female-12"], out: str, audio: str | None = None
+    ) -> str:
+        """Copy a bundled Gaussian actor to a fresh project folder, optionally adding speech."""
+        from astrally.face.gate import preflight
+        from astrally.face.sample import restore
+
+        gate = await preflight(server.get_context().session)
+        result = await asyncio.to_thread(
+            restore, project_path(root, out), gate, local(root, audio) if audio else None
+        )
+        return compact(dict(**result, viewer=str(Path(out) / "viewer.html")))
+
+    @server.tool(annotations=evidence, structured_output=False)
+    async def astrally_face_actor(
+        source: str, out: str, profile: Literal["portrait","female-bob"],
+        device: Literal["cpu","metal"]="metal", audio: str|None=None, credit: str="",
+    ) -> str:
+        """Create a new local speaking actor after MCP and Lispect preflight. Requires ASTRALLY_ACTOR_MODELS."""
+        import os
+        from astrally.face.gate import preflight
+        gate=await preflight(server.get_context().session)
+        directory=os.environ.get("ASTRALLY_ACTOR_MODELS")
+        if not directory:
+            raise ValueError("Set ASTRALLY_ACTOR_MODELS on the MCP server")
+        from astrally.face.actor import build
+        result=await asyncio.to_thread(build,local(root,source),Path(directory),project_path(root,out),
+              local(root,audio) if audio else None,credit,profile=profile,device=device,gate=gate)
+        return compact(dict(**result,viewer=str(Path(out)/'viewer.html')))
+
+    @server.tool(annotations=evidence, structured_output=False)
+    async def astrally_face_refine(
+        actor: str, references: str, out: str,
+        steps: Annotated[int, Field(ge=100,le=3000)]=330
+    ) -> str:
+        """Refit a pinned female-bob actor against the registered uniform views on Metal."""
+        from astrally.face.gate import preflight
+        gate=await preflight(server.get_context().session)
+        from astrally.face.refinement import refine
+        result=await asyncio.to_thread(refine,project_path(root,actor),
+              project_path(root,references),project_path(root,out),gate,steps)
+        return compact(dict(**result,viewer=str(Path(out)/'viewer.html')))
 
     @server.tool(annotations=evidence, structured_output=False)
     async def astrally_atlas(

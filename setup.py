@@ -27,6 +27,7 @@ GUIDES = [
     "DirectorIntentGuard",
     "EventReview",
     "EyeCatalogMetal",
+    "FaceAvatar",
     "FaceExposure",
     "FiberProduction",
     "Finishing",

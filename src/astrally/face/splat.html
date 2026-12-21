@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Astrally · 3D Gaussian reconstruction</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101317;color:#e0e8ed;font:15px system-ui,sans-serif}
+main{max-width:1120px;margin:auto;padding:26px}
+header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:15px}
+small,footer,output{font:12px ui-monospace,monospace;color:#a6b4bf}
+small{letter-spacing:2px;color:#a4e1cd}h1{font-size:23px;font-weight:550;margin:.25em 0}
+article{display:grid;grid-template-columns:minmax(0,1fr) 265px;gap:30px;margin:18px 0}
+canvas{display:block;max-width:100%;max-height:77vh;cursor:grab;touch-action:none;object-fit:contain}
+#stage{background:#040507;border-radius:10px;display:grid;place-items:center;min-height:280px}
+button,select{background:#20272e;border:1px solid #39434a;color:inherit;padding:10px;border-radius:6px;font:inherit;cursor:pointer}
+button:hover{border-color:#a4e1cd}
+select,input{width:100%;accent-color:#a4e1cd;margin:10px 0 16px}
+aside{padding-top:14px}p{font-size:14px;line-height:1.55;color:#a6b4bf}hr{border:0;border-top:1px solid #303942;margin:24px 0}
+footer{flex-wrap:wrap;line-height:1.5}#error{color:#ffb791}
+@media(max-width:740px){article{grid-template-columns:1fr;gap:10px}main{padding:14px}header{flex-wrap:wrap}}
+</style></head>
+<body><main>
+<header><div><small>ASTRALLY</small><h1>3D Gaussian reconstruction</h1></div><output id="stats"></output></header>
+<div id="error" role="alert"></div>
+<article><div id="stage"><canvas aria-label="Trained head in 3D. Drag to orbit around the subject."></canvas></div>
+<aside><label for="camera">Camera</label><select id="camera"></select>
+<div class="row"><small id="split"></small><button id="reset">Reset view</button></div><hr>
+<label for="yaw" class="row">Orbit <output id="az"></output></label>
+<input type="range" min="-180" max="180" value="0" id="yaw">
+<label for="pitch" class="row">Elevation <output id="el"></output></label>
+<input type="range" min="-70" max="70" value="0" id="pitch">
+<label for="zoom" class="row">Zoom <output id="mag"></output></label>
+<input type="range" min="0.6" max="2.4" step=".01" value="1" id="zoom">
+<p>Drag to orbit. Select a camera to return to its calibrated position. Gaps and stray splats can appear outside the capture angles.</p>
+</aside></article>
+<footer><span id="source"></span><span>Static capture · Degree 1 spherical harmonics</span></footer>
+</main>
+<script type="application/json" id="payload">__MODEL__</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const {cameras,model,credit,first,rig}=JSON.parse($("payload").textContent);
+const data=new Float32Array(Uint8Array.from(atob(model),c=>c.charCodeAt(0)).buffer);
+const n=data.length/25;
+const canvas=document.querySelector("canvas");
+const gl=canvas.getContext("webgl2",{alpha:false,antialias:false});
+const vertex=`#version 300 es
+layout(location=0) in vec3 centre;
+layout(location=1) in vec3 B0;
+layout(location=2) in vec3 B1;
+layout(location=3) in vec3 B2;
+layout(location=4) in float logit;
+layout(location=5) in vec3 dc;
+layout(location=6) in vec3 sh0;
+layout(location=7) in vec3 sh1;
+layout(location=8) in vec3 sh2;
+uniform vec3 eye,px,py,pz;
+uniform vec2 size;
+out vec2 local;
+flat out vec4 tint;
+void main(){
+  vec3 ray=centre-eye;
+  float z=dot(pz,ray);
+  if(z<.01){gl_Position=vec4(2,2,0,1);return;}
+  vec2 uv=vec2(dot(px,ray),dot(py,ray))/z;
+  mat3 Bt=mat3(B0,B1,B2);
+  vec3 X=Bt*(px-uv.x*pz)/z;
+  vec3 Y=Bt*(py-uv.y*pz)/z;
+  // Cholesky factor of the projected covariance maps the unit quad.
+  float a=sqrt(dot(X,X)+.25),b=dot(X,Y)/a,c=sqrt(max(.0001,dot(Y,Y)+.25-b*b));
+  local=vec2(gl_VertexID&1,(gl_VertexID>>1)&1)*7.-3.5;
+  vec2 pos=uv+vec2(a*local.x,b*local.x+c*local.y);
+  gl_Position=vec4(((pos+.5)/size*2.-1.)*vec2(1,-1),0,1);
+  vec3 d=normalize(ray);
+  tint=vec4(dc+vec3(dot(sh0,d),dot(sh1,d),dot(sh2,d)),1./(1.+exp(-logit)));
+}`;
+const fragment=`#version 300 es
+precision highp float;
+in vec2 local;
+flat in vec4 tint;
+out vec4 pixel;
+void main(){
+  float d=dot(local,local);
+  if(d>12.25) discard;
+  float alpha=tint.a*exp(-.5*d);
+  pixel=vec4(tint.rgb*alpha,alpha);
+}`;
+const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0);
+const mul=(a,b)=>a.map(r=>b[0].map((_,j)=>dot(r,b.map(row=>row[j]))));
+const transpose=a=>a[0].map((_,i)=>a.map(row=>row[i]));
+function setup(){
+ if(!gl) throw Error("WebGL 2 required");
+ const program=gl.createProgram();
+ for(const [type,source] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]){
+   const shader=gl.createShader(type);
+   gl.shaderSource(shader,source);gl.compileShader(shader);
+   if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader));
+   gl.attachShader(program,shader);
+ }
+ gl.linkProgram(program);
+ if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+ gl.useProgram(program);
+ const loc=name=>gl.getUniformLocation(program,name);
+ gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+ [0,3,6,9,12,13,16,19,22].forEach((offset,i)=>{
+   gl.vertexAttribPointer(i,i===4?1:3,gl.FLOAT,false,100,offset*4);
+   gl.enableVertexAttribArray(i);gl.vertexAttribDivisor(i,1);
+ });
+ gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+ const ids=Uint32Array.from({length:n},(_,i)=>i), sorted=new Float32Array(data.length);
+ const depths=new Float32Array(n);
+ const keys=new Uint32Array(depths.buffer), spare=new Uint32Array(n), counts=new Uint32Array(256);
+ // Stable LSD radix sort, preserving all float32 depth bits and descending ID
+ // for equal depths. Signed values are relative to the centre of the orbit.
+ function orderSplats(){
+   for(let i=0;i<n;i++){
+     const bits=keys[i];
+     keys[i]=depths[i]===0?0x7fffffff:(bits>>>31?bits:~bits^0x80000000);
+     ids[i]=n-1-i;
+   }
+   let src=ids,dst=spare;
+   for(let shift=0;shift<32;shift+=8){
+     counts.fill(0);
+     for(let i=0;i<n;i++)counts[(keys[i]>>>shift)&255]++;
+     let start=0;
+     for(let i=0;i<256;i++){let length=counts[i];counts[i]=start;start+=length}
+     for(let i=0;i<n;i++){
+       const id=src[i],bucket=(keys[id]>>>shift)&255;
+       dst[counts[bucket]++]=id;
+     }
+     const tmp=src;src=dst;dst=tmp;
+   }
+ }
+ function draw(){
+   const cam=cameras[$("camera").value];
+   const a=+$("yaw").value*Math.PI/180,b=+$("pitch").value*Math.PI/180,m=+$("zoom").value;
+   const c=Math.cos,s=Math.sin;
+   const rot=mul([[1,0,0],[0,c(b),-s(b)],[0,s(b),c(b)]],[[c(a),0,s(a)],[0,1,0],[-s(a),0,c(a)]]);
+   const R=mul(rot,cam.R);
+   const eye=mul(transpose(R),cam.R).map(row=>dot(row,cam.centre));
+   const K=cam.K.map(r=>r.slice());
+   K[0][0]*=m;K[1][1]*=m;
+   const P=mul(K,R);
+   const [w,h]=cam.size;
+   if(canvas.width!==w || canvas.height!==h){canvas.width=w;canvas.height=h}
+   canvas.style.width="min(100%, "+77*w/h+"vh)";
+   if(rig?.parts?.bob)gl.clearColor(.014,.104,.165,1);
+   gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT);
+   gl.uniform2f(loc("size"),w,h);gl.uniform3fv(loc("eye"),eye);
+   ["px","py","pz"].forEach((name,i)=>gl.uniform3fv(loc(name),P[i]));
+   for(let i=0;i<n;i++){
+     const j=i*25;
+     depths[i]=R[2][0]*data[j]+R[2][1]*data[j+1]+R[2][2]*data[j+2];
+   }
+   orderSplats();
+   for(let i=0;i<n;i++){
+     const off=ids[i]*25;
+     for(let k=0;k<25;k++)sorted[i*25+k]=data[off+k];
+   }
+   gl.bufferData(gl.ARRAY_BUFFER,sorted,gl.DYNAMIC_DRAW);
+   gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,n);
+   $("split").textContent=(a||b||m!==1)?"FREE VIEW":rig?"GENERATED":cam.split==="test"?"HELD OUT":"TRAINING";
+   $("az").value=$("yaw").value+"°";$("el").value=$("pitch").value+"°";
+   $("mag").value=m.toFixed(2)+"×";
+ }
+ let pending=false;
+ function request(){if(!pending){pending=true;requestAnimationFrame(()=>{pending=false;draw()})}}
+ function reset(){$("yaw").value=$("pitch").value=0;$("zoom").value=1;draw()}
+ for(const [name,camera] of Object.entries(cameras)){
+   $("camera").add(new Option(name+(camera.split==="test"?" · held out":""),name));
+ }
+ $("camera").value=first||Object.keys(cameras).find(k=>cameras[k].split==="test");
+ $("camera").onchange=reset;$("reset").onclick=reset;
+ for(const id of ["yaw","pitch","zoom"]) $(id).oninput=request;
+ let drag;
+ canvas.onpointerdown=e=>{
+   drag=[e.clientX,e.clientY,+$("yaw").value,+$("pitch").value];
+   canvas.setPointerCapture(e.pointerId);
+ };
+ canvas.onpointermove=e=>{
+   if(!canvas.hasPointerCapture(e.pointerId))return;
+   $("yaw").value=drag[2]+(e.clientX-drag[0])*.35;
+   $("pitch").value=drag[3]-(e.clientY-drag[1])*.35;
+   request();
+ };
+ $("stats").value=n.toLocaleString()+" Gaussians · "+Object.keys(cameras).length+" cameras";
+ $("source").textContent=credit;
+ reset();
+ /* actor controls */
+}
+try{setup()}catch(e){$("error").textContent=e.message;throw e}
+</script></body></html>
