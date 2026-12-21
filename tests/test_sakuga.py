@@ -143,8 +143,8 @@ def test_depth_and_hidden_surface():
 
 
 @native
-@pytest.mark.parametrize("pitch", [None, 4, 5])
-def test_native_take(tmp_path, pitch):
+@pytest.mark.parametrize("pitch,guided", [(None, False), (4, False), (5, False), (5, True)])
+def test_native_take(tmp_path, pitch, guided):
     corners = dict(a=(-0.5, 0.5), b=(0.5, 0.5), c=(0.5, -0.5), d=(-0.5, -0.5))
     nodes = {
         name: dict(position=[[dict(frame=0, value=x), dict(frame=3, value=x + 0.1)], y, 0])
@@ -207,6 +207,10 @@ def test_native_take(tmp_path, pitch):
                 contours={"lid": [[8 + f, 8], [15 + f, 8]]},
             )
         )
+        if guided:
+            ink = tmp_path / f"ink-{f}.png"
+            im.convert("L").save(ink)
+            drawings[-1]["ink_guide"] = dict(path=ink.name, sha256=sha256(ink))
     body = None
     if pitch == 5:
         section = dump(
@@ -254,6 +258,11 @@ def test_native_take(tmp_path, pitch):
         assert result["body_sha256"] == sha256(section)
         with np.load(out / "temporal/frame-000000.npz") as archive:
             assert 0 < archive["depth_m"][10, 10] < 1
+        if guided:
+            ink.write_bytes(b"changed")
+            with pytest.raises(ValueError, match="Changed"):
+                sakuga.command(args("sakuga", recipe, tmp_path / "bad-ink", "--world", stage))
+            return
         section.write_text("{}")
         with pytest.raises(ValueError, match="Changed"):
             sakuga.command(args("sakuga", recipe, tmp_path / "bad", "--world", stage))

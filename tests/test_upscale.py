@@ -184,3 +184,21 @@ def test_metal_exif_to_saved_png(model, monkeypatch, tmp_path):
             assert image.info["icc_profile"] == b"profile"
             outputs.append(image.tobytes())
     assert outputs[0] == outputs[1]
+
+
+@pytest.mark.parametrize("factor", [2, 3, 4])
+def test_plain_rgb_parallel_save_matches_pillow(model, tmp_path, factor, monkeypatch):
+    pixels = np.random.default_rng(24).integers(0, 256, (256, 256, 3), dtype=np.uint8)
+    original = tmp_path / "in.png"
+    Image.fromarray(pixels).save(original)
+    size = (256 * factor,) * 2
+    monkeypatch.setattr(model, "device", "cpu")
+    expected = Image.fromarray(model.infer(pixels)).resize(size, Image.Resampling.LANCZOS)
+    dest = tmp_path / "out.png"
+    report = model.run(original, dest, f"{size[0]}x{size[1]}")
+    with Image.open(dest) as im:
+        assert im.mode == "RGB" and im.size == size and im.tobytes() == expected.tobytes()
+    if factor == 2:
+        assert report["final_resize"] in ("lispect", "pillow")
+    else:
+        assert report["final_resize"] == ("none" if factor == 4 else "pillow")

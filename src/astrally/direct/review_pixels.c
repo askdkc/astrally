@@ -121,3 +121,27 @@ int review_distances(int w, int h, const uint8_t *mask, int n, const int64_t *in
     free(dx);
     return 0;
 }
+
+// Display RGB only. Alpha integrity for lossless exports is checked separately.
+// 3 * 2^27 * 131070^2 fits in uint64_t, even for the worst temporal residual.
+int review_rgb16(size_t n, const uint16_t master[][4], const uint16_t decoded[][4],
+                 int32_t history[][3], int first, uint64_t sums[3]) {
+    if (n > (1u << 27)) return 1;
+    uint64_t spatial = 0, temporal = 0, peak = 0;
+    for (size_t i = 0; i < n; ++i) {
+        for (unsigned c = 0; c < 3; ++c) {
+            int64_t error, change = 0;
+            if (lispect_call_residual(decoded[i][c], master[i][c], &error)) return 1;
+            if (!first && lispect_call_residual(error, history[i][c], &change)) return 1;
+            spatial += error * error;
+            uint64_t magnitude = error < 0 ? -error : error;
+            if (magnitude > peak) peak = magnitude;
+            temporal += change * change;
+            history[i][c] = (int32_t)error;
+        }
+    }
+    sums[0] = spatial;
+    sums[1] = temporal;
+    sums[2] = peak;
+    return 0;
+}

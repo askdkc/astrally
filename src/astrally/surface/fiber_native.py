@@ -10,6 +10,8 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
+from astrally.lispect import runtime_dir
+
 
 @cache
 def library():
@@ -19,9 +21,8 @@ def library():
         raise RuntimeError("Lispect, Z3 and a C compiler are required for --backend lispect")
     source = Path(__file__).resolve().with_name("fiber_damage.lisp")
     env = os.environ.copy()
-    runtime = Path(exe).resolve().parents[2] / "compiler"
-    if (runtime / "lispect.h").is_file():
-        env.setdefault("LISPECT_RUNTIME_DIR", str(runtime))
+    if runtime := runtime_dir(exe):
+        env["LISPECT_RUNTIME_DIR"] = str(runtime)
     include = ["-I", env["LISPECT_RUNTIME_DIR"]] if env.get("LISPECT_RUNTIME_DIR") else []
     with TemporaryDirectory(prefix="astrally-fabric-") as tmp:
 

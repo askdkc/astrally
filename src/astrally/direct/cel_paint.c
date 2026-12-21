@@ -42,3 +42,33 @@ int paint_stats(size_t n, const uint16_t *ids, const uint8_t *line, const uint8_
     }
     return 0;
 }
+
+// Boyer-Moore per group. Count zero-valued prior pixels as votes too.
+// The caller supplies zero-filled workspace and checks identical plane sizes.
+typedef struct { uint32_t balance, matches, total; } Votes;
+
+int paint_majorities(size_t n, size_t groups, const int32_t *labels, const uint16_t *prior,
+                     Votes *rows, uint16_t *out) {
+    if (n > UINT32_MAX) return 1;
+    for (size_t i = 0; i < n; ++i) {
+        uint32_t g = labels[i];
+        if (g >= groups) return 1;
+        if (!g) continue;
+        Votes *row = &rows[g];
+        if (!row->balance) out[g] = prior[i];
+        int64_t next;
+        if (lispect_call_vote_balance(row->balance, out[g] == prior[i], &next)) return 1;
+        row->balance = next;
+        ++row->total;
+    }
+    for (size_t i = 0; i < n; ++i) {
+        uint32_t g = labels[i];
+        if (g) rows[g].matches += out[g] == prior[i];
+    }
+    for (size_t g = 1; g < groups; ++g) {
+        int64_t id;
+        if (lispect_call_majority_id(out[g], rows[g].matches, rows[g].total, &id)) return 1;
+        out[g] = id;
+    }
+    return 0;
+}

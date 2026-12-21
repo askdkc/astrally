@@ -5,10 +5,10 @@ from typing import Annotated
 import cv2
 import numpy as np
 from PIL import Image, ImageColor
-from pydantic import Field, StringConstraints
+from pydantic import Field, StrictInt, StringConstraints
 
 from astrally.direct import cel_paint
-from astrally.movie.project import Name, Record, Text
+from astrally.movie.project import Name, Record, Sha, Text, read_json
 
 from .storage import Assets, new_take, write
 
@@ -45,6 +45,51 @@ class Paint(Record):
     max_color_delta: int | None = Field(default=None, ge=0, le=255)
 
 
+Pixel = Annotated[list[StrictInt], Field(min_length=2, max_length=2)]
+
+
+class Match(Record):
+    frame: StrictInt
+    source: Pixel
+    target: Pixel
+
+
+class Points(Record):
+    reference: Text
+    sha256: Sha
+    matches: list[Match] = Field(min_length=1)
+
+
+def guided_seeds(assets, spec, points):
+    """Convert explicit point pairs on a pinned paint index to ordinary seeds."""
+    if points is None:
+        return {}
+    config = Points.model_validate(read_json(assets.path(str(points.resolve()))))
+    ref = assets.path(config.reference)
+    if assets.digest(ref) != config.sha256:
+        raise ValueError("Changed paint reference")
+    with np.load(ref, allow_pickle=False) as data:
+        labels = data["labels"]
+    if labels.ndim != 2 or labels.dtype != np.uint16:
+        raise ValueError("Expected a uint16 reference index")
+    names = {reg.id: name for name, reg in spec.regions.items()}
+    result = {}
+    for pair in config.matches:
+        x, y = pair.source
+        if not (
+            spec.start <= pair.frame < spec.end
+            and 0 <= y < labels.shape[0]
+            and 0 <= x < labels.shape[1]
+        ):
+            raise ValueError("Point outside paint reference or frame range")
+        name = names.get(int(labels[y, x]))
+        seeds = result.setdefault(pair.frame, {})
+        if not name or name in seeds or str(pair.frame) in spec.regions[name].seeds:
+            raise ValueError("Unknown or conflicting paint point")
+        seeds[name] = list(pair.target)
+    return result
+
+
 def matte(path, shape=None):
     with Image.open(path) as im:
         if im.mode != "L" or (shape and im.size != shape[::-1]):
@@ -75,25 +120,42 @@ def index(line, gap, regions, seeds, masks, previous):
             raise ValueError(f"Leaking, empty or conflicting region {name}")
         ids[labels] = reg.id
         claimed.add(reg.id)
+    explicit = claimed.copy()
+    votes = None
+    if previous is not None and count > 8 and len(claimed) < len(regions):
+        votes = cel_paint.majorities(areas, previous, count)
     for i in range(1, count):
         if i in border or ids[i]:
             continue
         if previous is None:
             raise ValueError(f"Unpainted closed area {i}")
-        candidates, pixels = np.unique(previous[areas == i], return_counts=True)
-        j = pixels.argmax()
-        if not candidates[j] or candidates[j] in claimed or pixels[j] * 2 <= pixels.sum():
+        if votes is not None:
+            winner = votes[i]
+        else:
+            candidates, pixels = np.unique(previous[areas == i], return_counts=True)
+            j = pixels.argmax()
+            winner = candidates[j] if pixels[j] * 2 > pixels.sum() else 0
+        if not winner or winner in claimed:
             raise ValueError(f"Ambiguous temporal match for area {i}, add a seed")
-        ids[i] = candidates[j]
-        claimed.add(ids[i])
+        ids[i] = winner
+        claimed.add(winner)
     if claimed != {r.id for r in regions.values()}:
         raise ValueError("Missing or merged region, check ink gaps and seeds")
     labels = ids[areas]
-    if previous is not None:
+    # Inferred regions already passed a strict majority for their one component.
+    # An explicit region may combine several islands, so check their union.
+    if previous is not None and explicit:
+        votes = cel_paint.majorities(labels, previous, 65536) if len(explicit) > 8 else None
         for name, reg in regions.items():
-            prior = previous[labels == reg.id]
-            values, weights = np.unique(prior, return_counts=True)
-            if weights.max() * 2 > prior.size and values[weights.argmax()] not in (0, reg.id):
+            if reg.id not in explicit:
+                continue
+            if votes is not None:
+                winner = votes[reg.id]
+            else:
+                prior = previous[labels == reg.id]
+                values, weights = np.unique(prior, return_counts=True)
+                winner = values[weights.argmax()] if weights.max() * 2 > prior.size else 0
+            if winner not in (0, reg.id):
                 raise ValueError(f"Temporal color ID conflict for {name}")
     for name, mask in masks.items():
         if not np.array_equal(mask & (areas != 0), labels == regions[name].id):
@@ -122,12 +184,17 @@ def close_gaps(ink, gap):
     return barrier.astype("uint8")
 
 
-def colorize(labels, line, regions, palette, shades):
+def owner_map(labels):
     # Extend base paint under the antialiased ink, without thickening the ink matte.
     _, nearest = cv2.distanceTransformWithLabels(
         (labels == 0).astype("uint8"), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL
     )
-    owners = np.r_[np.uint16(0), labels[labels != 0]][nearest]
+    return np.r_[np.uint16(0), labels[labels != 0]][nearest]
+
+
+def colorize(labels, line, regions, palette, shades, owners=None):
+    if owners is None:
+        owners = owner_map(labels)
     native = cel_paint.colorize(labels, line, owners, regions, palette, shades)
     if native is not None:
         return native
@@ -152,7 +219,7 @@ def colorize(labels, line, regions, palette, shades):
     return rgb
 
 
-def run(recipe, out, reuse=None):
+def run(recipe, out, reuse=None, *, cache_owners=False, points=None):
     with new_take(out) as work:
         assets = Assets(recipe, work, reuse)
         spec = Paint.model_validate(assets.sources)
@@ -175,6 +242,7 @@ def run(recipe, out, reuse=None):
                     raise ValueError("Seed outside paint range")
         if any(set(s.overrides) - styles for s in spec.script):
             raise ValueError("Unknown override ID")
+        guidance = guided_seeds(assets, spec, points)
         previous = prev_hash = None
         prior_rgba = prior_ink = None
         checks = []
@@ -187,6 +255,7 @@ def run(recipe, out, reuse=None):
             ink = matte(path, previous.shape if previous is not None else None)
             masks = {k: assets.path(r.mask, f) for k, r in regs.items() if r.mask}
             seeds = {k: r.seeds[str(f)] for k, r in regs.items() if str(f) in r.seeds}
+            seeds.update(guidance.get(f, {}))
             deps = [
                 "regions/2",
                 assets.digest(path),
@@ -219,7 +288,22 @@ def run(recipe, out, reuse=None):
                 for k, r in regs.items()
                 for s, p in r.shades.items()
             }
-            result = colorize(previous, ink, regs, colors, shades)
+            owners = None
+            if cache_owners:
+
+                def build_owners(dest, labels=previous):
+                    np.savez_compressed(dest, owners=owner_map(labels))
+
+                cache = assets.build(
+                    f"owners/frame-{f:06}.npz",
+                    ["owners/1", prev_hash, cv2.__version__],
+                    build_owners,
+                )
+                with np.load(cache, allow_pickle=False) as data:
+                    owners = data["owners"]
+                if owners.dtype != np.uint16 or owners.shape != ink.shape:
+                    raise ValueError("Invalid paint owner cache")
+            result = colorize(previous, ink, regs, colors, shades, owners)
             # Compare only like-for-like interiors. Look boundaries, changed
             # silhouettes, antialiased strokes and explicit resets are separate.
             compare = prior_ids is not None and f not in starts
@@ -230,9 +314,9 @@ def run(recipe, out, reuse=None):
             if compare:
                 if counts is None:
                     same = (previous == prior_ids) & (ink == 0) & (prior_ink == 0)
-                    difference = np.abs(
-                        result[..., :3].astype("i2") - prior_rgba[..., :3]
-                    ).max(axis=2)
+                    difference = np.abs(result[..., :3].astype("i2") - prior_rgba[..., :3]).max(
+                        axis=2
+                    )
                 for key, reg in regs.items():
                     if counts is None:
                         pixels = difference[same & (previous == reg.id)]
@@ -241,9 +325,7 @@ def run(recipe, out, reuse=None):
                     else:
                         n, changed, peak = map(int, counts[reg.id, 1:])
                     deltas[key] = dict(compared=n, changed=changed, peak=peak if n else None)
-                    if spec.max_color_delta is not None and (
-                        not n or peak > spec.max_color_delta
-                    ):
+                    if spec.max_color_delta is not None and (not n or peak > spec.max_color_delta):
                         raise ValueError(f"Temporal color check failed at frame {f} for {key}")
             prior_rgba, prior_ink = result, ink
             if spec.reference:

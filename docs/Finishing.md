@@ -1,5 +1,65 @@
 # 彩色・撮影・本編集・納品
 
+配色の繰り返しには [彩色キャッシュと参照点](Manga.md) を利用できる。
+実映像での [処理時間と画質の検証](research/ProductionFootage.md) には、描画、合成、音声、出力、再検証を含めた。
+その後の [Lispect・Metal の実測](research/MetalPipeline.md) で同じ作品を再計測した。
+
+## 実映像の高速処理と圧縮画質の確認
+
+通常の CLI では、OpenEXR が並列処理に対応し、プロセス側で未設定のときに、
+最大12スレッドで圧縮と展開を行う。Python ライブラリからの呼び出しでは
+アプリ側の設定を維持する。等速の単一 PNG 素材では次の画像を先読みする。
+CPU で新規に作成・再読込したカットのうち、合成後も画素が同じ部分は EXR を
+独立したファイルに複製し、ハッシュを照合する。件数は `straight_copies` に記録する。
+フェード、画面の重なり、グレード、字幕焼き込みには通常の合成経路を使う。
+
+Lispect の配布用ラッパーとビルドツリーを自動判別し、対応するヘッダーを探索する。
+明示指定した `LISPECT_RUNTIME_DIR` を優先する。出力時は非負の half 値で 0 から 1 までの
+15,361通りを表引きし、RGB には表示変換、アルファには線形変換を適用する。
+負のゼロはゼロとして扱い、範囲外や非有限値は拒否する。通常出力は Lispect が
+使えない環境でも NumPy 経路で実行できる。
+
+```sh
+astrally finish render edit.json work/master
+astrally finish encode work/master work/review --profile h264 --profile h264-444
+astrally --json finish verify work/master work/review --quality
+# Apple silicon での色変換と、12 ビット RGB の比較用出力
+astrally finish encode work/master work/rgb12 --profile hevc-rgb12 --device metal
+astrally --json finish verify work/master work/rgb12 --quality
+```
+
+標準の `h264` は従来の 8 ビット 4:2:0。細い色線の確認用に追加した `h264-444` は
+libx264 の 10 ビット 4:4:4、CRF 10、veryfast を使う。対応するソフトウェアデコーダーが
+必要で、ファイル容量が増える場合がある。VideoToolbox には渡せない。
+
+`encode --device metal` は EXR の half RGBA を読み、Lispect 生成のカーネルで
+範囲と不透明度を確認してから、Metal で計算した RGBA64LE を FFmpeg に渡す。
+明示指定時は GPU が使えなければ停止する。標準の `--device cpu` は従来どおり。
+新規の Metal 出力には圧縮前の全フレームのハッシュ列をまとめた
+`display_sha256` が入る。`verify` で CPU 側の再計算結果と照合する。
+映像圧縮をハードウェアに任せる指定は、別の `--videotoolbox`。
+エンコード時は EXR の読込と変換を最大3枚ずつ進め、時系列順に書き込む。
+
+`hevc-rgb12` は不透明な RGB 素材向け。12 ビットのフルレンジ GBR に変換した後、
+libx265 の lossless モードで符号化し、PCM 24 ビットの音声と MKV に格納する。
+16 ビットから12 ビットへの量子化で小さな差が生じる。16 ビット RGBA の完全一致が
+必要な場合は FFV1 を使う。12 ビット対応の libx265 と再生ソフトが必要で、
+VideoToolbox は利用できない。通常の確認用 MP4 より容量と処理時間が増える。
+
+`--quality` は Lispect とリトルエンディアンの環境で使用する。通常の検証をすべて行い、
+デコードした全フレームを、ハッシュを再照合した非圧縮の表示用マスターと比較する。
+両方を RGBA64LE とし、RGB の各成分を 65535 で正規化する。
+
+- `rgb_mse` は全 RGB 成分の平均二乗誤差。`rgb_psnr_db` はこの値から算出し、完全一致時は
+  `null`。`worst_frame` は誤差最大のフレーム番号で、先頭は0。
+- `peak_rgb_error_16bit` は全フレームの RGB 成分で最大の絶対誤差。0〜65535 の値で表す。
+- `temporal_mse` は、隣接フレーム間の変化量がマスターからどれだけずれたかを表す
+  平均二乗誤差。カット点を含み、1フレームのときは `null`。`worst_change_end` は
+  誤差が最大の組の後ろのフレーム。動きの自然さや知覚上のちらつきは再生して確認する。
+
+追加計測ではマスターを再読込するため時間がかかる。通常の速度比較と分けること。
+画質の数値は承認状態を変えない。
+
 `astrally finish` は既存のワールドから取り出した連番、原画、色指定、音声を読み、
 工程ごとに新しいディレクトリへ保存する。原画、ワールド、シミュレーション、従来の
 `direct` や `movie` の納品条件には変更を加えない。カットの承認状態は引き継がない。

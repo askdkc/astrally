@@ -66,3 +66,18 @@ void layer_history(size_t n, int w, int h, const int64_t *pixels, uint32_t id,
         invalid[i] = index < 0 || last[index] != id;
     }
 }
+
+// Verified index conversion for the entire half domain. RGB uses the
+// display transfer table, alpha the linear table. Never clip HDR masters.
+int pack_sdr(size_t n, const uint16_t src[][4], const uint16_t *rgb,
+             const uint16_t *alpha, int retain_alpha, uint16_t dst[][4]) {
+    for (size_t i = 0; i < n; ++i) {
+        for (unsigned c = 0; c < 4; ++c) {
+            int64_t index;
+            if (lispect_call_sdr_index(src[i][c], &index) || index < 0) return 1;
+            if (c == 3 && !retain_alpha && index != 15360) return 2;
+            dst[i][c] = (c == 3 ? alpha : rgb)[index];
+        }
+    }
+    return 0;
+}

@@ -1,5 +1,8 @@
 # Local AI super-resolution
 
+See [Manga tools and measurements](Manga.md) for the Lispect 2× RGB path,
+protected lettering, Anime4K and Real-CUGAN comparisons.
+
 Astra can read `astrally docs skills astrally-upscale` or use the skill in
 `astrally agent context`. In an editable checkout use `.venv/bin/astrally`.
 
@@ -59,8 +62,9 @@ It tabulates the responses of a trained super-resolution network. Astrally
 uses the published Model S weights with an independent C++20 implementation.
 It samples five vertices per orientation, fuses four rotations and processes
 row groups concurrently. On arm64, NEON performs signed multiply-accumulates
-on 16 samples at a time. Full-size 4× RGB results without ICC profiles use
-parallel deflate blocks in one PNG stream. Other outputs use Pillow.
+on 16 samples at a time. Full-size 4× RGB results without ICC profiles and
+resampled opaque RGB results of at least 262,144 output pixels without profiles
+use parallel deflate blocks in one PNG stream. Other outputs use Pillow.
 
 ## Measured performance
 

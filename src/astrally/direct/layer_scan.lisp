@@ -24,3 +24,21 @@
 (defthm outside-history ((u i64) (v i64) (w i64) (h i64))
   (requires (or (< u 0) (< v 0) (>= u w) (>= v h)))
   (= (history-index u v w h) -1))
+
+; All nonnegative binary16 words through 1.0 form an ordered dense interval.
+; Normalize -0 before indexing. Reject sub-zero, HDR and nonfinite values.
+(defun sdr-index ((word i64)) i64
+  (if (= word 32768) 0 (if (and (<= 0 word) (<= word 15360)) word -1)))
+
+(defthm display-domain ((word i64))
+  (requires (and (<= 0 word) (< word 65536)))
+  (let ((index (sdr-index word))
+        (sign (shr word 15))
+        (exponent (logand (shr word 10) 31))
+        (fraction (logand word 1023)))
+    (and (<= -1 index) (<= index 15360)
+         (= (>= index 0)
+            (or (and (= exponent 0) (= fraction 0))
+                (and (= sign 0) (or (< exponent 15)
+                                   (and (= exponent 15) (= fraction 0))))))
+         (or (< index 0) (= index word) (= word 32768)))))

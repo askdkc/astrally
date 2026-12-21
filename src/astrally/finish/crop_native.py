@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
+from astrally.lispect import runtime_dir
 from astrally.movie.project import sha256
 
 KERNEL = Path(__file__).with_name("crop.lisp")
@@ -28,9 +29,8 @@ def library():
         raise RuntimeError("A C compiler is needed to link the Lispect crop kernel")
     with TemporaryDirectory(prefix="astrally-crop-") as work:
         env = os.environ.copy()
-        runtime = Path(exe).parent.parent.parent / "compiler"
-        if (runtime / "lispect.h").is_file():
-            env.setdefault("LISPECT_RUNTIME_DIR", str(runtime))
+        if runtime := runtime_dir(exe):
+            env["LISPECT_RUNTIME_DIR"] = str(runtime)
         include = []
         if env.get("LISPECT_RUNTIME_DIR"):
             include = ["-I", str(Path(env["LISPECT_RUNTIME_DIR"]).resolve())]

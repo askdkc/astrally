@@ -27,3 +27,21 @@
                  (<= -255 db) (<= db 255)))
   (= (= (interior-change a b line prev dr dg db) 0)
      (and (= a b) (= line 0) (= prev 0) (= dr 0) (= dg 0) (= db 0))))
+
+; Cancellation selects a possible majority. Only a recount can certify it.
+(defun vote-balance ((balance i64) (same bool)) i64
+  (if (or same (= balance 0)) (+ balance 1) (- balance 1)))
+
+(defthm bounded-balance ((b i64) (same bool))
+  (requires (and (>= b 0) (<= b 4294967294)))
+  (let ((next (vote-balance b same)))
+    (and (>= next 0) (<= next (+ b 1))
+         (= (= next 0) (and (= b 1) (not same))))))
+
+(defun majority-id ((id i64) (votes i64) (total i64)) i64
+  (if (> votes (- total votes)) id 0))
+
+(defthm no-tie ((id i64) (votes i64) (total i64))
+  (requires (and (> id 0) (<= id 65535) (<= 0 votes) (<= votes total)
+                 (<= total 4294967295)))
+  (= (= (majority-id id votes total) id) (> (* 2 votes) total)))

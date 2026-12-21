@@ -46,6 +46,19 @@ def register(sub):
             parser.add_argument("--changes", required=True, type=Path)
         if name in ("paint", "render"):
             parser.add_argument("--reuse", type=Path)
+        if name == "verify":
+            parser.add_argument(
+                "--quality",
+                action="store_true",
+                help="Measure decoded RGB and adjacent-frame errors against every master (Lispect)",
+            )
+        if name == "paint":
+            parser.add_argument(
+                "--cache-owners",
+                action="store_true",
+                help="Cache ink ownership for palette variants",
+            )
+            parser.add_argument("--points", type=Path, help="Pinned reference-to-cel point pairs")
         if name == "render":
             parser.add_argument("--proxy", action="store_true")
             parser.add_argument(
@@ -62,6 +75,13 @@ def register(sub):
 
             parser.add_argument("--profile", action="append", choices=list(PROFILES), required=True)
             parser.add_argument("--videotoolbox", action="store_true")
+        if name == "encode":
+            parser.add_argument(
+                "--device",
+                choices=("cpu", "metal"),
+                default="cpu",
+                help="Display conversion before compression (independent of VideoToolbox)",
+            )
         if name == "cinema":
             parser.add_argument("--name", required=True)
             parser.add_argument("--ratio", required=True, choices=["185", "239"])
@@ -69,6 +89,17 @@ def register(sub):
 
 def main(args):
     try:
+        if args.operation in ("render", "encode", "verify", "deliver", "cinema") and not getattr(
+            args, "estimate", False
+        ):
+            # OpenEXR shares a process-wide pool. Only initialize it at CLI
+            # startup, leaving embedded callers and preconfigured pools alone.
+            import os
+
+            import OpenEXR
+
+            if hasattr(OpenEXR, "set_global_thread_count") and not OpenEXR.global_thread_count():
+                OpenEXR.set_global_thread_count(min(12, os.cpu_count() or 1))
         if args.operation == "crop":
             from .crop import run
 
@@ -88,7 +119,13 @@ def main(args):
         elif args.operation == "paint":
             from .paint import run
 
-            result = run(args.source, args.out, args.reuse)
+            result = run(
+                args.source,
+                args.out,
+                args.reuse,
+                cache_owners=args.cache_owners,
+                points=args.points,
+            )
         elif args.operation == "render":
             from .render import estimate, run
 
@@ -101,12 +138,20 @@ def main(args):
         elif args.operation == "verify":
             from .delivery import verify
 
-            result = verify(args.source, args.out)
+            result = verify(args.source, args.out, quality=args.quality)
         elif args.operation in ("deliver", "encode"):
             from .delivery import candidate, run
 
-            produce = run if args.operation == "deliver" else candidate
-            result = produce(args.source, args.out, args.profile, args.videotoolbox)
+            if args.operation == "deliver":
+                result = run(args.source, args.out, args.profile, args.videotoolbox)
+            else:
+                result = candidate(
+                    args.source,
+                    args.out,
+                    args.profile,
+                    args.videotoolbox,
+                    metal=args.device == "metal",
+                )
         else:
             from .cinema import run
 

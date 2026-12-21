@@ -17,6 +17,7 @@ def library():
             lib = ct.CDLL(str(binary))
         lib.paint_rgba.argtypes = [ct.c_size_t, *([ct.c_void_p] * 6)]
         lib.paint_stats.argtypes = [ct.c_size_t, *([ct.c_void_p] * 7)]
+        lib.paint_majorities.argtypes = [ct.c_size_t, ct.c_size_t, *([ct.c_void_p] * 4)]
         return lib
     except (OSError, AttributeError, RuntimeError, TimeoutExpired):
         return None
@@ -24,6 +25,31 @@ def library():
 
 def _plane(a, shape, dtype):
     return a.shape == shape and a.dtype == dtype and a.flags.c_contiguous and a.flags.aligned
+
+
+def majorities(groups, prior, count):
+    """Strict nonzero majority by group. Zero means absent, tied or background."""
+    if (
+        groups.ndim != 2
+        or groups.dtype not in (np.int32, np.uint16)
+        or groups.size > 0xFFFFFFFF
+        or not _plane(prior, groups.shape, np.uint16)
+        or (lib := library()) is None
+    ):
+        return None
+    labels = np.require(groups, dtype=np.int32, requirements=["C", "A"])
+    work = np.zeros((count, 3), np.uint32)
+    winners = np.zeros(count, np.uint16)
+    if lib.paint_majorities(
+        groups.size,
+        count,
+        labels.ctypes.data,
+        prior.ctypes.data,
+        work.ctypes.data,
+        winners.ctypes.data,
+    ):
+        raise RuntimeError("Invalid temporal paint groups")
+    return winners
 
 
 def colorize(ids, line, owners, regions, palette, shades):

@@ -40,6 +40,7 @@ dependencies = [
 mcp = ["mcp>=1.20,<2"]
 mlx = ["mlx>=0.32.5; sys_platform == 'darwin' and platform_machine == 'arm64'"]
 motion = ["opencv-python-headless>=4.8"]
+manga = ["torch>=2.8", "transformers>=4.50,<5", "onnxruntime>=1.20", "opencv-python-headless>=4.8"]
 finish = [
     "opencv-python-headless>=4.8",
     "opentimelineio>=0.17,<0.19",

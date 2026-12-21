@@ -668,6 +668,7 @@ def main() -> int:
     from astrally.hand.cli import register as register_hand
     from astrally.harness.cli import register as register_world
     from astrally.humanoit import register as register_humanoit
+    from astrally.manga.cli import register as register_manga
     from astrally.master.cli import register as register_master
     from astrally.model import register as register_model
     from astrally.production.board import register as register_board
@@ -692,6 +693,7 @@ def main() -> int:
     register_costume(subparsers)
     register_threadfit(subparsers)
     register_faces(subparsers)
+    register_manga(subparsers)
     register_master(subparsers)
     register_detail(subparsers)
     register_direct(subparsers)

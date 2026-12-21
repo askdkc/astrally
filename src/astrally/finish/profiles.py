@@ -28,6 +28,14 @@ PROFILES = {
         "mov", "dnxhd", "dnxhd", "yuv444p10le", "-profile:v dnxhr_444", profile="DNXHR 444"
     ),
     "h264": Profile("mp4", "libx264", "h264", "yuv420p", "-crf 15 -preset medium"),
+    "h264-444": Profile(
+        "mp4",
+        "libx264",
+        "h264",
+        "yuv444p10le",
+        "-crf 10 -preset veryfast",
+        profile="High 4:4:4 Predictive",
+    ),
     "hevc": Profile(
         "mp4",
         "libx265",
@@ -35,6 +43,16 @@ PROFILES = {
         "yuv420p10le",
         "-crf 16 -tag:v hvc1 -x265-params log-level=error",
         profile="Main 10",
+    ),
+    # Quantize the display master to full-range 12-bit RGB. x265 then
+    # preserves those codes without YUV conversion or chroma subsampling.
+    "hevc-rgb12": Profile(
+        "mkv",
+        "libx265",
+        "hevc",
+        "gbrp12le",
+        "-preset ultrafast -x265-params lossless=1:log-level=error:pools=4",
+        profile="Rext",
     ),
     "av1": Profile("mp4", "libsvtav1", "av1", "yuv420p10le", "-crf 19 -preset 6"),
 }

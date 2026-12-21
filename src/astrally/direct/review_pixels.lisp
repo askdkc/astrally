@@ -30,3 +30,15 @@
   (requires (and (<= 0 dx) (<= dx 65535) (<= 0 dy) (<= dy 65535)
                  (<= best (* dy dy))))
   (= (nearer best dx dy) best))
+
+; Compare RGB16 to the master, then compare consecutive signed residuals.
+(defun residual ((decoded i64) (expected i64)) i64 (- decoded expected))
+
+(defthm temporal-error-bound ((a i64) (b i64) (x i64) (y i64))
+  (requires (and (<= 0 a) (<= a 65535) (<= 0 b) (<= b 65535)
+                 (<= 0 x) (<= x 65535) (<= 0 y) (<= y 65535)))
+  (let* ((current (residual a b)) (prior (residual x y))
+         (delta (residual current prior)))
+    (and (<= -65535 current) (<= current 65535)
+         (<= -131070 delta) (<= delta 131070)
+         (= (= delta 0) (= (- a x) (- b y))))))

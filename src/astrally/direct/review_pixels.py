@@ -1,6 +1,8 @@
 """Optional verified CPU kernels shared by frame, character and contour checks."""
 
 import ctypes as ct
+import math
+import sys
 from functools import cache
 from subprocess import TimeoutExpired
 
@@ -29,9 +31,64 @@ def library():
         lib.review_lines.argtypes = [*images, plane, plane, plane]
         lib.review_moments.argtypes = [*images, blocks]
         lib.review_distances.argtypes = [ct.c_int, ct.c_int, mask, ct.c_int, indices, distances]
+        lib.review_rgb16.argtypes = [
+            ct.c_size_t,
+            ct.c_char_p,
+            ct.c_char_p,
+            ct.c_void_p,
+            ct.c_int,
+            ct.POINTER(ct.c_uint64),
+        ]
         return lib
     except (OSError, AttributeError, RuntimeError, TimeoutExpired):
         return None
+
+
+class DeliveryQuality:
+    """Whole-sequence RGB error against display-referred 16-bit master samples."""
+
+    def __init__(self, width, height):
+        self.lib = library()
+        if self.lib is None or sys.byteorder != "little":
+            raise RuntimeError("Quality measurement requires Lispect on a little-endian host")
+        self.n = width * height
+        if not 0 < self.n <= 2**27:
+            raise ValueError("Invalid quality scan size")
+        self.history = np.empty((self.n, 3), np.int32)
+        self.errors = []
+        self.changes = []
+        self.peak = 0
+
+    def add(self, master, decoded):
+        if any(type(b) is not bytes or len(b) != self.n * 8 for b in (master, decoded)):
+            raise ValueError("Expected matching RGBA64LE samples")
+        sums = (ct.c_uint64 * 3)()
+        if self.lib.review_rgb16(
+            self.n, master, decoded, self.history.ctypes.data, not self.errors, sums
+        ):
+            raise RuntimeError("Lispect delivery quality scan failed")
+        if self.errors:
+            self.changes.append(sums[1])
+        self.errors.append(sums[0])
+        self.peak = max(self.peak, sums[2])
+
+    def report(self):
+        if not self.errors:
+            raise ValueError("No frames measured")
+
+        def mse(values):
+            return sum(values) / (3 * self.n * len(values) * 65535**2)
+
+        spatial = mse(self.errors)
+        return dict(
+            frames=len(self.errors),
+            rgb_mse=spatial,
+            peak_rgb_error_16bit=self.peak,
+            rgb_psnr_db=-10 * math.log10(spatial) if spatial else None,
+            worst_frame=self.errors.index(max(self.errors)),
+            temporal_mse=mse(self.changes) if self.changes else None,
+            worst_change_end=self.changes.index(max(self.changes)) + 1 if self.changes else None,
+        )
 
 
 def line_filters(gray, alpha):

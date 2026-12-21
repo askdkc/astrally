@@ -85,15 +85,26 @@ def read(path):
     return p
 
 
+def read_packed_half(path):
+    """Fast path for our own interleaved half masters. Preserve other EXR formats."""
+    import OpenEXR
+
+    with OpenEXR.File(str(path)) as im:
+        channel = im.channels().get("RGBA")
+        if channel is not None and channel.pixels.dtype == np.float16:
+            return channel.pixels
+    return None
+
+
 def save_exr(path, rgba):
     import OpenEXR
 
     if not np.isfinite(rgba).all() or np.abs(rgba).max() > 65504:
         raise ValueError("Unrepresentable half float")
-    planes = {k: np.ascontiguousarray(rgba[..., i], dtype="e") for i, k in enumerate("RGBA")}
-    OpenEXR.File({}, planes).write(str(path))
-    half = rgba.astype("e")
-    if not np.array_equal(read(path), half):
+    half = np.ascontiguousarray(rgba, dtype="e")
+    OpenEXR.File({}, {"RGBA": half}).write(str(path))
+    saved = read_packed_half(path)
+    if saved is None or not np.array_equal(saved.view("H"), half.view("H")):
         raise ValueError("EXR channel verification failed")
     return half
 
@@ -255,7 +266,7 @@ def effect(node, p, paths, assets, frame, backend):
     )
 
 
-def graph(nodes, assets, frame, size, proxy, backend, initial=None):
+def graph(nodes, assets, frame, size, proxy, backend, initial=None, *, pending=None):
     values = {} if initial is None else {"edit": initial}
     for n in nodes:
         paths = {
@@ -271,7 +282,8 @@ def graph(nodes, assets, frame, size, proxy, backend, initial=None):
         if n.id in values:
             raise ValueError(f"Duplicate node {n.id}")
         if n.op == "source":
-            v = read(paths["source"])
+            path = paths["source"]
+            v = pending[1].result() if pending and pending[0] == path else read(path)
         elif n.op == "over":
             v = blend(values[n.base], values[n.layer], 1, over=True)
         else:

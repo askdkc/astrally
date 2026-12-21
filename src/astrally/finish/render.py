@@ -1,6 +1,7 @@
 """Render independently replaceable shots, then the common edit and grade."""
 
-from shutil import disk_usage
+from concurrent.futures import ThreadPoolExecutor
+from shutil import copyfile, disk_usage
 from time import perf_counter
 
 from astrally.movie.project import fingerprint, read_json, sha256
@@ -11,6 +12,17 @@ from .composite import blend, graph, processor, read, save_exr
 from .counts import black_frame, count_pixels, same_frame
 from .storage import Assets, ShotCache, new_take, write
 from .timeline import Edit, captions, compose, exchange, mix, title_layer
+
+
+def _straight_cut(edit, active, frame):
+    if len(active) != 1 or edit.grade:
+        return False
+    clip = active[0]
+    return (
+        not clip.track
+        and clip.start + clip.fade_in <= frame < clip.end - clip.fade_out
+        and not any(t.burn and t.start <= frame < t.end for t in edit.titles)
+    )
 
 
 def estimate(recipe, out, proxy=False, checkpoint=None):
@@ -55,11 +67,13 @@ def run(
 ):
     from astrally.production.gates import guard_work
 
-    approval = None if proxy else guard_work(
-        recipe, out, stage=11, bindings={(10, "recipe"): sha256(recipe)}
+    approval = (
+        None
+        if proxy
+        else guard_work(recipe, out, stage=11, bindings={(10, "recipe"): sha256(recipe)})
     )
     start = perf_counter()
-    with new_take(out) as work:
+    with new_take(out) as work, ThreadPoolExecutor(max_workers=1) as reader:
         assets = assets_type(recipe, work, reuse)
         edit = Edit.model_validate(assets.sources)
         edit.check()
@@ -82,11 +96,12 @@ def run(
         captions(edit, work)
         exchange(edit, work)
         (work / "master").mkdir()
+        pending = {}
 
         def use_metal(image):
             return backend == "metal" and metal.eligible(image) and metal.available()
 
-        def fetch(c, f):
+        def fetch(c, f, *, straight=False):
             nodes = c.proxy_nodes if proxy and c.proxy_nodes else c.nodes
             name = f"shots/{c.id}/frame-{f:06}.exr"
             if name in assets.outputs:
@@ -110,15 +125,39 @@ def run(
                         hashes.append(pins[resolved])
             deps = ["comp/2", device, size, proxy, f, [n.model_dump() for n in nodes], hashes]
 
+            verified = None
+
             def produce(dest):
-                image = graph(nodes, assets, f, size, proxy, backend)
+                nonlocal verified
+                # Overlap one PNG decode with the preceding EXR write. Resolve
+                # and pin on the main thread, then use the ordinary graph checks.
+                if (
+                    not (cache or reuse or proxy or guard_results)
+                    and len(nodes) == 1
+                    and nodes[0].op == "source"
+                    and nodes[0].source
+                    and nodes[0].source.lower().endswith(".png")
+                    and c.speed == "1"
+                    and not c.ramp
+                    and 65536 <= size[0] * size[1] <= 4096**2
+                ):
+                    ready = pending.pop((c.id, f), None)
+                    if not pending and f + 1 < c.first + c.end - c.start:
+                        path = assets.path(nodes[0].source, f + 1)
+                        pending[c.id, f + 1] = (path, reader.submit(read, path))
+                    image = graph(nodes, assets, f, size, proxy, backend, pending=ready)
+                else:
+                    image = graph(nodes, assets, f, size, proxy, backend)
                 if use_metal(image):
                     metal.save(dest, image)
                 else:
-                    save_exr(dest, image)
+                    verified = save_exr(dest, image)
 
             if not cache:
-                return read(assets.build(name, deps, produce))
+                path = assets.build(name, deps, produce)
+                if verified is not None:
+                    return verified if straight else verified.astype("f")
+                return read(path)
             key = fingerprint(deps)
             dest = work / name
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -136,8 +175,23 @@ def run(
         unexpected = []
         previous = None
         metal_frames = 0
+        copied = 0
         for frame, active in edit.picture_frames():
-            p = compose(active, frame, fetch)
+            # An unchanged, just-verified CPU shot already has the exact master
+            # representation. Never share writable inodes, or trust reused EXRs.
+            straight = (
+                backend == "cpu"
+                and not guard_results
+                and not cache
+                and not reuse
+                and _straight_cut(edit, active, frame)
+            )
+            if straight:
+                clip = active[0]
+                source_frame = clip.source_frame(frame)
+                p = fetch(clip, source_frame, straight=True)
+            else:
+                p = compose(active, frame, fetch)
             if edit.grade:
                 p = graph(edit.grade, assets, frame, size, proxy, backend, p)
             for t in edit.titles:
@@ -147,7 +201,20 @@ def run(
                     )
                     p = blend(p, layer, 1, over=True)
             dest = work / f"master/frame-{frame:06}.exr"
-            if use_metal(p) and (previous is None or previous.flags.c_contiguous):
+            if straight and p.dtype == "e":
+                name = f"shots/{clip.id}/frame-{source_frame:06}.exr"
+                copyfile(work / name, dest)
+                digest = sha256(dest)
+                if digest != assets.outputs[name]["sha256"]:
+                    raise ValueError("Changed shot during master copy")
+                assets.outputs[str(dest.relative_to(work))] = dict(sha256=digest)
+                half = p
+                # The edit consumes the decoded, already rounded shot.
+                outside_sdr, transparent = count_pixels(half.astype("f"), half)
+                black = black_frame(half)
+                repeat = same_frame(half, previous)
+                copied += 1
+            elif use_metal(p) and (previous is None or previous.flags.c_contiguous):
                 half, outside_sdr, transparent, black, repeat = metal.save(dest, p, previous)
                 metal_frames += 1
             else:
@@ -182,6 +249,7 @@ def run(
             version="astrally.finish/1",
             certified=False,
             device=device,
+            **({"straight_copies": copied} if copied else {}),
             **({"lispect_metal_frames": metal_frames} if backend == "metal" else {}),
             proxy=proxy,
             size=size,

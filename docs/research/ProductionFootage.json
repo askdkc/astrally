@@ -1,0 +1,208 @@
+{
+  "fixture": "SkyChime Mirror Court",
+  "date": "2026-12-21",
+  "hardware": "Apple M6, 32 GiB",
+  "python": "3.12.14",
+  "ffmpeg": "ffmpeg version 9.1 Copyright (c) 2000-2026 the FFmpeg developers",
+  "source_sha256": "edd8aa090f1a4e950fa09ce0d40ed980918e98b6c9f136e372d296193d7f8289",
+  "recipe_sha256": "80b2db1e8780552c2ee7d09c04394d8b87fb87f479c31906afce3658acdbe6dc",
+  "fps": 24,
+  "frames": 380,
+  "size": [
+    1920,
+    1080
+  ],
+  "audio_samples": 760000,
+  "full": {
+    "old": {
+      "pins": 0.3479882079991512,
+      "shoot.py": 59.54094116704073,
+      "source/expose.py": 12.356645833991934,
+      "assemble": 0.03604650002671406,
+      "source_ending": 10.44379733299138,
+      "wall": 246.44709654100006,
+      "render": 99.04623199999332,
+      "encode": 35.079904499987606,
+      "verify": 29.475858458026778,
+      "matched_outputs": 766,
+      "encoded_sha256": "53595753ae6eaf1aaff1f203ac77dc98c55cf176b658d4fe01d41350e052202d"
+    },
+    "new": {
+      "pins": 0.29362424998544157,
+      "shoot.py": 42.66671429097187,
+      "source/expose.py": 9.59844295802759,
+      "assemble": 0.036687291983980685,
+      "source_ending": 3.451456833980046,
+      "wall": 107.83742654195521,
+      "render": 13.67955191701185,
+      "encode": 25.10629158397205,
+      "verify": 12.882294124981854,
+      "matched_outputs": 766,
+      "encoded_sha256": "53595753ae6eaf1aaff1f203ac77dc98c55cf176b658d4fe01d41350e052202d"
+    }
+  },
+  "finish_only": {
+    "old": {
+      "render": 116.08371108298888,
+      "encode": 40.61771470902022,
+      "verify": 30.800393917015754,
+      "total": 187.50181970902486
+    },
+    "new": {
+      "render": 14.076509583042935,
+      "encode": 26.132511708012316,
+      "verify": 15.083768208045512,
+      "total": 55.29278949910076
+    }
+  },
+  "excerpt_156_179": {
+    "seconds": {
+      "old": [
+        14.51084916695254,
+        13.870427915942855,
+        12.737828999990597,
+        12.614757458039094,
+        12.590912584098987
+      ],
+      "new": [
+        6.210134667053353,
+        6.3941652499488555,
+        5.812355292029679,
+        5.821497666009236,
+        5.910146416979842
+      ]
+    },
+    "medians": {
+      "old": 12.737828999990597,
+      "new": 5.910146416979842
+    },
+    "speedup": 2.155247620159601
+  },
+  "quality": {
+    "h264": {
+      "bytes": 54965397,
+      "codec": "h264",
+      "frames": 380,
+      "fps": "24",
+      "pixel": "yuv420p",
+      "profile": "High",
+      "audio": "aac",
+      "samples": 760000,
+      "padding": 0,
+      "sha256": "53595753ae6eaf1aaff1f203ac77dc98c55cf176b658d4fe01d41350e052202d",
+      "quality": {
+        "frames": 380,
+        "rgb_mse": 0.0001605168064616859,
+        "rgb_psnr_db": 37.944794892936955,
+        "worst_frame": 199,
+        "temporal_mse": 0.00027329143387524514,
+        "worst_change_end": 156
+      },
+      "comparison": {
+        "sha256": "53595753ae6eaf1aaff1f203ac77dc98c55cf176b658d4fe01d41350e052202d",
+        "source": {
+          "file": "../sky-duet/R29.mp4",
+          "sha256": "edd8aa090f1a4e950fa09ce0d40ed980918e98b6c9f136e372d296193d7f8289"
+        },
+        "decoded_count": 380,
+        "worst_unfaded": {
+          "frame": 146,
+          "source": 2496,
+          "source_ssim": 0.9679744142242444,
+          "fade": false,
+          "rgb_change": 19.572865869341562,
+          "mean": 146.73302469135803
+        },
+        "below_95": [
+          365,
+          366,
+          367,
+          368,
+          369,
+          370,
+          371,
+          372,
+          373,
+          374,
+          375,
+          376,
+          377,
+          378,
+          379
+        ],
+        "black": [
+          379
+        ],
+        "repeat": [],
+        "audio_offsets_samples": [
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "h264-444": {
+      "bytes": 91810558,
+      "codec": "h264",
+      "frames": 380,
+      "fps": "24",
+      "pixel": "yuv444p10le",
+      "profile": "High 4:4:4 Predictive",
+      "audio": "aac",
+      "samples": 760000,
+      "padding": 0,
+      "sha256": "b899b114b52629960c79c1e0ea012e5b35bcd3e19aa7138508e6e09a20ec29e7",
+      "quality": {
+        "frames": 380,
+        "rgb_mse": 8.002668739938777e-05,
+        "rgb_psnr_db": 40.967651597890566,
+        "worst_frame": 237,
+        "temporal_mse": 0.00013838929812559584,
+        "worst_change_end": 248
+      },
+      "comparison": {
+        "sha256": "b899b114b52629960c79c1e0ea012e5b35bcd3e19aa7138508e6e09a20ec29e7",
+        "source": {
+          "file": "../sky-duet/R29.mp4",
+          "sha256": "edd8aa090f1a4e950fa09ce0d40ed980918e98b6c9f136e372d296193d7f8289"
+        },
+        "decoded_count": 380,
+        "worst_unfaded": {
+          "frame": 145,
+          "source": 2495,
+          "source_ssim": 0.9686252924486842,
+          "fade": false,
+          "rgb_change": 22.009848251028806,
+          "mean": 147.13373392489711
+        },
+        "below_95": [
+          366,
+          367,
+          368,
+          369,
+          370,
+          371,
+          372,
+          373,
+          374,
+          375,
+          376,
+          377,
+          378,
+          379
+        ],
+        "black": [
+          379
+        ],
+        "repeat": [],
+        "audio_offsets_samples": [
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  }
+}

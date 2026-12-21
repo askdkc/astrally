@@ -16,6 +16,7 @@ def library():
             lib = ct.CDLL(str(binary))
         n, i, f, p = ct.c_size_t, ct.c_int, ct.c_float, ct.c_void_p
         lib.decode8.argtypes = lib.decode16.argtypes = [n, i, p, p, p, p]
+        lib.pack_sdr.argtypes = [n, p, p, p, i, p]
         lib.blend_layers.argtypes = [n, p, p, f, f, i, p]
         lib.layer_write.argtypes = [n, i, p, ct.c_uint32, f, p, p, p, p, p]
         lib.layer_history.argtypes = [n, i, i, p, ct.c_uint32, p, p, p, p, p]
@@ -136,3 +137,37 @@ def add(passes, mask, obj, z, transform):
             passes.invalid.ctypes.data,
         )
     return True
+
+
+@cache
+def _display_tables():
+    from astrally.finish.composite import display
+
+    values = np.arange(15361, dtype=np.uint16).view(np.float16).astype(np.float32)
+    return tuple(np.rint(a * 65535).astype("<u2") for a in (display(values), values))
+
+
+def pack_sdr(half, alpha):
+    """Match the display transform and rounding of linear half RGBA masters."""
+    if (
+        half.ndim != 3
+        or half.shape[2] != 4
+        or not _packed(half, half.shape, np.float16)
+        or (lib := library()) is None
+    ):
+        return None
+    rgb, opacity = _display_tables()
+    output = np.empty(half.shape, dtype="<u2")
+    status = lib.pack_sdr(
+        half.size // 4,
+        half.ctypes.data,
+        rgb.ctypes.data,
+        opacity.ctypes.data,
+        int(alpha),
+        output.ctypes.data,
+    )
+    if status == 2:
+        raise ValueError("Composite over an opaque background before encoding")
+    if status:
+        raise ValueError("Grade frame into SDR range before encoding")
+    return output.tobytes()

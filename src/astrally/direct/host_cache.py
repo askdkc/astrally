@@ -13,6 +13,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Literal
 
+from astrally.lispect import runtime_dir
 from astrally.movie.project import fingerprint, sha256
 
 
@@ -46,12 +47,15 @@ def compiled_host(
         "finish_counts",
         "finish_lispect",
         "finish_metal",
+        "plate_metal",
+        "depth_metal",
         "edge_metal",
         "temporal_parts",
         "muse_rgb",
         "review_pixels",
         "mesh_scan",
         "cel_paint",
+        "manga",
         "motion_scan",
         "placements",
         "mesh_check",
@@ -72,12 +76,15 @@ def compiled_host(
         "finish_counts",
         "finish_lispect",
         "finish_metal",
+        "plate_metal",
+        "depth_metal",
         "edge_metal",
         "temporal_parts",
         "muse_rgb",
         "review_pixels",
         "mesh_scan",
         "cel_paint",
+        "manga",
         "motion_scan",
         "placements",
         "mesh_check",
@@ -115,6 +122,7 @@ def compiled_host(
         "review_pixels",
         "mesh_scan",
         "cel_paint",
+        "manga",
         "motion_scan",
         "placements",
         "mesh_check",
@@ -124,6 +132,10 @@ def compiled_host(
     kernels = ()
     if name == "finish_metal":
         kernels = tuple(source.with_name(k + ".lisp") for k in ("finish_range", "finish_check"))
+    elif name == "depth_metal":
+        kernels = (source.with_name("depth_tiles.lisp"),)
+    elif name == "plate_metal":
+        kernels = (source.with_name("sdr_guard.lisp"),)
     elif name == "edge_metal":
         kernels = (source.with_name("edge_min.lisp"),)
     if name == "finish_lispect" or name in bridges or kernels:
@@ -138,17 +150,23 @@ def compiled_host(
             raise RuntimeError("Lispect unavailable")
         exe = Path(tool).resolve()
         # The standalone compiler needs its matching runtime. The Cargo CLI embeds it.
-        runtime = os.getenv("LISPECT_RUNTIME_DIR")
-        header = (Path(runtime) if runtime else exe.parent.parent.parent / "compiler") / "lispect.h"
+        runtime = runtime_dir(exe)
+        header = runtime / "lispect.h" if runtime else None
         env = os.environ.copy()
         dependencies.append(sha256(exe))
-        if header.is_file():
+        if header and header.is_file():
             env["LISPECT_RUNTIME_DIR"] = str(header.parent.resolve())
             dependencies.append(sha256(header))
+            # A release wrapper can remain unchanged while its compiler is upgraded.
+            compiler = exe.parent / "target" / "arm64" / "lispect"
+            if compiler.is_file():
+                dependencies.append(sha256(compiler))
         clang = shutil.which("clang")
         if clang:
             dependencies.extend([clang, Path(clang).stat().st_mtime_ns])
         if kernels:
+            if not header:
+                raise RuntimeError("Set LISPECT_RUNTIME_DIR to the Lispect compiler directory")
             metal = header.with_name("lispect-metal.h").resolve()
             if not metal.is_file():
                 raise RuntimeError("Set LISPECT_RUNTIME_DIR to the Lispect compiler directory")
@@ -172,7 +190,7 @@ def compiled_host(
                 if sys.platform == "darwin":
                     flags.extend(["-undefined", "dynamic_lookup"])
                 dependencies.extend([sys.version, sysconfig.get_config_var("SOABI")])
-            if header.is_file():
+            if header and header.is_file():
                 flags.extend(["-I", str(header.parent.resolve())])
             dependencies.extend([emit, sha256(bridge)])
         else:
