@@ -38,7 +38,9 @@ def test_skill_links_and_all_recipes_reachable() -> None:
     assert list(cards) == ids
     sources = "\n".join(card["sources"] for card in cards.values())
     posts = re.findall(r"\[@(\w+)\]\(https://x.com/(\w+)/status/(\d+)\)", sources)
-    assert len({post for _, _, post in posts}) == 43
+    assert len({post for _, _, post in posts}) == 44
+    airfield = "https://x.com/YuukiM0rita/status/2133548265010278548"
+    assert airfield in cards["unreal-background"]["sources"]
     assert all(label == handle for label, handle, _ in posts)
     recipes = re.findall(
         r"/blob/([0-9a-f]{40})/skills/gpt-6-3-astra-cases/recipes/([a-z0-9-]+)\.md", sources
@@ -51,6 +53,11 @@ def test_skill_links_and_all_recipes_reachable() -> None:
 @pytest.mark.parametrize(
     ("query", "first"),
     [
+        ("Unreal Engine realistic background", "unreal-background"),
+        ("ＵＥ５で動き続ける飛行場", "unreal-background"),
+        ("UEで空港の背景", "unreal-background"),
+        ("Unreal city environment", "unreal-background"),
+        ("@YuukiM0rita", "unreal-background"),
         ("Three.js station signs flicker", "route"),
         ("Z fighting and flickering panels", "route"),
         ("@norio", "route"),

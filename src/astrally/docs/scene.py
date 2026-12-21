@@ -8,10 +8,32 @@ import re
 import sys
 import unicodedata
 from dataclasses import dataclass
+from pathlib import Path
 
 from astrally.docs.astra import matches_cue
-from astrally.docs.production import production_root
+from astrally.docs.production import PROMPTS, production_root
 from astrally.production.color_quality import recommendations
+
+UNREAL_CUES = ("Unreal", "Unreal-Engine", "UE", "UE5", "アンリアルエンジン")
+BACKGROUND_CUES = (
+    "background",
+    "backgrounds",
+    "environment",
+    "environments",
+    "landscape",
+    "walkthrough",
+    "airfield",
+    "airport",
+    "city",
+    "背景",
+    "環境",
+    "風景",
+    "景観",
+    "街並み",
+    "飛行場",
+    "空港",
+    "ウォークスルー",
+)
 
 RIG_CUES = (
     "リグ",
@@ -78,11 +100,14 @@ class Genre:
     body: str
 
 
-def _reference(skill: str, name: str) -> str:
-    path = production_root() / ".agents" / "skills" / skill / "references" / name
+def _read_guide(path: Path) -> str:
     if path.resolve() != path:
         raise ValueError(f"Linked scene reference: {path}")
     return path.read_text(encoding="utf-8").strip()
+
+
+def _reference(skill: str, name: str) -> str:
+    return _read_guide(production_root() / ".agents" / "skills" / skill / "references" / name)
 
 
 def catalog() -> dict[str, Genre]:
@@ -126,6 +151,7 @@ def scene_skills(shots: dict[str, str], genres: list[str] | None = None) -> dict
     selections = {}
     applications = {}
     rig_shots = []
+    unreal_shots = []
     vfx = {}
     for shot, direction in shots.items():
         text = unicodedata.normalize("NFKC", direction).casefold()
@@ -133,6 +159,10 @@ def scene_skills(shots: dict[str, str], genres: list[str] | None = None) -> dict
         selected = explicit or _select(entries, text)
         if any(matches_cue(cue, text) for cue in RIG_CUES):
             rig_shots.append(shot)
+        if any(matches_cue(cue, text) for cue in UNREAL_CUES) and any(
+            matches_cue(cue, text) for cue in BACKGROUND_CUES
+        ):
+            unreal_shots.append(shot)
         selections[shot] = selected
         for key in selected:
             entry = entries[key]
@@ -154,6 +184,13 @@ def scene_skills(shots: dict[str, str], genres: list[str] | None = None) -> dict
             "shots": rig_shots,
             "guide": _reference("astrally-rigging", "performance.md"),
         }
+    if unreal_shots:
+        guide = production_root() / "docs" / PROMPTS["unreal-background"]
+        result["unreal_background"] = {
+            "skill": "astrally-environment-production",
+            "shots": unreal_shots,
+            "guide": _read_guide(guide),
+        }
     return result
 
 
@@ -166,8 +203,9 @@ def show(args: argparse.Namespace) -> int:
             candidates = result["vfx"]["shots"]["task"]["candidates"]
             output += "\n\nVFX候補　" + (" / ".join(candidates) or "絵から確認")
             output += "\n\n" + result["vfx"]["guide"]
-            if "rigging" in result:
-                output += "\n\n" + result["rigging"]["guide"]
+            for section in ("rigging", "unreal_background"):
+                if section in result:
+                    output += "\n\n" + result[section]["guide"]
         else:
             result = {key: entry.title for key, entry in catalog().items()}
             output = "\n".join(f"{key} — {title}" for key, title in result.items())

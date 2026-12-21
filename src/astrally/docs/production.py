@@ -9,6 +9,7 @@ from pathlib import Path
 
 PROMPTS = {
     "walkthrough": "PhotorealWalkthrough.md",
+    "unreal-background": "UnrealBackground.md",
     "camera": "CameraRequest.md",
     "face": "PortraitTurntablePrompt.md",
 }
@@ -145,7 +146,7 @@ def register(commands: argparse._SubParsersAction) -> None:
         nargs="?",
         choices=PROMPTS,
         default="walkthrough",
-        help="Walkthrough (default), Blender camera, or turntable portrait prompt",
+        help="Walkthrough (default), Unreal background, Blender camera or turntable portrait",
     )
     for command in (skills, prompts):
         command.add_argument("--path", action="store_true", help="Print file paths only")

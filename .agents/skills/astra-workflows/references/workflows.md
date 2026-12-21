@@ -1,6 +1,6 @@
 # Workflows from Astra cases
 
-The steps and tests below are local adaptations. Linked posts are credited via the [pinned collection](sources.md). Their claims are unverified. Each recipe link goes to the curator’s interpretation.
+The steps and tests below are local adaptations. Sources include the [pinned collection](sources.md) and directly supplied examples. Their claims are unverified. Each recipe link goes to the curator’s interpretation.
 
 ## settei
 
@@ -17,6 +17,22 @@ Cues · settei anime-character character-reference character-making character-cr
 **Repair** Keep missing views open. Resolve registration and version conflicts before changing form. Return a rejected master to design, repair projection errors on the shared model and recheck every affected view. Preserve the director's pending decisions.
 
 - [Character pack](../../japanimation-workflow/references/character-pack.md) · [modeling demonstration](https://x.com/manaimovie/status/2132791365281120381) — The eight sheets come from the supplied specification. The demonstration covers the modeling sequence.
+
+## unreal-background
+
+**Build a realistic Unreal Engine background that keeps moving off camera**
+
+Cues · Unreal-Engine Unreal-environment Unreal-city Unreal-walkthrough UE UE5 UE-background UE-walkthrough photoreal-background realistic-background autonomous-background computed-background airfield アンリアルエンジン 実写調背景 動き続ける背景 飛行場
+
+**Use** Consider Unreal Engine for an editable location with activity visible from multiple cameras or a walkthrough. Honor the requested engine, approved style and production gates.
+
+**Build** Read astrally_guide(name="unreal-background") or run `astrally docs prompts unreal-background`. Build near, middle and distant geometry at scale. Drive Blueprint actors, lights and sound from one world clock. Use the same level for the walkthrough and Sequencer.
+
+**Check** Follow one vehicle behind an occluder and across a cut. Compare its position, reflections and sound after playback, direct seek and reload. Inspect individual meshes at the closest approach and compare the Movie Render Queue preview with the matched live camera.
+
+**Repair** If a vehicle restarts, trace the time origin and visibility-dependent updates. If a silhouette breaks, replace the shared blockout and inspect every instance from both directions. Repeat the move on the saved revision.
+
+- [@YuukiM0rita](https://x.com/YuukiM0rita/status/2133548265010278548) — The author describes an autonomous airfield, a render with sound and a UE walkthrough, and flags rough individual assets. The implementation above is Astrally’s proposal.
 
 ## archive
 

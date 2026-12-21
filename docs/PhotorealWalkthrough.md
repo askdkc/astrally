@@ -2,6 +2,8 @@
 
 「新規制作」の【 】を置き換えるか、「初版の改善」に初版と編集可能なシーンを指定し、どちらにも[実写調CGの共通プロンプト](#実写調cgの共通プロンプト)を添えます。ブラウザで歩き回れる3Dワールドなど、動画以外の実写調CGにも共通プロンプトを使えます。アニメ調やゲーム調が意図された作品には適用しません。
 
+画面の外でも街や飛行場が動き続ける背景には、[Unreal Engine の制作依頼と検査手順](UnrealBackground.md)を共通プロンプトと併用できます。
+
 元映像のカメラを再現する場合や、絵と時刻を指定して撮影を任せる場合は、[Blenderの映像制作依頼](CameraRequest.md)を使います。[空撮と室内撮影の記入例](MovieWorkflow.md)も参照できます。
 
 「新規制作」と「初版の改善」は [@nana_ai_diary の投稿](https://x.com/nana_ai_diary/status/2131940146027303335)をもとにユーザーが提供した日本語版です。
@@ -11,6 +13,7 @@ Pythonパッケージには、この文書と制作スキルが含まれます�
 ```sh
 astrally docs prompts
 astrally docs prompts camera
+astrally docs prompts unreal-background
 astrally docs skills
 astrally docs skills astrally-cinematic-review
 ```

@@ -15,6 +15,7 @@ Choose a method by the hardest observable requirement in the brief. A similar su
 | Need | Cards |
 | --- | --- |
 | JAPANIMATION character design and repair | [settei](references/workflows.md#settei) |
+| Realistic backgrounds with autonomous activity | [unreal-background](references/workflows.md#unreal-background) |
 | Place, perspective and history | [archive](references/workflows.md#archive), [phases](references/workflows.md#phases), [route](references/workflows.md#route), [painting](references/workflows.md#painting) |
 | Lighting and perception | [light](references/workflows.md#light), [volume](references/workflows.md#volume), [illusion](references/workflows.md#illusion) |
 | Direction and timing | [edit](references/workflows.md#edit), [clock](references/workflows.md#clock), [sync](references/workflows.md#sync), [contact](references/workflows.md#contact) |

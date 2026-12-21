@@ -155,6 +155,13 @@ Apply the [shared photoreal prompt](../../../docs/PhotorealWalkthrough.md#実写
 to new scenes and revisions, including interactive worlds. Preserve the approved
 style for stylized work.
 
+For a realistic background that keeps running off camera, consider the
+[Unreal Engine workflow](../../../docs/UnrealBackground.md) in environment
+production. Read `scene_skills.unreal_background` when present or run
+`astrally docs prompts unreal-background`. Treat it as an option within
+the approved engine and art direction. Verify one moving actor across a
+camera cut and a reload before dressing the rest of the level.
+
 1. Render in HDR to retain detail in highlights and shadows. Use global
    illumination (GI) for bounced light. Compare against direct light alone at
    fixed exposure to check shadow detail and color bleeding.

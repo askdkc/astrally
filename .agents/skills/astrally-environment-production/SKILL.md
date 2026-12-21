@@ -1,6 +1,6 @@
 ---
 name: astrally-environment-production
-description: Build or improve an editable, cinematic 3D environment, walkable scene, or multiple states of the same location in Astrally. Use for coherent architecture, lighting, material aging, reflections, atmosphere, or shot continuity. Includes Japanese prompts for photoreal Blender Cycles and AgX walkthroughs and for refining an existing cut (実写風ウォークスルー、初版の改善).
+description: Build or improve an editable, cinematic 3D environment, walkable scene, or multiple states of the same location in Astrally. Use for coherent architecture, lighting, material aging, reflections, atmosphere, or shot continuity. Includes Unreal Engine backgrounds with autonomous motion and Japanese prompts for photoreal Blender Cycles and AgX walkthroughs and for refining an existing cut (実写風ウォークスルー、初版の改善).
 ---
 
 # Astrally: environment production
@@ -13,6 +13,13 @@ Choose the workflow by source before blocking: for rebuilding a filmed location,
 use [measured footage reconstruction](../astrally-blender-anything/SKILL.md).
 For an original city, town, harbor or landscape, use
 [cinematic landscape production](../astrally-cinematic-landscapes/SKILL.md).
+
+For a UE5 background, use [Unreal Engine background production](../../../docs/UnrealBackground.md)
+or `astrally_guide(name="unreal-background")`. Keep one level for walking and
+filming. Evaluate activity from world time even when an actor leaves the frame.
+Check the nearest asset in isolation, then compare the same occlusion and reveal
+in Sequencer and Movie Render Queue. Record unavailable features and preserve
+the approved engine, editable masters, shot camera and review requirements.
 
 1. **Lock the intent before dressing.** Write three observable visual targets and pick a hero viewpoint, a moving route and a stress angle. Separate observed cues from designed/inferred geometry. Record camera pose/projection, timing, display transform, references and asset provenance. Reserve any unused source views before tuning. When a photo is the target, solve framing and vanishing lines before fitting shapes; do not compensate for camera error with geometry.
 2. **Build reusable scene structure.** Separate metric/blockout geometry, protected circulation and landmarks, state-specific dressing, lights, and post. Name assemblies by role. Establish cross-section, human scale, silhouette, foreground/midground/background and contact before high-frequency detail. Toggle the variants from one scene source rather than generating unrelated scenes; preserve agreed boundaries and camera path through the variants. Purposeful changes such as a collapsed roof get an explicit exception, not a looser global tolerance.

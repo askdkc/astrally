@@ -610,6 +610,10 @@ def test_stdio(tmp_path):
             assert summary["route"] == {k: card[k] for k in ("title", "build", "check", "repair")}
             full = await call("astrally_plan", ids=["route"], full=True)
             assert json.loads(full) == {"route": card}
+            plan = json.loads(await call("astrally_plan", brief="UE5 airfield walkthrough"))
+            assert "unreal-background" in plan
+            guide = await call("astrally_guide", name="unreal-background")
+            assert guide == (production_root() / "docs/UnrealBackground.md").read_text()
             assert (await client.call_tool("astrally_plan", {"ids": ["route", "invalid"]})).isError
             assert (await client.call_tool("astrally_guide", {"name": "../private"})).isError
             skill = "astrally-image-board"
