@@ -66,6 +66,7 @@ GUIDES = [
     "SurfaceHairBSDF",
     "SurfaceProduction",
     "ThreadFitContact",
+    "UniMateMotion",
     "UnrealBackground",
     "Upscale",
     "VoicePreview",

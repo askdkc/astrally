@@ -166,6 +166,24 @@ assert len(items[0].instance_collection.objects) == 2
     assert sha256(master) == before
 
 
+def test_unimate_keeps_blender_ownership_and_other_handoffs():
+    parts = {
+        "actor": {"kind": "character", "authoring": "humanoit", "performance": "unimate"},
+        "wings": {"kind": "rig", "performance": "unimate"},
+        "plain": {"kind": "rig"},
+    }
+    result = creation.plan(Creation(version="astrally.creation/1", parts=parts))["parts"]
+    assert result["actor"]["handoff"]["authoring"] == "Humanoit"
+    assert "performance" not in result["plain"]
+    for name in ("actor", "wings"):
+        assert result[name]["geometry"] == "Blender"
+        motion = result[name]["performance"]
+        assert motion["source"] == "UniMate"
+        assert motion["released_weights"] == "CC BY-NC 4.0"
+        assert motion["status"] == "review_required"
+        assert any("unimate-check" in step for step in motion["steps"])
+
+
 def test_humanoit_and_performance_handoff_is_operational_plan():
     recipe = Creation(version="astrally.creation/1", parts={
         "actor": {"kind": "character", "authoring": "humanoit"},
@@ -186,6 +204,9 @@ def test_humanoit_and_performance_handoff_is_operational_plan():
     {"kind": "architecture", "authoring": "humanoit"},
     {"kind": "cloth", "authoring": "humanoit-hands"},
     {"kind": "prop", "performance": "dialogue-cues"},
+    {"kind": "face", "performance": "unimate"},
+    {"kind": "prop", "performance": "unimate"},
+    {"kind": "shot", "performance": "unimate"},
 ])
 def test_component_handoffs_reject_incompatible_routes(row):
     with pytest.raises(ValueError):

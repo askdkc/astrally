@@ -20,6 +20,10 @@
 承認済みの身体やリグは保存済みのマスターを再利用する。
 体・顔・毛束・衣装をHumanoitで作る場合は[Humanoit→Blenderの制作ルート](HumanoitCharacterWorkflow.md)を選べる。
 手の造形やポーズをHumanoitで作る場合は、[両手のリグ付きGLBの取り込み](HumanoitHands.md)を使う。
+原画・モデル・適合・リグの承認後、人物・動物・多関節の小道具の動作案には
+[UniMate の骨格モーション生成](UniMateMotion.md)を選べる。公開重みは CC BY-NC 4.0。
+`character` または `rig` に `"performance": "unimate"` を指定すると、計画に検査と引き継ぎ手順が加わる。
+生成は別環境で行い、Blender 正本のコピーに動作だけを移して比較する。
 
 ## 背景を複数の視点から確認する
 

@@ -677,11 +677,13 @@ def main() -> int:
     from astrally.production.output_check import register as register_output_check
     from astrally.production.upscale import register as register_upscale
     from astrally.surface.cli import register as register_surface
+    from astrally.unimate import register as register_unimate
 
     register_creation(subparsers)
     register_model(subparsers)
     register_world(subparsers)
     register_humanoit(subparsers)
+    register_unimate(subparsers)
     register_hand(subparsers)
     register_catalog(subparsers)
     register_surface(subparsers)

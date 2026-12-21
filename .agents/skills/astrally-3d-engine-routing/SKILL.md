@@ -19,6 +19,7 @@ building. See the [recipe and checks](../../../docs/3D-CREATION-WORKFLOW.md).
 | Hero vehicle body, face, body, hair, garments, foliage, terrain | Blender | Approved shapes from opposing views, deformation and silhouette |
 | Optional Humanoit character, face, groom, clothing or rig | [Pinned source and GLB → Blender](../../../docs/HumanoitCharacterWorkflow.md) | Preserved export channels, rig, materials and held-out views; no auto-approval |
 | Hands authored in Humanoit | [Humanoit GLB → editable Blender](../../../docs/HumanoitHands.md) | Reopened finger deformation, opposite-hand isolation, art and grip review |
+| Optional motion on an approved character or rig | [UniMate → Blender action](../../../docs/UniMateMotion.md) via `"performance": "unimate"` | Check rights (released weights are CC BY-NC 4.0), canonical pose, joint order, timing and contacts on a copy |
 | Rig, fluids, volumes, FX, camera, lights and motion | Blender | Playback, occlusion, contacts and temporal stability |
 
 For each part in `surface_plan`, [assign detail at the closest framing](../../../docs/3D-CREATION-WORKFLOW.md#形状と質感を分けて設計する).

@@ -53,6 +53,9 @@ def test_skill_links_and_all_recipes_reachable() -> None:
 @pytest.mark.parametrize(
     ("query", "first"),
     [
+        ("UniMate text-to-motion for a rig", "unimate"),
+        ("ＵｎｉＭａｔｅで骨格モーション生成", "unimate"),
+        ("テキストからモーションを作る", "unimate"),
         ("Unreal Engine realistic background", "unreal-background"),
         ("ＵＥ５で動き続ける飛行場", "unreal-background"),
         ("UEで空港の背景", "unreal-background"),

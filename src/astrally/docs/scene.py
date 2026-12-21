@@ -151,13 +151,17 @@ def scene_skills(shots: dict[str, str], genres: list[str] | None = None) -> dict
     selections = {}
     applications = {}
     rig_shots = []
+    unimate_shots = []
     unreal_shots = []
     vfx = {}
     for shot, direction in shots.items():
         text = unicodedata.normalize("NFKC", direction).casefold()
         vfx[shot] = _vfx(text)
         selected = explicit or _select(entries, text)
-        if any(matches_cue(cue, text) for cue in RIG_CUES):
+        unimate = matches_cue("unimate", text)
+        if unimate:
+            unimate_shots.append(shot)
+        if unimate or any(matches_cue(cue, text) for cue in RIG_CUES):
             rig_shots.append(shot)
         if any(matches_cue(cue, text) for cue in UNREAL_CUES) and any(
             matches_cue(cue, text) for cue in BACKGROUND_CUES
@@ -184,6 +188,12 @@ def scene_skills(shots: dict[str, str], genres: list[str] | None = None) -> dict
             "shots": rig_shots,
             "guide": _reference("astrally-rigging", "performance.md"),
         }
+    if unimate_shots:
+        result["unimate"] = {
+            "skill": "astrally-rigging",
+            "shots": unimate_shots,
+            "guide": _read_guide(production_root() / "docs" / PROMPTS["unimate"]),
+        }
     if unreal_shots:
         guide = production_root() / "docs" / PROMPTS["unreal-background"]
         result["unreal_background"] = {
@@ -203,7 +213,7 @@ def show(args: argparse.Namespace) -> int:
             candidates = result["vfx"]["shots"]["task"]["candidates"]
             output += "\n\nVFX候補　" + (" / ".join(candidates) or "絵から確認")
             output += "\n\n" + result["vfx"]["guide"]
-            for section in ("rigging", "unreal_background"):
+            for section in ("rigging", "unimate", "unreal_background"):
                 if section in result:
                     output += "\n\n" + result[section]["guide"]
         else:

@@ -614,6 +614,10 @@ def test_stdio(tmp_path):
             assert "unreal-background" in plan
             guide = await call("astrally_guide", name="unreal-background")
             assert guide == (production_root() / "docs/UnrealBackground.md").read_text()
+            plan = json.loads(await call("astrally_plan", brief="UniMate text-to-motion"))
+            assert "CC BY-NC 4.0" in plan["unimate"]["build"]
+            guide = await call("astrally_guide", name="unimate")
+            assert guide == (production_root() / "docs/UniMateMotion.md").read_text()
             assert (await client.call_tool("astrally_plan", {"ids": ["route", "invalid"]})).isError
             assert (await client.call_tool("astrally_guide", {"name": "../private"})).isError
             skill = "astrally-image-board"
@@ -709,7 +713,10 @@ def test_batch_scope_and_pins(tmp_path):
         json.dumps(
             {
                 "version": "astrally.creation/1",
-                "parts": {"base": {"kind": "prop"}, "hero": {"kind": "character"}},
+                "parts": {
+                    "base": {"kind": "prop"},
+                    "hero": {"kind": "character", "performance": "unimate"},
+                },
             }
         )
     )
@@ -719,6 +726,7 @@ def test_batch_scope_and_pins(tmp_path):
     world, plan = result["results"]
     assert world["technical_only"] and world["shots"] == 2
     assert plan["parts"]["hero"]["geometry"] == "Blender"
+    assert plan["parts"]["hero"]["performance"]["source"] == "UniMate"
     assert plan["parts"]["base"]["geometry"] == "Sculta"
     (tmp_path / "world/banner.jpg").write_bytes(b"changed")
     (tmp_path / "linked.json").symlink_to(parts)

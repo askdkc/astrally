@@ -18,6 +18,22 @@ Cues · settei anime-character character-reference character-making character-cr
 
 - [Character pack](../../japanimation-workflow/references/character-pack.md) · [modeling demonstration](https://x.com/manaimovie/status/2132791365281120381) — The eight sheets come from the supplied specification. The demonstration covers the modeling sequence.
 
+## unimate
+
+**Try UniMate motion on an approved character, animal or articulated object**
+
+Cues · text-to-motion text-to-animation skeletal-motion rig_preprocess UniML3D テキストからモーション 骨格モーション生成
+
+**Use** Generate action candidates after artwork, model, fit and rig approval. Keep the Blender rig and its existing actions editable.
+
+**Build** Read astrally_guide(name="unimate") or `astrally docs prompts unimate`. Check rights first (released weights are CC BY-NC 4.0). Export a single rig on a copy, review joint labels and facing, then sample a short action in a fresh directory.
+
+**Check** Run `astrally unimate-check` on the samples and canonical GLB. Compare protected poses, root travel, ground contacts and turns on a reopened Blender copy at shot cadence.
+
+**Repair** For reversed travel or swapped limbs, correct facing or labels and rebuild from the same export. For sliding, check scale, timing and root transforms before changing contact keys. Keep acceptance pending.
+
+- [UniMate](https://github.com/Friedrich-M/UniMate) · [Custom rigs](https://github.com/Friedrich-M/UniMate/tree/main/data_process/rig_preprocess) · [Model card](https://huggingface.co/Linzhan/UniMate)
+
 ## unreal-background
 
 **Build a realistic Unreal Engine background that keeps moving off camera**

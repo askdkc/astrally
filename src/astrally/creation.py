@@ -48,7 +48,7 @@ class Component(Record):
     source: Text | None = None
     objects: list[Text] = Field(default_factory=list)
     authoring: Literal["humanoit", "humanoit-hands"] | None = None
-    performance: Literal["dialogue-cues"] | None = None
+    performance: Literal["dialogue-cues", "unimate"] | None = None
     positions_m: list[Position] = Field(default_factory=list)
     size_m: Annotated[list[Extent], Field(min_length=3, max_length=3)] | None = None
     tolerance_m: Extent = 0.0001
@@ -65,7 +65,9 @@ class Component(Record):
             raise ValueError("Humanoit is a character authoring route")
         if self.authoring == "humanoit-hands" and self.kind not in {"character", "rig"}:
             raise ValueError("The Humanoit hand route requires a character or rig")
-        if self.performance and self.kind not in DIALOGUE_PARTS:
+        if self.performance == "unimate" and self.kind not in {"character", "rig"}:
+            raise ValueError("UniMate motion requires a character or rig")
+        if self.performance == "dialogue-cues" and self.kind not in DIALOGUE_PARTS:
             raise ValueError("Dialogue cues require character, face, rig or shot ownership")
         if self.engine == "Blender":
             if (
@@ -117,7 +119,27 @@ def _part_plan(part: Component) -> dict:
             "status": "review_required",
             "guide": "docs/HumanoitCharacterWorkflow.md",
         }
-    if part.performance:
+    if part.performance == "unimate":
+        row["performance"] = {
+            "source": "UniMate",
+            "guide": "astrally docs prompts unimate",
+            "requires": "Approved artwork, model, fit and rig. Check asset and model terms first.",
+            "released_weights": "CC BY-NC 4.0",
+            "input": "Export one skinned armature from a copy of the Blender master",
+            "steps": (
+                "Run rig_preprocess with --annotate rule and review labels and facing",
+                "Build from the reviewed annotation and check the canonical pose",
+                "Sample into a new directory and run astrally unimate-check",
+                "Drive the canonical mesh and retarget the selected action on a Blender copy",
+            ),
+            "checks": (
+                "joint order and canonical frame",
+                "scale, axes, timing and root motion",
+                "protected poses, contacts, sliding and deformation through playback",
+            ),
+            "status": "review_required",
+        }
+    elif part.performance == "dialogue-cues":
         row["performance"] = {
             "source": "annotated dialogue and performance reference, not a video render backend",
             "separate_channels": (

@@ -69,6 +69,26 @@ def test_single_scene(direction, genre):
     assert catalog()[genre].body in result["applications"][genre]
 
 
+def test_unimate_guide_only_follows_named_shots_and_reaches_agent():
+    shots = {"a": "ＵｎｉＭａｔｅで歩く", "b": "IK rig", "c": "UniMate", "d": "unimated"}
+    report = scene_skills(shots, ["action"])
+    assert report["rigging"]["shots"] == ["a", "b", "c"]
+    assert report["unimate"]["shots"] == ["a", "c"]
+    assert "unimate" not in scene_skills({"s": "animate a rig"})
+    guide = run("docs", "prompts", "unimate")
+    assert guide.returncode == 0, guide.stderr
+    assert "unimate-check" in guide.stdout and "CC BY-NC 4.0" in guide.stdout
+    task = ("--task", "Use UniMate on the robot")
+    assert guide.stdout.strip() in run("docs", "scene", *task).stdout
+    echo = ("--", sys.executable, "-c", "import sys; print(sys.stdin.read())")
+    result = run("agent", "run", *task, *echo)
+    assert result.returncode == 0, result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["scene_skills"]["unimate"]["guide"] == guide.stdout.strip()
+    for name in ("astrally-cg-production", "astrally-3d-engine-routing", "astrally-rigging"):
+        assert "UniMateMotion.md" in payload["agent_context"]["skills"][name]
+
+
 def test_unreal_background_guidance_is_shot_scoped():
     shots = {
         "wide": "Unreal Engine background with fog",
