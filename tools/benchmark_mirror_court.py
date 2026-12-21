@@ -64,6 +64,57 @@ def enable_depth_scan(scene):
     )
 
 
+def enable_raw_handoff(scene):
+    """Hand the BGR8 render to the shutter pass without a PNG codec round trip."""
+    source = scene / "source"
+    orbit, expose = source / "orbit.py", source / "expose.py"
+    if sha256(expose) != "181452274c272d174b5b1c6cc8485eed2a78a9e4c5342275a6d46725d7d4cbb8":
+        raise ValueError("Review the new shutter inputs before changing scratch storage")
+    changes = [
+        (
+            orbit,
+            "assert cv.imwrite(str(out/'clean'/f'{f:03}.png'),im,[cv.IMWRITE_PNG_COMPRESSION,1])",
+            "np.save(out/'clean'/f'{f:03}.npy',im,allow_pickle=False)",
+        ),
+        (
+            expose,
+            "im=cv.imread(f'clean/{f:03}.png');dst=np.empty_like(im)",
+            "im=np.load(f'clean/{f:03}.npy',allow_pickle=False)\n"
+            " if im.dtype!=np.uint8 or im.shape!=(1080,1920,3) or not im.flags.c_contiguous:"
+            "raise ValueError('Invalid shutter input')\n dst=np.empty_like(im)",
+        ),
+    ]
+    for path, original, replacement in changes:
+        code = path.read_text()
+        if code.count(original) != 1:
+            raise ValueError("Unexpected scratch frame layout")
+        path.write_text(code.replace(original, replacement))
+
+
+def color_report(edit, job):
+    """Retain every exposure, including the intended fade, and 27 actual sRGB probes."""
+    from PIL import Image
+
+    from astrally.production.color_quality import report
+
+    paths = sorted((edit / "plates").glob("*/*.png"))
+    samples = []
+    for i in (0, 53, 146, 167, 199, 200, 237, 344, 378):
+        with Image.open(paths[i]) as image:
+            rgb = image.convert("RGB")
+            for x in (480, 960, 1440):
+                samples.append("#{:02X}{:02X}{:02X}".format(*rgb.getpixel((x, 540))))
+    result = {"swatches": report(swatches=samples)["swatches"]}
+    for kind, key in (("source", "input"), ("delivery", "output")):
+        frames = job["color_quality"][kind]["frames"]
+        if len(frames) != 380:
+            raise ValueError("Missing color evidence")
+        result[key] = [
+            [row[k] for k in ("visible", "true_black", "true_white", "any_255")] for row in frames
+        ]
+    return result
+
+
 def prepare(studio, project, root):
     stage = root / "sky-duet"
     scene = stage / "production/dance"
@@ -182,6 +233,7 @@ def benchmark(args, root):
     if args.metal:
         enable_metal_rim(scene)
         enable_depth_scan(scene)
+        enable_raw_handoff(scene)
     env = dict(
         os.environ,
         OPENBLAS_NUM_THREADS="1",
@@ -225,7 +277,11 @@ def benchmark(args, root):
         reference=project / "master",
         world=edit / "world.json",
         metal=args.metal,
+        color_device=args.color_quality,
     )
+    if args.color_quality:
+        colors = color_report(edit, job)
+        (args.out / "color.json").write_text(json.dumps(colors, indent=2))
     record("wall", start)
     if args.metal:
         calls = {f.name: float(f.read_text()) for f in (scene / "audit").glob("rim-*.txt")}
@@ -256,6 +312,7 @@ if __name__ == "__main__":
     parser.add_argument("--studio-python", type=Path, required=True)
     parser.add_argument("--source", type=Path, default=Path("src"))
     parser.add_argument("--legacy-schedule", action="store_true")
+    parser.add_argument("--color-quality", choices=("cpu", "metal"))
     parser.add_argument(
         "--metal", action="store_true", help="Use Metal rim lighting and display conversion"
     )

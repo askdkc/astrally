@@ -77,9 +77,33 @@ def _numpy_counts(rgba: bytes) -> tuple[int, ...]:
     )
 
 
-def counts(rgba: bytes) -> tuple[str, tuple[int, ...]]:
+@cache
+def _metal():
+    from astrally.direct.host_cache import compiled_host
+
+    with compiled_host("color_metal") as binary:
+        fn = ct.CDLL(str(binary)).color_metal
+    fn.argtypes = [ct.c_size_t, ct.c_void_p, ct.POINTER(ct.c_uint64)]
+    fn.restype = ct.c_int
+    return fn
+
+
+def _gpu_counts(n, pointer):
+    result = (ct.c_uint64 * 4)()
+    if _metal()(n, pointer, result):
+        raise RuntimeError("Lispect Metal color scan failed")
+    return "lispect-metal", tuple(result)
+
+
+def counts(rgba: bytes, *, device="cpu") -> tuple[str, tuple[int, ...]]:
     if not isinstance(rgba, bytes) or len(rgba) % 4:
         raise ValueError("Expected packed RGBA8 bytes")
+    if device == "metal":
+        if not 0 < len(rgba) // 4 <= 4096 * 2160:
+            raise ValueError("Metal color checks require 1 to 8,847,360 pixels")
+        return _gpu_counts(len(rgba) // 4, rgba)
+    if device != "cpu":
+        raise ValueError("Expected cpu or metal")
     lib = _library()
     if lib is None:
         return "numpy", _numpy_counts(rgba)
@@ -89,8 +113,8 @@ def counts(rgba: bytes) -> tuple[str, tuple[int, ...]]:
     return "lispect", tuple(result)
 
 
-def inspect_png(path: Path) -> dict:
-    """Count stored display codes. Reject implicit 16 to 8 bit conversion."""
+def _scan_png(path, device, decoded=None):
+    """Keep the same PNG admission checks when reusing a compositing decode."""
     from PIL import Image
 
     with path.open("rb") as stream:
@@ -109,7 +133,26 @@ def inspect_png(path: Path) -> dict:
         with Image.open(stream, formats=["PNG"]) as image:
             if image.size != (width, height) or image.is_animated:
                 raise ValueError("Use a single still PNG")
-            backend, (visible, black, white, ceiling) = counts(image.convert("RGBA").tobytes())
+            if decoded is None or "transparency" in image.info:
+                return width, height, counts(image.convert("RGBA").tobytes(), device=device)
+            import cv2
+            import numpy as np
+
+            if decoded.shape != (height, width, len(image.getbands())) or decoded.dtype != np.uint8:
+                raise ValueError("Color scan and source PNG disagree")
+            # The counters are symmetric in R,G,B. Alpha must remain the last byte.
+            pixels = (
+                cv2.cvtColor(decoded, cv2.COLOR_BGR2BGRA)
+                if image.mode == "RGB"
+                else np.ascontiguousarray(decoded)
+            )
+            if device == "metal":
+                return width, height, _gpu_counts(width * height, pixels.ctypes.data)
+            return width, height, counts(pixels.tobytes(), device=device)
+
+
+def frame_counts(width, height, measurements):
+    backend, (visible, black, white, ceiling) = measurements
     return dict(
         width=width,
         height=height,
@@ -122,7 +165,12 @@ def inspect_png(path: Path) -> dict:
     )
 
 
-def report(frame: Path | None = None, swatches: list[str] | None = None) -> dict:
+def inspect_png(path: Path, *, device="cpu", decoded=None) -> dict:
+    """Count stored display codes. Reject implicit 16 to 8 bit conversion."""
+    return frame_counts(*_scan_png(path, device, decoded))
+
+
+def report(frame: Path | None = None, swatches: list[str] | None = None, *, device="cpu") -> dict:
     result = {
         "version": "astrally.color-quality/1",
         "recommendations": recommendations(),
@@ -133,5 +181,5 @@ def report(frame: Path | None = None, swatches: list[str] | None = None) -> dict
             raise ValueError("Use 1 to 64 sRGB swatches")
         result["swatches"] = [swatch(value) for value in swatches]
     if frame is not None:
-        result["frame"] = inspect_png(frame)
+        result["frame"] = inspect_png(frame, device=device)
     return result

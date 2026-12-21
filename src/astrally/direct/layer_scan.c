@@ -81,3 +81,26 @@ int pack_sdr(size_t n, const uint16_t src[][4], const uint16_t *rgb,
     }
     return 0;
 }
+
+// Convert the display table, not an entire master, once per worker.
+int display_bytes(size_t n, const uint16_t *codes, uint8_t *out) {
+    for (size_t i=0; i<n; ++i) {
+        int64_t q;
+        if (lispect_call_display_byte(codes[i], &q)) return 1;
+        out[i] = (uint8_t)q;
+    }
+    return 0;
+}
+
+int pack_rgb8(size_t n, const uint16_t src[][4], const uint8_t *table, uint8_t dst[][4]) {
+    for (size_t i=0; i<n; ++i) {
+        if (src[i][3]!=15360) return 2;
+        for (int c=0; c<3; ++c) {
+            int64_t index;
+            if (lispect_call_sdr_index(src[i][c], &index) || index<0) return 1;
+            dst[i][c] = table[index];
+        }
+        dst[i][3]=255;
+    }
+    return 0;
+}

@@ -46,6 +46,12 @@ def register(sub):
             parser.add_argument("--changes", required=True, type=Path)
         if name in ("paint", "render"):
             parser.add_argument("--reuse", type=Path)
+        if name in ("render", "verify"):
+            parser.add_argument(
+                "--color-quality",
+                choices=("cpu", "metal"),
+                help="Count RGB8 endpoints on source PNGs (render) or decoded video (verify)",
+            )
         if name == "verify":
             parser.add_argument(
                 "--quality",
@@ -133,12 +139,20 @@ def main(args):
                 result = estimate(args.source, args.out, args.proxy, args.checkpoint)
             else:
                 result = run(
-                    args.source, args.out, args.reuse, args.proxy, args.device, args.checkpoint
+                    args.source,
+                    args.out,
+                    args.reuse,
+                    args.proxy,
+                    args.device,
+                    args.checkpoint,
+                    color_device=args.color_quality,
                 )
         elif args.operation == "verify":
             from .delivery import verify
 
-            result = verify(args.source, args.out, quality=args.quality)
+            result = verify(
+                args.source, args.out, quality=args.quality, color_device=args.color_quality
+            )
         elif args.operation in ("deliver", "encode"):
             from .delivery import candidate, run
 

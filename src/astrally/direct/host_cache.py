@@ -49,6 +49,7 @@ def compiled_host(
         "finish_metal",
         "plate_metal",
         "depth_metal",
+        "color_metal",
         "edge_metal",
         "temporal_parts",
         "muse_rgb",
@@ -79,6 +80,7 @@ def compiled_host(
         "finish_metal",
         "plate_metal",
         "depth_metal",
+        "color_metal",
         "edge_metal",
         "temporal_parts",
         "muse_rgb",
@@ -135,6 +137,8 @@ def compiled_host(
     kernels = ()
     if name == "finish_metal":
         kernels = tuple(source.with_name(k + ".lisp") for k in ("finish_range", "finish_check"))
+    elif name == "color_metal":
+        kernels = (source.with_name("color_endpoints.lisp"),)
     elif name == "depth_metal":
         kernels = (source.with_name("depth_tiles.lisp"),)
     elif name == "plate_metal":

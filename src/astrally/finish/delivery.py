@@ -50,9 +50,9 @@ def checked(take):
     check_delivery(take, source, report)
     if "subtitles.srt" in required:
         check_subtitles(take)
-    report["black_frames"] = [
-        x["frame"] for x in json.loads((take / "frames.json").read_bytes()) if x["black"]
-    ]
+    timeline = json.loads((take / "frames.json").read_bytes())
+    report["black_frames"] = [x["frame"] for x in timeline if x["black"]]
+    report["duplicate_frames"] = {x["frame"] for x in timeline if x.get("duplicate")}
     pcm = hashlib.sha256()
     with wave.open(str(take / "mix.wav"), "rb") as mix:
         while block := mix.readframes(48000):
@@ -92,14 +92,18 @@ def check_subtitles(take):
                 raise ValueError(f"Wrong {ext} subtitle timing")
 
 
-def _frames(take, job, alpha, *, metal=False, hashes_only=False):
+def _frames(take, job, alpha, *, metal=False, hashes_only=False, rgb8=False):
     """Overlap conversion, hashing and the ffmpeg pipe, in presentation order."""
     w, h = job["size"]
     # Bound decoded half, RGBA64 and byte copies on large masters.
     slots = max(1, min(3, (192 << 20) // (w * h * 32)))
 
     def prepare(i):
-        data = raw(take, i, w, h, alpha, metal=metal)
+        data = (
+            raw(take, i, w, h, alpha, metal=metal, rgb8=True)
+            if rgb8
+            else raw(take, i, w, h, alpha, metal=metal)
+        )
         digest = hashlib.sha256(data).hexdigest()
         return digest if hashes_only else (digest, data)
 
@@ -116,10 +120,13 @@ def _frames(take, job, alpha, *, metal=False, hashes_only=False):
 def encode(take, dest, job, p, hardware, *, metal=False):
     w, h = job["size"]
     rgb = p.pixel.startswith("gbr")
+    rgb8 = p.pixel == "gbrp"
     web = p.ext == "mp4"
     audio = ["-c:a", "aac", "-b:a", "320k"] if web else ["-c:a", "pcm_s24le"]
     codec = [p.encoder, *p.options.split()]
     if hardware:
+        if rgb8:
+            raise ValueError("RGB8 requires libx264rgb software encoding")
         if p.pixel == "gbrp12le":
             raise ValueError("The 12-bit RGB profile requires software encoding")
         if p.pixel == "yuv444p10le":
@@ -145,7 +152,7 @@ def encode(take, dest, job, p, hardware, *, metal=False):
         "-colorspace",
         "rgb",
         "-pixel_format",
-        "rgba64le",
+        "rgba" if rgb8 else "rgba64le",
         "-video_size",
         f"{w}x{h}",
         "-framerate",
@@ -165,7 +172,7 @@ def encode(take, dest, job, p, hardware, *, metal=False):
         "-threads:v",
         "4",
         "-pix_fmt",
-        p.pixel,
+        "bgr0" if rgb8 else p.pixel,
         "-color_primaries",
         "bt709",
         "-color_trc",
@@ -196,7 +203,7 @@ def encode(take, dest, job, p, hardware, *, metal=False):
     hashes = []
     with subprocess.Popen(args, stdin=subprocess.PIPE) as process:
         try:
-            for digest, data in _frames(take, job, p.alpha, metal=metal):
+            for digest, data in _frames(take, job, p.alpha, metal=metal, rgb8=rgb8):
                 hashes.append(digest)
                 process.stdin.write(data)
         finally:
@@ -260,13 +267,33 @@ def _probe(path, job, p):
     return video, expected, frames, samples, padding
 
 
-def inspect(path, job, p, hashes, *, quality_take=None):
+def inspect(path, job, p, hashes, *, quality_take=None, color_device=None):
     # Independently decode both streams while ffprobe checks the exact clock.
-    with TemporaryDirectory() as folder, ThreadPoolExecutor(max_workers=1) as probe:
+    colors = None
+    decode = None
+    if color_device:
+        from .color_audit import DisplayAudit, decoded_video
+
+        colors = DisplayAudit(job, p, color_device)
+    with TemporaryDirectory() as folder, ThreadPoolExecutor(max_workers=2) as probe:
         metadata = probe.submit(_probe, path, job, p)
+        # RGB8 verification already reads exactly the display samples we need.
+        # YUV delivery requires its own 8-bit conversion alongside RGBA64LE.
+        if colors and p.pixel != "gbrp":
+            decode = probe.submit(decoded_video, path, colors)
         audio_hash = Path(folder) / "audio.sha256"
-        quality = strict_decode(path, job, p, hashes, audio_hash, quality_take=quality_take)
+        quality = strict_decode(
+            path,
+            job,
+            p,
+            hashes,
+            audio_hash,
+            quality_take=quality_take,
+            colors=colors if p.pixel == "gbrp" else None,
+        )
         video, expected, frames, samples, padding = metadata.result()
+        if decode:
+            decode.result()
         if (
             expected == "pcm_s24le"
             and audio_hash.read_text().strip() != "SHA256=" + job["pcm_sha256"]
@@ -283,11 +310,14 @@ def inspect(path, job, p, hashes, *, quality_take=None):
         padding=padding,
         sha256=sha256(path),
         **({"quality": quality} if quality else {}),
+        **({"color_quality": colors.report()} if colors else {}),
     )
 
 
-def strict_decode(path, job, p, hashes, audio_hash, *, quality_take=None):
+def strict_decode(path, job, p, hashes, audio_hash, *, quality_take=None, colors=None):
     w, h = job["size"]
+    rgb8 = p.pixel == "gbrp"
+    frame_bytes = w * h * (4 if rgb8 else 8)
     scan = None
     if quality_take is not None:
         from astrally.direct.review_pixels import DeliveryQuality
@@ -315,7 +345,7 @@ def strict_decode(path, job, p, hashes, audio_hash, *, quality_take=None):
         "-fps_mode",
         "passthrough",
         "-pix_fmt",
-        "rgba64le",
+        "rgba" if rgb8 else "rgba64le",
         "-f",
         "rawvideo",
         "pipe:1",
@@ -324,25 +354,33 @@ def strict_decode(path, job, p, hashes, audio_hash, *, quality_take=None):
         previous = None
         try:
             for i, digest in enumerate(hashes):
-                data = proc.stdout.read(w * h * 8)
-                if len(data) != w * h * 8:
+                data = proc.stdout.read(frame_bytes)
+                if len(data) != frame_bytes:
                     raise ValueError(f"Incomplete frame {i}")
                 actual = hashlib.sha256(data).hexdigest()
-                if p.codec == "ffv1" and actual != digest:
+                if (p.codec == "ffv1" or rgb8) and actual != digest:
                     raise ValueError(f"Lossless mismatch {i}")
-                if previous == actual and hashes[i - 1] != digest:
+                if previous == actual and (
+                    hashes[i - 1] != digest or (rgb8 and i not in job["duplicate_frames"])
+                ):
                     raise ValueError(f"Unexpected decoded hold {i}")
-                rgb = np.frombuffer(data, "<u2").reshape(-1, 4)[:, :3]
+                rgb = np.frombuffer(data, "u1" if rgb8 else "<u2").reshape(-1, 4)[:, :3]
                 if i not in job["black_frames"]:
                     if not rgb[:64].any() and not rgb[64:].any():
                         raise ValueError(f"Unexpected decoded black {i}")
                 elif p.pixel in ("yuv444p10le", "gbrp12le") and rgb.any():
                     raise ValueError(f"Decoded 4:4:4 frame {i} did not preserve master black")
                 previous = actual
+                if colors:
+                    colors.add(data)
                 if scan:
                     expected = raw(quality_take, i, w, h, True)
-                    if hashlib.sha256(expected).hexdigest() != digest:
+                    check = _quantize(expected) if rgb8 else expected
+                    if hashlib.sha256(check).hexdigest() != digest:
                         raise ValueError(f"Master changed during quality scan: {i}")
+                    if rgb8:
+                        # Compare on the same normalized 16-bit scale as all other profiles.
+                        data = (np.frombuffer(data, "u1").astype("<u2") * 257).tobytes()
                     scan.add(expected, data)
             if proc.stdout.read(1) or proc.wait():
                 raise ValueError("Strict decode failed")
@@ -362,16 +400,16 @@ def candidate(take, out, profiles, hardware=False, *, metal=False):
     job = checked(take)
     with new_take(out) as work:
         checks = {}
-        display_digest = None
+        display_digests = {}
         for key in dict.fromkeys(profiles):
             p = PROFILES[key]
             dest = work / f"{key}.{p.ext}"
             hashes = encode(take, dest, job, p, hardware, metal=metal)
             if metal:
                 digest = fingerprint(hashes)
-                if display_digest is not None and digest != display_digest:
+                field = "display8_sha256" if p.pixel == "gbrp" else "display_sha256"
+                if display_digests.setdefault(field, digest) != digest:
                     raise ValueError("Inconsistent Metal display conversion between profiles")
-                display_digest = digest
             checks[key] = inspect(dest, job, p, hashes)
         if checked(take)["outputs"] != job["outputs"]:
             raise ValueError("Master changed during encode")
@@ -379,7 +417,7 @@ def candidate(take, out, profiles, hardware=False, *, metal=False):
             master=sha256(take / "report.json"),
             profiles=checks,
             hardware=hardware,
-            **({"conversion": "lispect-metal", "display_sha256": display_digest} if metal else {}),
+            **({"conversion": "lispect-metal", **display_digests} if metal else {}),
             seconds=perf_counter() - start,
             review="pending",
             certified=False,
@@ -388,7 +426,12 @@ def candidate(take, out, profiles, hardware=False, *, metal=False):
     return result
 
 
-def raw(take, i, w, h, alpha, *, metal=False):
+def _quantize(data):
+    codes = np.frombuffer(data, "<u2").astype(np.uint32)
+    return ((codes + 128) // 257).astype(np.uint8).tobytes()
+
+
+def raw(take, i, w, h, alpha, *, metal=False, rgb8=False):
     from astrally.direct.layer_scan import pack_sdr
 
     path = take / f"master/frame-{i:06}.exr"
@@ -398,11 +441,11 @@ def raw(take, i, w, h, alpha, *, metal=False):
 
         if half is None or half.shape != (h, w, 4):
             raise ValueError(f"Metal needs a packed half RGBA master at frame {i}")
-        return metal_display(half, alpha)[0]
+        return metal_display(half, alpha, rgb8=rgb8)[0]
     if half is not None:
         if half.shape != (h, w, 4):
             raise ValueError(f"Invalid master frame {i}")
-        packed = pack_sdr(half, alpha)
+        packed = pack_sdr(half, alpha, rgb8=rgb8)
         if packed is not None:
             return packed
         frame = half.astype("f")
@@ -410,51 +453,59 @@ def raw(take, i, w, h, alpha, *, metal=False):
         frame = read(path)
     if frame.shape != (h, w, 4) or not np.isfinite(frame).all():
         raise ValueError(f"Invalid master frame {i}")
-    if not alpha and np.any(frame[..., 3] != 1):
+    if (rgb8 or not alpha) and np.any(frame[..., 3] != 1):
         raise ValueError("Composite over an opaque background before encoding")
     if frame.min() < 0 or frame.max() > 1:
         raise ValueError(f"Grade frame {i} into SDR range before encoding")
     frame[..., :3] = display(frame[..., :3])
     data = np.rint(frame * 65535).astype("<u2").tobytes()
-    return data
+    return _quantize(data) if rgb8 else data
 
 
-def verify(take, package, *, quality=False):
+def verify(take, package, *, quality=False, color_device=None):
     receipt = read_json(package / "report.json")
     if receipt.get("certified") is True or receipt.get("review") == "approved":
         _, approved = _approved_package(take)
         if receipt != approved:
             raise ValueError("Delivery differs from the approved production package")
-        result = _verify_bytes(take, package, receipt, quality=quality)
+        result = _verify_bytes(take, package, receipt, quality=quality, color_device=color_device)
         result.update(
             certified=True, review="approved", production_receipt=approved["production_receipt"]
         )
         return result
-    return verify_candidate(take, package, quality=quality)
+    return verify_candidate(take, package, quality=quality, color_device=color_device)
 
 
-def verify_candidate(take, package, *, quality=False):
+def verify_candidate(take, package, *, quality=False, color_device=None):
     receipt = read_json(package / "report.json")
     if receipt.get("certified", False) is not False or receipt.get("review") != "pending":
         raise ValueError("Use an original review candidate for stage 12")
-    return _verify_bytes(take, package, receipt, quality=quality)
+    return _verify_bytes(take, package, receipt, quality=quality, color_device=color_device)
 
 
-def _verify_bytes(take, package, receipt, *, quality=False):
+def _verify_bytes(take, package, receipt, *, quality=False, color_device=None):
     job = checked(take)
     if receipt["master"] != sha256(take / "report.json") or not receipt["profiles"]:
         raise ValueError("Missing profiles or wrong master")
     # Reconstruct the reference independently on CPU, including for GPU encodes.
-    hashes = list(_frames(take, job, True, hashes_only=True))
-    if "display_sha256" in receipt and fingerprint(hashes) != receipt["display_sha256"]:
-        raise ValueError("CPU and Metal display samples differ")
+    references = {}
     results = {}
     for name, record in receipt["profiles"].items():
         p = PROFILES[name]
+        rgb8 = p.pixel == "gbrp"
+        if rgb8 not in references:
+            hashes = list(_frames(take, job, not rgb8, hashes_only=True, rgb8=rgb8))
+            field = "display8_sha256" if rgb8 else "display_sha256"
+            if field in receipt and fingerprint(hashes) != receipt[field]:
+                raise ValueError("CPU and Metal display samples differ")
+            references[rgb8] = hashes
+        hashes = references[rgb8]
         path = (package / f"{name}.{p.ext}").resolve()
         if not path.is_relative_to(package.resolve()) or sha256(path) != record["sha256"]:
             raise ValueError(f"Changed delivery {name}")
-        results[name] = inspect(path, job, p, hashes, quality_take=take if quality else None)
+        results[name] = inspect(
+            path, job, p, hashes, quality_take=take if quality else None, color_device=color_device
+        )
         if results[name]["sha256"] != record["sha256"]:
             raise ValueError(f"Changed during inspection: {name}")
     return dict(profiles=results, review="pending")

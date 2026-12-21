@@ -100,6 +100,8 @@ def production_files():
         Path("docs/research/AstrallyMangaPerformance.md"),
         Path("docs/research/MetalPipeline.json"),
         Path("docs/research/MetalPipeline.md"),
+        Path("docs/research/MirrorCourtColor.json"),
+        Path("docs/research/MirrorCourtColor.md"),
         Path("docs/research/ProductionFootage.json"),
         Path("docs/research/ProductionFootage.md"),
         Path("tools/benchmark_temporal_parts.py"),

@@ -88,6 +88,7 @@ OKLCH の併記と比較例は Astrally の提案。
 astrally docs color-quality
 astrally --json docs color-quality --swatches '#E9604D' '#A43442' '#691C2F' '#FEB598'
 astrally --json docs color-quality --frame review.png
+astrally --json docs color-quality --frame review.png --device metal
 astrally docs japanimation --plan palette sequence-light
 ```
 

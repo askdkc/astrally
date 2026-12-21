@@ -28,6 +28,14 @@ PROFILES = {
         "mov", "dnxhd", "dnxhd", "yuv444p10le", "-profile:v dnxhr_444", profile="DNXHR 444"
     ),
     "h264": Profile("mp4", "libx264", "h264", "yuv420p", "-crf 15 -preset medium"),
+    "h264-rgb": Profile(
+        "mkv",
+        "libx264rgb",
+        "h264",
+        "gbrp",
+        "-qp 0 -preset ultrafast",
+        profile="High 4:4:4 Predictive",
+    ),
     "h264-444": Profile(
         "mp4",
         "libx264",

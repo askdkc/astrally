@@ -6,7 +6,7 @@ from functools import cache
 import numpy as np
 
 from .host_cache import compiled_host
-from .layer_scan import _display_tables
+from .layer_scan import _display_tables, rgb8_table
 
 
 @cache
@@ -16,6 +16,7 @@ def library():
     ptr = ct.c_void_p
     timing = ct.POINTER(ct.c_double)
     lib.metal_display.argtypes = [ct.c_size_t, ptr, ct.c_int, ptr, ptr, timing]
+    lib.metal_rgb8.argtypes = [ct.c_size_t, ptr, ptr, ptr, timing]
     lib.metal_rim.argtypes = [ct.c_int, ct.c_int, ct.c_int, ptr, ptr, ptr, timing]
     return lib
 
@@ -25,7 +26,7 @@ def _lut():
     return np.stack(_display_tables())
 
 
-def display(half, alpha):
+def display(half, alpha, *, rgb8=False):
     if (
         half.ndim != 3
         or half.shape[2] != 4
@@ -34,19 +35,16 @@ def display(half, alpha):
         or not 0 < half.size // 4 <= 2**26
     ):
         raise ValueError("Expected a contiguous half RGBA master")
-    output = np.empty(half.shape, "<u2")
+    output = np.empty(half.shape, np.uint8 if rgb8 else "<u2")
     ms = ct.c_double()
     # Keep this specific buffer alive through dispatch. Concurrent first calls
     # can populate functools.cache with different, otherwise temporary arrays.
-    table = _lut()
-    status = library().metal_display(
-        half.size // 4,
-        half.ctypes.data,
-        int(not alpha),
-        table.ctypes.data,
-        output.ctypes.data,
-        ct.byref(ms),
-    )
+    table = rgb8_table() if rgb8 else _lut()
+    args = (table.ctypes.data, output.ctypes.data, ct.byref(ms))
+    if rgb8:
+        status = library().metal_rgb8(half.size // 4, half.ctypes.data, *args)
+    else:
+        status = library().metal_display(half.size // 4, half.ctypes.data, int(not alpha), *args)
     if status == 2:
         raise ValueError("Grade frame into SDR range before encoding")
     if status == 3:

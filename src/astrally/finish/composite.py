@@ -55,7 +55,7 @@ def display(p):
     return np.where(p <= 0.0031308, p * 12.92, 1.055 * p ** (1 / 2.4) - 0.055)
 
 
-def read(path):
+def read(path, *, observe=None):
     if path.suffix.lower() == ".exr":
         import OpenEXR
 
@@ -76,6 +76,8 @@ def read(path):
         or src.dtype not in (np.uint8, np.uint16)
     ):
         raise ValueError(f"Expected RGB(A) PNG or linear EXR: {path}")
+    if observe is not None:
+        observe(path, src)
     native = layer_scan.decode(src)
     if native is not None:
         return native
@@ -266,7 +268,7 @@ def effect(node, p, paths, assets, frame, backend):
     )
 
 
-def graph(nodes, assets, frame, size, proxy, backend, initial=None, *, pending=None):
+def graph(nodes, assets, frame, size, proxy, backend, initial=None, *, pending=None, loader=None):
     values = {} if initial is None else {"edit": initial}
     for n in nodes:
         paths = {
@@ -283,7 +285,7 @@ def graph(nodes, assets, frame, size, proxy, backend, initial=None, *, pending=N
             raise ValueError(f"Duplicate node {n.id}")
         if n.op == "source":
             path = paths["source"]
-            v = pending[1].result() if pending and pending[0] == path else read(path)
+            v = pending[1].result() if pending and pending[0] == path else (loader or read)(path)
         elif n.op == "over":
             v = blend(values[n.base], values[n.layer], 1, over=True)
         else:

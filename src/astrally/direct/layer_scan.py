@@ -17,6 +17,8 @@ def library():
         n, i, f, p = ct.c_size_t, ct.c_int, ct.c_float, ct.c_void_p
         lib.decode8.argtypes = lib.decode16.argtypes = [n, i, p, p, p, p]
         lib.pack_sdr.argtypes = [n, p, p, p, i, p]
+        lib.display_bytes.argtypes = [n, p, p]
+        lib.pack_rgb8.argtypes = [n, p, p, p]
         lib.blend_layers.argtypes = [n, p, p, f, f, i, p]
         lib.layer_write.argtypes = [n, i, p, ct.c_uint32, f, p, p, p, p, p]
         lib.layer_history.argtypes = [n, i, i, p, ct.c_uint32, p, p, p, p, p]
@@ -147,7 +149,21 @@ def _display_tables():
     return tuple(np.rint(a * 65535).astype("<u2") for a in (display(values), values))
 
 
-def pack_sdr(half, alpha):
+@cache
+def rgb8_table():
+    codes, _ = _display_tables()
+    expected = ((codes.astype(np.uint32) + 128) // 257).astype(np.uint8)
+    if (lib := library()) is None:
+        return expected
+    result = np.empty_like(expected)
+    if lib.display_bytes(codes.size, codes.ctypes.data, result.ctypes.data) or not np.array_equal(
+        result, expected
+    ):
+        raise RuntimeError("Lispect display table differs from nearest RGB8")
+    return result
+
+
+def pack_sdr(half, alpha, *, rgb8=False):
     """Match the display transform and rounding of linear half RGBA masters."""
     if (
         half.ndim != 3
@@ -156,16 +172,23 @@ def pack_sdr(half, alpha):
         or (lib := library()) is None
     ):
         return None
-    rgb, opacity = _display_tables()
-    output = np.empty(half.shape, dtype="<u2")
-    status = lib.pack_sdr(
-        half.size // 4,
-        half.ctypes.data,
-        rgb.ctypes.data,
-        opacity.ctypes.data,
-        int(alpha),
-        output.ctypes.data,
-    )
+    if rgb8:
+        table = rgb8_table()
+        output = np.empty(half.shape, dtype=np.uint8)
+        status = lib.pack_rgb8(
+            half.size // 4, half.ctypes.data, table.ctypes.data, output.ctypes.data
+        )
+    else:
+        rgb, opacity = _display_tables()
+        output = np.empty(half.shape, dtype="<u2")
+        status = lib.pack_sdr(
+            half.size // 4,
+            half.ctypes.data,
+            rgb.ctypes.data,
+            opacity.ctypes.data,
+            int(alpha),
+            output.ctypes.data,
+        )
     if status == 2:
         raise ValueError("Composite over an opaque background before encoding")
     if status:

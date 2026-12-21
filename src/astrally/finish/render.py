@@ -63,7 +63,15 @@ def estimate(recipe, out, proxy=False, checkpoint=None):
 
 
 def run(
-    recipe, out, reuse=None, proxy=False, backend="cpu", checkpoint=None, *, assets_type=Assets
+    recipe,
+    out,
+    reuse=None,
+    proxy=False,
+    backend="cpu",
+    checkpoint=None,
+    *,
+    assets_type=Assets,
+    color_device=None,
 ):
     from astrally.production.gates import guard_work
 
@@ -97,6 +105,11 @@ def run(
         exchange(edit, work)
         (work / "master").mkdir()
         pending = {}
+        audit = None
+        if color_device:
+            from .color_audit import SourceAudit
+
+            audit = SourceAudit(color_device)
 
         def use_metal(image):
             return backend == "metal" and metal.eligible(image) and metal.available()
@@ -123,6 +136,9 @@ def run(
                         resolved = assets.path(path, f)
                         pins[resolved] = assets.digest(resolved)
                         hashes.append(pins[resolved])
+                if audit and n.op == "source":
+                    path = assets.path(n.proxy if proxy and n.proxy else n.source, f)
+                    audit.register(path, c.id, f, n.id)
             deps = ["comp/2", device, size, proxy, f, [n.model_dump() for n in nodes], hashes]
 
             verified = None
@@ -144,8 +160,22 @@ def run(
                     ready = pending.pop((c.id, f), None)
                     if not pending and f + 1 < c.first + c.end - c.start:
                         path = assets.path(nodes[0].source, f + 1)
-                        pending[c.id, f + 1] = (path, reader.submit(read, path))
-                    image = graph(nodes, assets, f, size, proxy, backend, pending=ready)
+                        pending[c.id, f + 1] = (
+                            path,
+                            reader.submit(audit.load if audit else read, path),
+                        )
+                    image = graph(
+                        nodes,
+                        assets,
+                        f,
+                        size,
+                        proxy,
+                        backend,
+                        pending=ready,
+                        loader=audit.load if audit else None,
+                    )
+                elif audit:
+                    image = graph(nodes, assets, f, size, proxy, backend, loader=audit.load)
                 else:
                     image = graph(nodes, assets, f, size, proxy, backend)
                 if use_metal(image):
@@ -259,6 +289,7 @@ def run(
             unexpected=unexpected,
             **({"cel_guard": guard_results, "cel_guard_backend": backend} if guard_results else {}),
             **({"checkpoint_hits": cache.hits} if cache else {}),
+            **({"color_quality": audit.report()} if audit else {}),
             seconds=perf_counter() - start,
         )
     return summary

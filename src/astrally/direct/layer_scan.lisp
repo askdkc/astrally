@@ -42,3 +42,16 @@
                 (and (= sign 0) (or (< exponent 15)
                                    (and (= exponent 15) (= fraction 0))))))
          (or (< index 0) (= index word) (= word 32768)))))
+
+; Nearest full-range RGB8 display code. Every step spans exactly 257
+; RGB16 values, so there is no halfway tie. Alpha stays opaque.
+(defun display-byte ((value i64)) i64
+  (let ((v (+ value 128)))
+    (shr (- v (shr v 8)) 8)))
+
+(defthm nearest-display-code ((value i64))
+  (requires (and (>= value 0) (<= value 65535)))
+  (let ((q (display-byte value)))
+    (and (<= 0 q) (<= q 255)
+         (<= (- (* 257 q) 128) value)
+         (<= value (+ (* 257 q) 128)))))

@@ -17,6 +17,14 @@ kernel void convert_sdr(device const ushort4 *in [[buffer(0)]],
     out[i]=ushort4(lut[p.x],lut[p.y],lut[p.z],lut[15361+p.w]);
 }
 
+kernel void convert_rgb8(device const ushort4 *in [[buffer(0)]],
+                         device uchar4 *out [[buffer(1)]],
+                         device const uchar *lut [[buffer(2)]],
+                         uint i [[thread_position_in_grid]]) {
+    ushort3 p=min(in[i].xyz&ushort3(32767),ushort3(15360));
+    out[i]=uchar4(lut[p.x],lut[p.y],lut[p.z],255);
+}
+
 kernel void silhouette(device const uchar4 *rgba [[buffer(0)]],
                        device uchar *edge [[buffer(1)]],
                        constant int3& shape [[buffer(2)]],
@@ -71,7 +79,7 @@ struct Pipeline {
     lp::Program guard = lispect_program();
     id<MTLDevice> device = MTLCreateSystemDefaultDevice();
     id<MTLCommandQueue> queue;
-    id<MTLComputePipelineState> validate, convert, edge, horizontal, light;
+    id<MTLComputePipelineState> validate, convert, convert8, edge, horizontal, light;
     id<MTLBuffer> input, result, table, sums, mask, temp, gains;
     std::mutex mutex;
 
@@ -91,6 +99,7 @@ struct Pipeline {
             return state;
         };
         validate=build(@"lp_main"); convert=build(@"convert_sdr");
+        convert8=build(@"convert_rgb8");
         edge=build(@"silhouette"); horizontal=build(@"blur_x"); light=build(@"rim");
         if (!validate.threadExecutionWidth || validate.threadExecutionWidth>=256 ||
             256%validate.threadExecutionWidth) throw std::runtime_error("Unknown SIMD width");
@@ -118,13 +127,15 @@ struct Pipeline {
         if (cmd.status!=MTLCommandBufferStatusCompleted) throw std::runtime_error(lp::reason(cmd.error));
         *ms=(cmd.GPUEndTime-cmd.GPUStartTime)*1000;
     }
-    int pack(size_t n,const void *pixels,int opaque,const void *lut,void *out,double *ms) {
+    int pack(size_t n,const void *pixels,int opaque,const void *lut,void *out,double *ms,
+             bool rgb8=false) {
         std::lock_guard lock(mutex);
         if (!n || n>limit || !pixels || !lut || !out || !ms) return 1;
         guard.validate({int(n),opaque});
         size_t width=validate.threadExecutionWidth, groups=(n+width-1)/width;
-        reserve(input,n*8); reserve(result,n*8); reserve(table,entries*4); reserve(sums,groups*4);
-        memcpy(input.contents,pixels,n*8); memcpy(table.contents,lut,entries*4);
+        const size_t dstBytes=n*(rgb8 ? 4 : 8), lutBytes=entries*(rgb8 ? 1 : 4);
+        reserve(input,n*8); reserve(result,dstBytes); reserve(table,lutBytes); reserve(sums,groups*4);
+        memcpy(input.contents,pixels,n*8); memcpy(table.contents,lut,lutBytes);
         auto cmd=[queue commandBuffer];
         auto enc=[cmd computeCommandEncoder];
         if (!enc) return 1;
@@ -136,14 +147,14 @@ struct Pipeline {
         [enc dispatchThreadgroups:MTLSizeMake((n+255)/256,1,1)
             threadsPerThreadgroup:MTLSizeMake(256,1,1)];
         [enc endEncoding];
-        enc=begin(cmd,convert,input,result);
+        enc=begin(cmd,rgb8 ? convert8 : convert,input,result);
         [enc setBuffer:table offset:0 atIndex:2];
         end(enc,n);
         finish(cmd,ms);
         uint32_t flags=0;
         for (size_t i=0;i<groups;i++) flags|=static_cast<uint32_t*>(sums.contents)[i];
         if (flags) return flags&255 ? 2 : 3;
-        memcpy(out,result.contents,n*8);
+        memcpy(out,result.contents,dstBytes);
         return 0;
     }
     int shade(int w,int h,int dx,void *rgba,const uint16_t *weights,const void *lut,double *ms) {
@@ -182,6 +193,12 @@ Pipeline& cached() { static Pipeline pipeline; return pipeline; }
 extern "C" int metal_display(size_t n,const void *src,int opaque,const void *lut,void *out,double *ms) {
     @autoreleasepool {
         try {return cached().pack(n,src,opaque,lut,out,ms);}
+        catch (const std::exception& e) {fprintf(stderr,"%s\n",e.what());return 1;}
+    }
+}
+extern "C" int metal_rgb8(size_t n,const void *src,const void *lut,void *out,double *ms) {
+    @autoreleasepool {
+        try {return cached().pack(n,src,1,lut,out,ms,true);}
         catch (const std::exception& e) {fprintf(stderr,"%s\n",e.what());return 1;}
     }
 }

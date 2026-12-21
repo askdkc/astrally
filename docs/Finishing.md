@@ -3,6 +3,40 @@
 配色の繰り返しには [彩色キャッシュと参照点](Manga.md) を利用できる。
 実映像での [処理時間と画質の検証](research/ProductionFootage.md) には、描画、合成、音声、出力、再検証を含めた。
 その後の [Lispect・Metal の実測](research/MetalPipeline.md) で同じ作品を再計測した。
+[色検査を含む全編の比較](research/MirrorCourtColor.md) では、入力と復号後を分けて調べた。
+
+## RGB8 の色検査と可逆書き出し
+
+```sh
+astrally --json finish render edit.json work/master --color-quality metal > source-colors.json
+astrally --json finish encode work/master work/review --profile h264 --profile h264-rgb --device metal
+astrally --json finish verify work/master work/review --quality --color-quality metal > decoded-colors.json
+```
+
+- `--color-quality cpu` は Lispect の CPU 経路を使い、利用できない場合に NumPy で数える。
+  `metal` は Lispect 生成の Metal カーネルを要求する。合成や圧縮前の変換に使う
+  `--device` とは個別に選べる。
+- `render` は素材の読込時に RGB8 / RGBA8 PNG を調べる。出力は
+  `color_quality.frames`。各行の `shot`、`frame`、`node` はカット、素材番号、入力ノードを表す。
+  同一カット内で同じ素材番号を繰り返すときは最初の登録を使う。
+  以前のテイクを再利用するときも入力の色を再検査する。EXR や16ビット素材を
+  8ビットに切り詰めて検査することはない。
+- `verify` は `profiles.<形式>.color_quality.frames` に各出力フレームの結果を記録する。
+  標準 H.264 では検証用の RGBA64LE と別に RGBA8 を直接デコードする。
+  `h264-rgb` では可逆照合中のバイト列をそのまま使う。10・12・16ビットの形式を
+  含む場合は `--quality` で別に検査する。
+- `visible` はアルファが0以外の画素数。`true_black` は RGB がすべて0、
+  `true_white` はすべて255、`any_255` は少なくとも1成分が255の可視画素数。
+  `any_255_fraction` の分母は可視画素数で、可視画素がないときは `null`。
+  これらの値は意図的な光や黒ベタも数える。色を自動補正せず、承認状態も変えない。
+
+`h264-rgb` は色票、セル、字幕などの8ビット表示値を厳密に照合するための MKV。
+不透明な表示用マスターを最も近い RGB8 に量子化し、libx264rgb で色差の間引きなしに
+可逆圧縮する。音声は24ビット PCM。復号時は全フレームの RGBA8 ハッシュと PCM を検査する。
+Metal 出力では `display8_sha256` を CPU で再計算する。`--quality` は RGB8 の各成分を
+257倍して16ビット表示用マスターとの差を測るため、8ビットで完全一致しても量子化誤差が残る。
+透過や16ビットすべてを残す必要があれば FFV1 を選ぶ。VideoToolbox には渡せない。
+プレーヤーの対応とファイル容量を確認してから共有すること。
 
 ## 実映像の高速処理と圧縮画質の確認
 

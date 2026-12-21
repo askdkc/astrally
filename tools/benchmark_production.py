@@ -13,7 +13,17 @@ from tempfile import TemporaryDirectory
 from astrally.movie.project import read_json, sha256
 
 
-def run(recipe, root, *, profile="h264", reference=None, source=None, world=None, metal=False):
+def run(
+    recipe,
+    root,
+    *,
+    profile="h264",
+    reference=None,
+    source=None,
+    world=None,
+    metal=False,
+    color_device=None,
+):
     root.mkdir(parents=True, exist_ok=False)
     env = os.environ.copy()
     if source:
@@ -58,6 +68,8 @@ def run(recipe, root, *, profile="h264", reference=None, source=None, world=None
         command = [sys.executable, "-m", "astrally.cli", "--json", "finish", op, *params]
         if op == "encode" and metal:
             command.extend(["--device", "metal"])
+        if op in ("render", "verify") and color_device:
+            command.extend(["--color-quality", color_device])
         with (root / (op + ".log")).open("xb") as log:
             begin = time.perf_counter()
             result = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, env=env)
@@ -68,6 +80,9 @@ def run(recipe, root, *, profile="h264", reference=None, source=None, world=None
             raise RuntimeError(f"{op} exited {result.returncode}: {error[-2000:]}")
         print(root.name, op, times[op], flush=True)
     job = read_json(take / "report.json")
+    if color_device:
+        colors = read_json(root / "verify.log")["profiles"][profile]["color_quality"]
+        report["color_quality"] = dict(source=job["color_quality"], delivery=colors)
     if job["proxy"] or job["unexpected"] or job["reused"]:
         raise ValueError("Expected a fresh, complete, unflagged master")
     if reference:
@@ -137,11 +152,21 @@ if __name__ == "__main__":
     p.add_argument("--world", type=Path, help="Associated world with an original_video pin")
     p.add_argument("--profile", default="h264")
     p.add_argument(
+        "--color-quality",
+        choices=("cpu", "metal"),
+        help="Audit every eligible source and delivery frame on a selected backend",
+    )
+    p.add_argument(
         "--metal", action="store_true", help="Use Metal display conversion on the candidate"
     )
     a = p.parse_args()
     options = dict(
-        source=a.source, reference=a.reference, world=a.world, profile=a.profile, metal=a.metal
+        source=a.source,
+        reference=a.reference,
+        world=a.world,
+        profile=a.profile,
+        metal=a.metal,
+        color_device=a.color_quality,
     )
     if a.baseline:
         result = paired(a.recipe, a.out, a.baseline, a.pairs, **options)
