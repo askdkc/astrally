@@ -135,6 +135,247 @@ astrally --json create-3d parts.json -o stage-01.blend
   `reopened.size_m` はメートル。外寸だけでは穴径、内部の隙間や干渉を保証できない。
   `section` や `clearance` と断面の目視で確認する。
 
+## 統合画像から部品候補を分ける
+
+部品別パスがないときは、原画や CG 静止画の見えている範囲を Lispect で自動分割する。
+PNG または JPEG をそのまま指定できる。縦横の向きは保存画素に合わせ、最大 8,847,360 画素、
+8 ビットまで。Lispect、Z3、Clang を使う。学習済みモデルやネット接続は不要。
+
+```sh
+astrally --json create-3d flat.png --plan
+astrally --json create-3d flat.png --separate split-01
+astrally --json create-3d split-01/parts.json --pixels check-01 --reference source.png --focus region_001 --probe 12 8
+```
+
+1. `regions.png` で色分けと境界を確認する。パレットの番号は `report.json` の
+   `regions.*.index` と `front.npz` の `layer_id` に対応する。0 は透明部分。
+   `box_xyxy` は左上を含み、右端・下端を含まない。部品名と `part_id` の対応は `part_ids` にある。
+2. 部品ごとの RGBA PNG と `parts.json` は別の場所に複製して編集できる。
+   `source.png` は入力を復号した RGBA、`composite.png` は保存した各層を開き直した結果。
+   全 RGBA の一致と、可視画素がちょうど一つの層に属することを検査する。
+   α が 0 の RGB 値は最初の層だけに保持する。元ファイルは変更しない。
+3. `--pixels` で単独表示と除外表示を見比べ、細線、反射、同系色の隣接部を確認する。
+   `visible_only: true` の層には深度・移動量がなく、除外した部分は透明になる。
+   重複する編集や深度付きパスとの混在は拒否する。半透明部分は合成済みの観測色で、
+   元の透過率や下地は確定できない。実際に動かす前に、独立した原画か 3D から隠れた面を用意する。
+4. 名前のない領域は `kind: region` として残す。形状の担当は未定で、このまま組み立てには使えない。
+   部品の意味を確認し、元の部品表に対応付けてから形状・リグの制作に進む。
+
+上下左右の隣接画素について、RGB 各成分の差と α 差の 1/4 の最大値を境界の強さとする。
+透明部分はつながない。自動時は 3〜32 で分割を比較し、大きな領域で画面を覆いつつ
+一つの領域に集中しにくい値を選ぶ。面積の大きな領域同士が弱い境界でつながるのも抑える。
+結果は `selected_edge` に記録する。必要なら画像を直接指定して次の設定で新しい版を試す。
+
+- `--edge 0`〜`255` は自動調整を解除する。異なる部品がつながったら小さくし、細分化しすぎたら大きくする。
+- `--min-area` は既定で 16 画素。これ未満の小領域は境界の強さが判定値の 2 倍以内なら
+  隣にまとめる。`1` でこの処理を止める。
+- `--max-parts` は 2〜255、既定は 24 層。指定した部品と大きい候補を優先し、上限を超える分は
+  まとめて残す。`report.json` の `residual` に記録された層は未分類のため、単一の物体とみなさない。
+
+部品表がある場合は `pixel_source` を使う。例えば左右に離れた金具を一つの部品にするには、
+それぞれの内側の座標を同じ名前に指定する。異なる名前が同じ領域を指したら、境界か座標を見直す。
+座標で指定した領域は小領域の整理から保護される。設定は部品表内に保存する。
+
+```json
+{
+  "version": "astrally.creation/1",
+  "parts": {"trim": {"kind": "accessory"}},
+  "pixel_source": {
+    "image": "flat.png", "min_area": 8, "max_parts": 32,
+    "seeds": {"trim": [[12, 8], [80, 8]]}
+  }
+}
+```
+
+`astrally create-3d parts.json --separate split-02` で実行する。
+`--plan` と MCP の `astrally_check` では入力を開かずに設定を確認できる。
+出力の部品表は画素編集専用で、元の 3D マスターや部品表は別に維持する。
+
+## 部品の意味と下地と奥行きを推定する
+
+統合画像から 3D を作る前に、どの部品がどこにあり、何を隠しているかの仮説を作る。
+`--infer` には静止画、`pixel_source` のある部品表、または分割済みの `visible_only` 部品表を渡す。
+Lispect が領域の分類、前後関係の判定、奥行きと下地の計算を行う。外部サービスや学習済みの重みは使わない。
+
+```sh
+astrally --json create-3d flat.png --infer study-01 --probe 500 340
+astrally --json create-3d study-01/observed/parts.json --infer study-02 --focus region_003
+astrally --json create-3d study-02/proposal/parts.json --pixels replay-02
+```
+
+最初のコマンドで自動分割も実行する。次のコマンドでは、最初の結果で選んだ部品名に
+`region_003` を置き換える。`--focus` の省略時は、背景・空・地面・台座を除き、
+下地を推定できた面積のある候補のうち、可視面積が最大のものを選ぶ。候補がなければ
+復元プレビューは作らない。出力先は毎回新しくする。
+
+| 出力 | 読み方 |
+| --- | --- |
+| `observed/` | 観測された RGBA と可視範囲の分割。元の部品 ID と合成結果をここで確認する |
+| `roles.png`、`report.json` | 色分けと凡例、部品別の `meaning`、判定根拠、前後の順位、矛盾した判定、各手法で補った画素数 |
+| `depth.png` | 手前ほど白い 16 ビット表示。黒は未推定。距離の測定や視差の確定には使えない |
+| `underlay.png` | 画素ごとに、手前の部品を外したときの次の面を推定したもの。裏の面が分からない点は透明 |
+| `restored.png`、`fill.png` | 指定部品を外した結果と補完範囲。85 は片側参照、128 は小片の合成、170 は両側参照、212 は反復模様、255 は面の補間。0 は未補完または対象外 |
+| `proposal/parts.json` | 復元後の部品別 PNG を再編集する候補。各層に `origin: estimated` を付け、再合成を検査する。残る画素がない場合は作らない |
+| `reflection.png` | 反射の分類。0 は判定なし、85 は反射面の本体、170 はハイライト、255 は映り込みの候補 |
+| `relit.png`、`shadow.png` | 対象を外した後の接地影を補正した候補と、補正の強さ。補正範囲は白いほど強く、黒は変更なし |
+| `proposal/relit.json` | 影を補正した部品表。変わった層だけを別 PNG で持ち、補正前の版と比較できる |
+| `illumination.png` | 方向別の補正または光源別の影マスクを使った場合の、手前の部品を残した補正画像 |
+| `pattern.png` | 模様を補った範囲。白が復元候補。採用した方法は `report.json` の `pattern.mode` にある |
+| `overlap.png` | `--lights` 使用時に影が重なった範囲。1 灯で 85、2 灯で 170、3 灯以上で 255 |
+
+**部品の認識**　形、色、画面端への接触、面積、位置から背景、空、地面、台座、円形物、
+柱状物、パネル、ハイライト、縁取り、前景物の候補を返す。判別できない場合は `unknown`。
+作品固有の名称には `--examples library/parts.json` を追加する。例えば金具と車輪の見本なら、
+それぞれを元の画面位置に置いた名前付き RGBA 層を `pixel_layers` に入れる。
+色、縦横比、占有率、画面内の寸法と位置を比べ、差が大きいときや別名の見本と拮抗するときは
+見本名を採用しない。手指定の名前を優先する。結果の `meaning.basis` で手指定、見本、形状と配置の
+どれに基づくかを確認する。推定した部品名や `kind` は既存の部品表に自動適用しない。
+
+**前後関係と下地**　縦・横・斜めの走査で、遮蔽物の両側に同じ部品が現れる回数を比較する。
+矛盾する順序は強い根拠を優先し、循環する関係は `conflicts` に残す。手掛かりが足りない場合は
+役割と画面下端の位置を使い、同点は ID 順に並べる。丸みや面の傾きは形状からの仮定。
+下地は奥と推定した層から補間する。複数の面が交差する場合は輪郭の連続性を調べ、既知の色を
+固定して粗い解像度から細かい解像度へ補う。境界の未分類画素も最大 2 画素まで候補に含め、
+`fringe_pixels` に数を残す。単眼の画像だけでは模様の続き、透明物の内訳や、物を外した後の
+影と反射は決まらない。実際の反対側の視点や別撮りの下地と比較してから 3D へ反映する。
+
+`estimates.npz` の `role` は役割番号、`depth_relative` は同じ画面内で手前が 0 側、
+奥が 1 側の相対値。`depth_valid` で有効域を選ぶ。`behind_id` は補完元、`fill_owner` は
+外す部品の ID、`method` は `report.json` の `methods` の番号。観測側の `part_ids` と照合する。
+復元候補側では ID を振り直すため部品名で対応付ける。相対値を `depth_m` に転記しない。
+復元案を `--infer` の観測入力や見本に戻さない。別の部品を調べるときは `observed/` から始める。
+CLI の `--plan` と MCP の `astrally_check` で `pixel_plan.inference` を確認できる。
+
+### 複数の影と模様の復元
+
+織物やタイルの上で影が交差するときは、まず `--infer` を使う。同じ表面の繰り返しや
+安定した色を確認できる場合、対象の接地点付近から連続する暗部をたどる。
+`lighting.directions_degrees` は画像の右を 0 度、下を 90 度とした影の伸びる方向の候補。
+単眼画像から光源の個数や位置は確定できない。対象を残した補正と、対象を外した補正を
+それぞれ `illumination.png` と `relit.png` で確認する。方向の根拠が足りないときは
+接地影の検査に戻るか、模様だけを補って影の補正を見送る。
+
+- `lattice` は模様をずらすと重なる二つの方向を調べる。斜めや千鳥配置にも対応する。
+  同じ位置に相当する観測点を 3 点以上照合し、色の推定から取り分けた画素と、
+  物体の輪郭の外側でも一致を確認する。繰り返しを支える画素数は `pattern_support` に残す。
+- `patches` は周期が見つからず、周囲の色と細かさが似ているときに使う。
+  完全に見えている小片を選び、境界の色差が小さいものから配置する。影は近傍の平均色を
+  使って補正し、粒状の変化を保つ。一度しか現れない文字、紋章や木目の位置は復元できない。
+- `estimates.npz` の `pattern_sample` は模様の参照元を左上から行優先で数えた番号で、
+  `-1` は参照なし。周期模様では合意した色に最も近い観測点、小片では採用した画素を示す。
+  `--probe X Y` で補完方式と周期模様の支持数を調べられる。
+
+**光源別のパスがある場合**　同じカメラと時刻で、対象が各光源を遮る割合を
+グレースケール 8 ビット PNG に出す。対象以外の影は含めない。黒は遮蔽なし、白は
+完全遮蔽で、中間値は線形の遮蔽率。マスクは入力画像と同じ寸法・向きで用意する。
+光源は 2〜16 灯。次の例を `lights.json` に保存し、各マスクを同じディレクトリに置く。
+
+```json
+{
+  "ambient": [0.20, 0.20, 0.20],
+  "lights": {
+    "key":  {"rgb": [0.55, 0.45, 0.30], "shadow": "key.png"},
+    "fill": {"rgb": [0.25, 0.35, 0.50], "shadow": "fill.png"}
+  }
+}
+```
+
+```sh
+astrally --json create-3d flat.png --infer study-03 --lights lights.json --probe 125 84
+astrally --json create-3d study-03/proposal/relit.json --pixels replay-03
+```
+
+`ambient` は遮られない光、`rgb` は各光源が受け面に与える相対的な線形 RGB 照度。
+同じ材質で照度比が一定の範囲を使う。可視部分の sRGB を線形値に戻し、
+環境光と各光源の残った寄与を足してから、影のない場合との比を一度だけ適用する。
+模様の推定にもこの補正後の観測点を使う。透明・半透明画素は変更しない。
+一つでも受光量が本来の 1/16 未満のチャンネルがあれば暗部を増幅せず、
+`light_unsupported` に記録する。`light_overlap` は遮られた光源の数。
+マスクの位置ずれ、白飛び、鏡面反射、強いトーンマッピングには注意する。
+実写や複雑な材質では、影のない別撮りや CG で光源を切り替えた結果と比較する。
+補正した画素を独立した観測やキャラクターの形状照合に使わない。
+
+### 反射面と接地影の確認
+
+球面に映り込んだ色や照明を部品として扱うと、ハイライトだけが手前に飛び出す。
+`--infer` は輪郭に沿ったコントラスト、明暗差、光沢の位置と色、周囲の材質の連続性から
+同じ面に属する領域を推定する。球状の反射面と、単一の面に囲まれた小さな輝点が対象。
+別部品として名前を指定した部分は統合しない。観測した ID は `observed/front.npz` の
+`part_id`、推定した所属は `estimates.npz` の `surface_id`、分類は `reflection` に保存する。
+`--probe` は `observed_part` と `part` を返す。反射元の物体そのものは特定しない。
+ロゴや白い模様との取り違えは、別の光や角度で撮った画像と照らし合わせる。
+
+影の補正では `--focus` の下端付近に暗部があるかを調べ、影を受けた面の周囲から
+明るさと色を推定する。隣の物体に近い領域では補正を弱める。光の当たった部分と
+色の比率が合わない場合や、比較に使える面が足りない場合は変更を控える。
+`estimates.npz` の `shadow_weight` は 0〜256、`report.json` の `shadow` は受け面と変更画素数。
+対象がないときは影の出力を作らない。補正に使える根拠がなければ `relit.png` は
+`restored.png` と一致する。離れた長い投影、複数光源で重なる影、色の似た暗い模様は要確認。
+
+```sh
+astrally --json create-3d docs/assets/color-quality/standard.png --infer optics-01 --focus region_003 --probe 741 110
+astrally --json create-3d optics-01/proposal/relit.json --pixels optics-replay
+```
+
+補正前後の画像、影のマスク、隣の物体とその接地影を同じ倍率で比較する。
+補正結果は造形と光の検討用。正本の反射や影は実際の形状、光源、材質で調整する。
+
+## 画素から部品をたどる
+
+髪と飾りの重なりや、手前のガラス越しに見える物を調べるときは、同じカメラ、時刻、
+解像度で部品別に書き出した画像を使う。隠れる面も各部品の画像に残す。
+完成画からの推定は上記の `--infer` に分け、Blender や Sculta の正本はそのまま保管する。
+
+`parts.json` の `pixel_layers` に部品名とファイルを指定する。例えば次の部品表では
+パネルを固定距離に置き、ガラスの奥行きは画素ごとに変える。
+
+```json
+{
+  "version": "astrally.creation/1",
+  "parts": {"panel": {"kind": "prop"}, "glass": {"kind": "fx"}},
+  "pixel_layers": [
+    {"part": "panel", "rgba": "panel.png", "depth_m": 2.0},
+    {"part": "glass", "rgba": "glass.png", "fields": "glass.npz", "field_id": 7}
+  ]
+}
+```
+
+- 入力画像は同じ大きさの sRGB、ストレートアルファの RGBA8 PNG。上限は各 8,847,360 画素、
+  合計 255 層。小さな部品も同じ画面座標で用意する。全ファイルを部品表の下に置く。
+- 奥行きが分かっている各層に `depth_m`（一定距離）か `fields`（NPZ）を一つ指定する。NPZ の `depth_m` は
+  高さ×幅の float32。α が正の点にはカメラからの正の有限距離をメートルで入れる。
+  手前から順にリニア光で合成し、同距離ならリストの先頭側を手前に置く。部品ごとに複数層を使える。
+- `field_id` は任意。指定時は、α が正の全点で NPZ の `part_id` または `object_id` と照合する。
+  手前の物だけが記録された深度パスを、奥の物に流用しない。`tick_120` があるパスは時刻も照合する。
+- 移動量を渡す場合、NPZ に前フレームへの `backward_px`（高さ×幅×2 の float32、右・下が正）と
+  無効点の bool 配列を入れる。`Fields.sample` の双方向パスでは `disocclusion`、
+  `Temporal.Passes` の逆方向のみのパスでは `occlusion` を使う。動きが不明な点は無効扱い。
+  これらは照合用。動きは 3D 形状やリグで直し、完成画を変形せずに再出力する。
+
+```sh
+astrally --json create-3d parts.json --plan
+astrally --json create-3d parts.json --pixels review-01 --focus glass --probe 12 8
+astrally --json create-3d review-01/parts.json --pixels review-02 --reference composite.png
+```
+
+`--plan` と MCP の `astrally_check` は画像を読まずに計画を返す。MCP の `astrally_guide` では
+`3d-creation` を開く。`--pixels` は Lispect、Z3、Clang を使用し、Blender を起動しない。
+
+1. `composite.png`、指定部品のみの `only.png`、指定部品を外した `without.png` を見比べる。
+   左上を (0, 0) として `--probe X Y` を繰り返すと、完全に隠れた点も含め、部品名、RGBA、
+   奥行き、移動量を手前から `report.json` に記録する。
+2. `front.npz` は α が正の最前面の `part_id`、`layer_id`、`depth_m`、`backward_px`、
+   `occlusion` を持つ。ID の 0 は空白。数値 ID と部品名の対応は各版の `report.json` にある。
+3. 保存したフォルダを複製し、部品別 PNG を描き直すか、同じ部品に新しい層を足す。
+   出力先の `parts.json` は画素の再編集用。3D 組み立てには元の部品表を使う。
+4. `--reference` は部品表からの相対パス。全 RGBA の差を調べ、各点の最大絶対差を
+   `difference.png` に残す。差があれば終了値 1、入力や実行のエラーは 2。
+   一致しても部品分けや動きの妥当性は別途確認する。
+
+着想は LinkHUB の [Conxel の公開理論](https://github.com/ShironaLink/LinkHUB-Conxel/blob/main/paper/README.md)。
+[ライセンス第1条・第8条](https://github.com/ShironaLink/LinkHUB-Conxel/blob/main/LICENSE)にある
+独自実装の扱いを確認した。公式ツール、コード、作例、配布資料は組み込んでいない。
+
 ## 仕上げと計測
 
 `visual_review: pending` は目視確認が残っている状態。

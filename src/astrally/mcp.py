@@ -71,6 +71,7 @@ def guide_lookup(root: Path, name: str, query: str) -> str:
     paths["humanoit-character"] = root / "docs/HumanoitCharacterWorkflow.md"
     paths["shot-lighting"] = root / "docs/ShotLighting.md"
     paths["color-quality"] = root / "docs/ColorQuality.md"
+    paths["3d-creation"] = root / "docs/3D-CREATION-WORKFLOW.md"
     paths["finishing"] = root / "docs/Finishing.md"
     paths["music"] = root / "docs/Music.md"
     paths["vfx"] = paths["astrally-cg-production"].parent / "references/vfx.md"

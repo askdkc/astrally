@@ -10,7 +10,7 @@ import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, gettempdir
 from typing import Literal
 
 from astrally.lispect import runtime_dir
@@ -19,6 +19,19 @@ from astrally.movie.project import fingerprint, sha256
 
 def _private_cache() -> Path | None:
     root = Path(os.environ.get("ASTRALLY_METAL_HOME", Path.home() / ".cache/astrally/metal"))
+    cache = _writable_cache(root)
+    if cache or "ASTRALLY_METAL_HOME" in os.environ or sys.platform != "darwin":
+        return cache
+    # A read-only home is common in batch jobs. Only reuse a private macOS
+    # temporary directory. Never put executable caches directly in shared /tmp.
+    temp = Path(gettempdir()).resolve()
+    info = temp.stat()
+    if info.st_uid == os.getuid() and not info.st_mode & 0o077:
+        return _writable_cache(temp / "astrally-native")
+    return None
+
+
+def _writable_cache(root: Path) -> Path | None:
     cache = root / "direct"
     try:
         cache.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -62,6 +75,10 @@ def compiled_host(
         "placements",
         "mesh_check",
         "layer_scan",
+        "pixel_stack",
+        "part_split",
+        "scene_infer",
+        "surface_recovery",
         "score_mix",
     ],
     log: Path | None = None,
@@ -93,6 +110,10 @@ def compiled_host(
         "placements",
         "mesh_check",
         "layer_scan",
+        "pixel_stack",
+        "part_split",
+        "scene_infer",
+        "surface_recovery",
         "score_mix",
     ):
         raise ValueError("unknown packaged host")
@@ -132,6 +153,10 @@ def compiled_host(
         "placements",
         "mesh_check",
         "layer_scan",
+        "pixel_stack",
+        "part_split",
+        "scene_infer",
+        "surface_recovery",
         "score_mix",
     )
     kernels = ()
