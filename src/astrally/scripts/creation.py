@@ -111,6 +111,11 @@ def inspect(parts, instances, original):
         size_m=sizes,
         placements=counts,
         master_objects=sorted(original),
+        scene_objects={
+            obj.name: dict(type=obj.type, matrix=[list(row) for row in obj.matrix_world])
+            for obj in bpy.context.scene.objects
+        },
+        frame=bpy.context.scene.frame_current,
         blender=bpy.app.version_string,
     )
 

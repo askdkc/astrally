@@ -38,6 +38,7 @@ dependencies = [
 
 [project.optional-dependencies]
 mcp = ["mcp>=1.20,<2"]
+materialx = ["MaterialX>=1.39.6,<1.40"]
 mlx = ["mlx>=0.32.5; sys_platform == 'darwin' and platform_machine == 'arm64'"]
 motion = ["opencv-python-headless>=4.8"]
 face-train = ["opencv-python-headless>=4.8", "pycolmap>=4.2,<5"]

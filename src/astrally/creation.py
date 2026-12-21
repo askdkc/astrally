@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import os
 import subprocess
@@ -15,6 +16,8 @@ from uuid import uuid4
 
 from pydantic import Field, model_validator
 
+from astrally import creation_mcp
+from astrally.blender_bridge.first_use import ask_before_blender
 from astrally.blender_bridge.runner import run_blender_script
 from astrally.model import compile_model
 from astrally.movie.project import Name, Record, Text, read_json, sha256
@@ -375,7 +378,15 @@ def stage(recipe: Creation, root: Path, work: Path, timeout: int) -> tuple[dict,
     return job, stats
 
 
-def assemble(recipe: Creation, root: Path, output: Path, blender: str | None, timeout: int) -> dict:
+def assemble(
+    recipe: Creation,
+    root: Path,
+    output: Path,
+    blender: str | None,
+    timeout: int,
+    *,
+    require_mcp: bool = False,
+) -> dict:
     from astrally.production.gates import guard_work
 
     guard_work(root, output, stage=5, method="3d")
@@ -384,6 +395,11 @@ def assemble(recipe: Creation, root: Path, output: Path, blender: str | None, ti
         raise ValueError("Choose a fresh .blend output path")
     if timeout <= 0:
         raise ValueError("Expected a positive timeout")
+    ask_before_blender()
+    use_bridge = creation_mcp.enabled(require_mcp)
+    mcp = {}
+    if use_bridge or any(p.kind in HUMANOIT_PARTS for p in recipe.parts.values()):
+        mcp["astrally"] = asyncio.run(creation_mcp.check_recipe(recipe, plan(recipe)))
     output.parent.mkdir(parents=True, exist_ok=True)
     # Save beside the destination so relative library paths survive publication.
     draft = output.absolute().with_name(f".astrally-{uuid4().hex}.blend")
@@ -407,6 +423,13 @@ def assemble(recipe: Creation, root: Path, output: Path, blender: str | None, ti
                 )
             saved = read_json(audit)
             digest = sha256(draft)
+            if use_bridge:
+                mcp["blender"] = asyncio.run(
+                    creation_mcp.check_draft(draft, saved, blender, timeout)
+                )
+                if sha256(draft) != digest:
+                    raise ValueError("Draft changed during Blender MCP inspection")
+            saved.pop("scene_objects")
             os.link(draft, output)
         finally:
             draft.unlink(missing_ok=True)
@@ -415,6 +438,7 @@ def assemble(recipe: Creation, root: Path, output: Path, blender: str | None, ti
         sha256=digest,
         solids=stats,
         reopened=saved,
+        mcp=mcp,
         elapsed_s=time.perf_counter() - start,
         visual_review="pending",
     )
@@ -422,6 +446,10 @@ def assemble(recipe: Creation, root: Path, output: Path, blender: str | None, ti
 
 def command(args: argparse.Namespace) -> int:
     try:
+        if args.require_mcp and (
+            not (args.plan or args.out) or args.recipe.suffix.lower() != ".json"
+        ):
+            raise ValueError("--require-mcp requires a JSON recipe and --plan or --out")
         root = args.recipe.resolve().parent
         recipe = None
         settings = {
@@ -441,6 +469,8 @@ def command(args: argparse.Namespace) -> int:
             recipe = Creation.model_validate(read_json(args.recipe))
             source, parts = recipe.pixel_source, recipe.parts
             report = plan(recipe)
+            if args.plan and creation_mcp.enabled(args.require_mcp):
+                report["mcp"] = {"astrally": asyncio.run(creation_mcp.check_recipe(recipe, report))}
         if (args.examples or args.lights) and not args.infer:
             raise ValueError("--examples and --lights require --infer")
         if args.infer:
@@ -479,7 +509,16 @@ def command(args: argparse.Namespace) -> int:
                 raise ValueError("--separate requires pixel_source or a flat PNG or JPEG")
             report["separation"] = separate(source, parts, root, args.separate)
         if args.out:
-            report.update(assemble(recipe, root, args.out, args.blender_path, args.timeout))
+            report.update(
+                assemble(
+                    recipe,
+                    root,
+                    args.out,
+                    args.blender_path,
+                    args.timeout,
+                    require_mcp=args.require_mcp,
+                )
+            )
     except (
         ValueError,
         OSError,
@@ -539,5 +578,10 @@ def register(commands: argparse._SubParsersAction) -> None:
     )
     parser.add_argument("--reference", help="Compare with a recipe-relative RGBA8 PNG")
     parser.add_argument("--blender-path")
+    parser.add_argument(
+        "--require-mcp",
+        action="store_true",
+        help="Require Astrally MCP for a JSON plan and Rust Blender MCP for staging",
+    )
     parser.add_argument("--timeout", type=int, default=600)
     parser.set_defaults(func=command)

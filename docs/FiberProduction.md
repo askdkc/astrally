@@ -38,6 +38,11 @@ astrally surface fiber verify cloth --source pattern
 astrally surface master mtlx pattern/master.json satin.mtlx
 ```
 
+`astrally[materialx]` を導入すると、保存前に MaterialX の標準ライブラリで OpenPBR のノード定義、
+入力名と型、値、マテリアルへの接続を検査する。不一致ならファイルを作らない。
+結果の `materialx.validated` と `openpbr_version` を確認する。ライブラリがない環境では
+従来どおり XML を出力し、`validated: false` を返す。見た目は受け渡し先で別途確認する。
+
 初期化は単位付きの**試験値**を明示的に作る。値の根拠は `artist_seed`、`artistic`、`unknown`、`reference`、`measured`、`calibrated` で管理する。未知値は null。資料を根拠にする場合はマスターの `sources` に同じディレクトリ以下のファイル、SHA-256、測定条件を登録し、各値の `source` にその ID を指定する。測定値の桁や測定方法まで自動認証する仕組みはない。`build --sourced` はマスターの既知値に試験値が残っている場合に中止する。型紙とソルバーの演出設定は別に点検する。
 
 ### Eevee で布を引っ張る、擦る、切る

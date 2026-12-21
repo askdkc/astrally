@@ -83,8 +83,11 @@ The interactive `astrally` command asks when it first needs Blender.
 Enter stops for setup and leaves the question open. Choosing installed or skip
 saves `installed` or `skip` in `$XDG_CONFIG_HOME/astrally/blender-mcp` (default
 `~/.config/astrally/blender-mcp`). Remove that preference to ask again. It records
-the user's choice only. The CLI never installs or connects to MCP. JSON, quiet
-and noninteractive runs leave stdin and the preference alone. For agent-driven
+the user's choice only. The CLI never installs a bridge. With `installed`,
+[create-3d](3D-CREATION-WORKFLOW.md) checks JSON recipes over Astrally MCP and
+reopens staged drafts through Rust Blender MCP. Use `--require-mcp` to require
+these checks in automation. JSON, quiet and noninteractive runs leave stdin
+and the preference alone. For agent-driven
 production, ask in chat if the choice is still open.
 
 ### Live Blender sessions

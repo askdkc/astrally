@@ -87,7 +87,7 @@
 以下を `parts.json` に保存する。計画時は `kind` だけでもよい。
 `--plan` は担当と確認項目を表示する。造形部品があれば `surface_plan` に対象の部品名と
 形状・凹凸・材質・照明の作業指針をまとめる。リグ、ショット、FX は各部品の `review` で扱う。
-計画時はファイルの検査や Blender の起動は行わない。組み立て時にも細分化や材質の変更は自動適用しない。
+計画時は部品の形状ファイルを開かず、Blender も起動しない。組み立て時にも細分化や材質の変更は自動適用しない。
 
 ```json
 {
@@ -104,11 +104,35 @@
 ```
 
 ```sh
-astrally --json create-3d parts.json --plan
+astrally --json create-3d parts.json --plan --require-mcp
 sculta spec
 printf '%s\n' 'units("mm")' 'floor=box(1000,500,40)' > floor.sculta
-astrally --json create-3d parts.json -o stage-01.blend
+astrally --json create-3d parts.json -o stage-01.blend --require-mcp
 ```
+
+## MCP で部品表と保存版を検査する
+
+[Blender MCP の初回設定](WorldHarness.md#blender-mcp-setup)で `installed` を選んだ環境では、
+JSON 部品表の計画と組み立てで MCP を自動的に呼ぶ。上の例の `--require-mcp` は、
+設定のない自動実行環境でも今回の検査を必須にする。設定ファイルは変更しない。
+ローカル実行を選んだ場合はこのオプションを外す。画像分割や画素検査は対象外。
+
+1. 計画と組み立てのそれぞれで Astrally MCP を起動し、初期化、ping、ツール一覧の取得後、
+   同じ部品表を `astrally_check` に渡して計画の一致を確認する。人物、顔、髪、布、リグでは
+   先に `astrally_face_inventory` で素材と Lispect の証明を確認する。これらの組み立てには
+   Blender 側の接続を省いた場合も Astrally MCP が必要。Humanoit の事前検査や原画承認は別途行う。
+2. 組み立て後は Rust Blender MCP の専用ヘッドレスセッションで出力候補を開く。
+   `session` で既存の PID を除外し、新しい PID に限定して `file`、`scene`、`render` を呼ぶ。
+   ファイル、Blender の版、フレーム、シーン内の全オブジェクトの名前、型、変換行列を照合し、
+   カメラ、描画エンジン、ノイズ除去設定を記録する。確認後は専用セッションだけを閉じる。
+3. JSON の `mcp.astrally` で部品表のハッシュと実行ツール、`mcp.blender` で対象数、PID、
+   `closed`、警告を確認する。接続失敗、検査不一致、検査中のファイル変更、終了失敗時は
+   出力を確定しない。接続を直し、同じ入力から再実行する。正常時も `visual_review` は `pending`。
+
+自動検査には `astrally[mcp]` と Rust Blender MCP が必要。実行ファイルは
+`ASTRALLY_BLENDER_MCP`、macOS の `~/Library/Application Support/rust-blender-mcp/bin/rust-blender-mcp`、
+PATH の順で選ぶ。実行ファイルを明示すると、設定未回答の環境でも検査が有効になる。
+対話操作用の別ブリッジに自動で切り替えることはない。
 
 ## 既存のシーンに組み込む
 
@@ -130,7 +154,7 @@ astrally --json create-3d parts.json -o stage-01.blend
   `positions_m` は原点からの平行移動で、省略時は原点に1個置く。
   同一ファイルを参照する配置はコレクションを共有する。個別の形状変更には別の原本を使う。
 - 開いた面、巻き方向の不整合、非多様体、退化面、正の体積を持たない形状、近似ブーリアンは差し戻す。
-  Blender を1回起動して組み立て、保存後に開き直して外寸と配置を確認する。
+  Blender で組み立て、保存後に開き直して外寸と配置を確認する。MCP 使用時は別プロセスでも照合する。
   不合格なら出力を確定しない。Sculta の `solids` 内の寸法は原本の単位、
   `reopened.size_m` はメートル。外寸だけでは穴径、内部の隙間や干渉を保証できない。
   `section` や `clearance` と断面の目視で確認する。

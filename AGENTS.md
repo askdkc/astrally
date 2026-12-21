@@ -109,6 +109,9 @@ and the [3D creation workflow](docs/3D-CREATION-WORKFLOW.md).
 Plan each component with `astrally create-3d parts.json --plan`. Keep reviewed
 characters, deforming surfaces, rigs and shot work in Blender. Stage measured
 solids together with `astrally --json create-3d parts.json -o stage-01.blend`.
+For the Rust Blender MCP workflow, pass `--require-mcp` on both commands.
+Check `mcp.astrally` on the plan and both `mcp.astrally` and `mcp.blender`
+on the saved stage. Stop on failure. Preserve an explicit local-only choice.
 Inspect the reopened revision and complete all production reviews.
 
 ## Sculta modeling

@@ -39,7 +39,7 @@ web previews and still-image upscaling. In a new terminal, just activate
 | Component | What the setup script installs or builds |
 | --- | --- |
 | [Homebrew packages](../Brewfile) | Git, uv, Rust, the Codex CLI, CMake, FFmpeg with ffprobe, and [Blender](https://www.blender.org/download/) 4.2+ if missing. Set `BLENDER_PATH` first for a custom installation. |
-| [Astrally](../pyproject.toml) | Editable install with `mcp`, `mlx` and `motion` in `.venv`. New environments use Python 3.12. |
+| [Astrally](../pyproject.toml) | Editable install with `mcp`, `mlx`, `motion`, `materialx` for OpenPBR validation and `face-train` for COLMAP calibration in `.venv`. New environments use Python 3.12. |
 | [Sculta](Sculta.md) | Compiles the [pinned Rust CLI](https://github.com/askdkc/sculta/commit/5c9532661bc06e1f3b8e408913842601b3bd743a) into `.venv/bin` for models and assemblies. |
 | [askdkc/opencv](https://github.com/askdkc/opencv/tree/metal-accel) · `metal-accel` · [7de5a69](https://github.com/askdkc/opencv/commit/7de5a69b0bd27b8b76d42f7582691cb972973a05) | OpenCV 5 core with Metal flip and transpose, plus the Astrally bridge for orientation and contour matching. The Python `cv2` wheel handles preprocessing. |
 | [askdkc/rife-metal](https://github.com/askdkc/rife-metal) · `main` · [5b57f56](https://github.com/askdkc/rife-metal/commit/5b57f56b36377d048f13ea1b4ed724a90c03feac) | Swift CLI and Metal shaders for frame interpolation. The fork also supports batch and ProRes output. Both the CLI and MLX use the bundled RIFE v4.25 weights. |
