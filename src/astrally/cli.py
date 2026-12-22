@@ -682,6 +682,7 @@ def main() -> int:
     from astrally.production.output_check import register as register_output_check
     from astrally.production.upscale import register as register_upscale
     from astrally.surface.cli import register as register_surface
+    from astrally.tooncrafter import register as register_tooncrafter
     from astrally.unimate import register as register_unimate
 
     register_creation(subparsers)
@@ -689,6 +690,7 @@ def main() -> int:
     register_music(subparsers)
     register_world(subparsers)
     register_humanoit(subparsers)
+    register_tooncrafter(subparsers)
     register_unimate(subparsers)
     register_hand(subparsers)
     register_catalog(subparsers)

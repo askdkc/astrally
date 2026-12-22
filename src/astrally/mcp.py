@@ -73,6 +73,7 @@ def guide_lookup(root: Path, name: str, query: str) -> str:
     paths["color-quality"] = root / "docs/ColorQuality.md"
     paths["3d-creation"] = root / "docs/3D-CREATION-WORKFLOW.md"
     paths["finishing"] = root / "docs/Finishing.md"
+    paths["tooncrafter"] = root / "docs/ToonCrafter.md"
     paths["music"] = root / "docs/Music.md"
     paths["face-creation"] = root / "docs/FaceCreation.md"
     paths["face-avatar"] = root / "docs/FaceAvatar.md"
@@ -907,6 +908,35 @@ def create_server(root: Path, *, allow_finish_render: bool = False):
         result=await asyncio.to_thread(refine,project_path(root,actor),
               project_path(root,references),project_path(root,out),gate,steps)
         return compact(dict(**result,viewer=str(Path(out)/'viewer.html')))
+
+    @server.tool(annotations=readonly, structured_output=False)
+    async def astrally_tooncrafter_status() -> str:
+        """Verify local ToonCrafter weights and report the available inference device."""
+        from astrally.tooncrafter import status
+
+        return compact(await asyncio.to_thread(status))
+
+    @server.tool(annotations=evidence, structured_output=False)
+    async def astrally_tooncrafter(
+        start: str, end: str, prompt: str, out: str, steps: int = 50, seed: int = 123, fps: int = 8
+    ) -> str:
+        """Interpolate two project images to a new 16-frame 512×320 MP4 for review.
+
+        Uses the local ToonCrafter installation. See astrally_guide(name="tooncrafter").
+        """
+        from astrally.tooncrafter import interpolate
+
+        report = await asyncio.to_thread(
+            interpolate,
+            local(root, start),
+            local(root, end),
+            project_path(root, out),
+            prompt=prompt,
+            steps=steps,
+            seed=seed,
+            fps=fps,
+        )
+        return compact({**report, "out": out})
 
     @server.tool(annotations=evidence, structured_output=False)
     async def astrally_atlas(

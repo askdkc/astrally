@@ -69,6 +69,7 @@ GUIDES = [
     "SurfaceHairBSDF",
     "SurfaceProduction",
     "ThreadFitContact",
+    "ToonCrafter",
     "UniMateMotion",
     "UnrealBackground",
     "Upscale",
