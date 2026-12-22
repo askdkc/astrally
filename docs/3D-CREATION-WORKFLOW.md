@@ -66,6 +66,52 @@ Lispect と Z3 で `shorts_workflow.lisp` と部品表から作った検査式�
 `schedule_proof.status` が `proved` ならキューの所属、前後のコマ、セルの保持、解像度の組を検証済み。
 計画は撮影やレンダリングを行わない。`visual_review` は `pending` のままで、形状検査、原画照合、通し再生、独立審査が別途必要になる。
 
+### ゲーム用メッシュを部品別に検査する
+
+[Tripo の制作例](https://www.tripo3d.ai/tutorials/game-character-workflow-tripo-h3-5-gpt-6-3-astra)
+から、動きや材質が独立する部品の分割、リトポと UV 展開を先に済ませる順序、地色と照明入り資料の分離を採用した。
+顔は表情に沿ったループと滑らかさ、髪は背面を含む毛束の輪郭、服と装飾は縫い目や留め具の立体感を優先する。
+参照の不足は既存の原画審査で解消する。外部サービスへの送信や自動リトポは行わない。
+
+1. 編集用の Blender 正本から検査するメッシュだけを選ぶ。次は `parts.json` の例。
+   数値は例示で、最接近時の見え方と対象機種に合わせて決める。部品間で同じオブジェクトを重複指定しない。
+
+```json
+{
+  "version": "astrally.creation/1",
+  "master": "master.blend",
+  "parts": {
+    "coat": {
+      "kind": "cloth", "objects": ["Coat"],
+      "game_mesh": {"uv": "FabricUV", "max_triangles": 18000, "min_quad_percent": 90}
+    }
+  }
+}
+```
+
+2. `astrally --json create-3d parts.json --plan` または MCP の `astrally_check` で
+   `parts.coat.game_mesh` を確認する。計画時点の状態は `pending`。
+   `astrally --json create-3d parts.json -o uv.blend` で候補を保存・再読込する。
+   Rust Blender MCP を使う場合は計画・保存ともに `--require-mcp` を加える。
+   四角面率の下限は編集用メッシュごとに判定し、三角形数の上限は現在フレームで
+   モディファイアを評価した部品内の合計に適用する。両方のメッシュで全三角形の UV を確認する。
+3. [surface texture](SurfaceProduction.md#bind-actual-texture-images-on-an-authored-surface)
+   で地色・粗さ・金属度・法線を割り当てる。例えば
+   `astrally surface texture uv.blend Coat cotton maps.json coat-out --uv FabricUV`。
+   複数スロットでは直前の `textured.blend` を入力にして `--slot` を選び、新しいディレクトリに保存する。
+4. 部品表のコピーで `master` を最後の `coat-out/textured.blend` に変更し、
+   `game_mesh` に例えば `"max_texels": 16777216` を追加する。再び計画してから別名で保存する。
+   全使用スロットに4種のマップが必要になる。2,048² の4枚でちょうどこの上限になる。
+   追加マップや他スロットでの再利用分も割り当てごとに数える。圧縮後の VRAM 使用量とは異なる。
+   設定前の版や他のシェーダーには UV の記録がないため、コピーに `surface texture` で再適用する。
+
+保存時に `reopened.game_meshes` でオブジェクトごとの計測値を確認する。
+Blender 側で UV と面の対応、シェーダーの接続、同梱画像のハッシュと色空間を照合し、
+Lispect で四角面率、UV の有効数、予算、指定時の PBR 4種とスロットの充足を検証する。
+`game_mesh_guard.status` が `proved` で、`source_sha256` が保存版のハッシュと一致することを確認する。
+`totals` の `texels: null` は材質未検査。UV 島の重なり、変形時の面の流れ、地色への影の混入、
+ゲームエンジンに再取込した結果は別に確認する。検査成功後も `visual_review` は `pending` のまま。
+
 ## 背景を複数の視点から確認する
 
 撮影済みの場所は[実写からの再構築](FootageReconstruction.md)で撮影カメラと寸法根拠を確かめる。

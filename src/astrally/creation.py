@@ -23,6 +23,7 @@ from astrally.direct import shorts_workflow
 from astrally.model import compile_model
 from astrally.movie.project import Name, Record, Text, read_json, sha256
 from astrally.production.color_quality import recommendations
+from astrally.surface import game_mesh as game_checks
 
 # The need for deformation or authored surfaces takes precedence over repetition.
 REVIEWS = {
@@ -51,6 +52,7 @@ Extent = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 
 class Component(Record):
     kind: Text
+    game_mesh: game_checks.GameMesh | None = None
     source: Text | None = None
     objects: list[Text] = Field(default_factory=list)
     authoring: Literal["humanoit", "humanoit-hands"] | None = None
@@ -69,6 +71,8 @@ class Component(Record):
     def route(self) -> Component:
         if self.kind not in REVIEWS:
             raise ValueError(f"Choose a component kind from {', '.join(REVIEWS)}")
+        if self.game_mesh and (not self.objects or self.kind in {"rig", "shot", "fx", "region"}):
+            raise ValueError("game_mesh requires named Blender mesh objects")
         if self.authoring == "humanoit" and self.kind not in HUMANOIT_PARTS:
             raise ValueError("Humanoit is a character authoring route")
         if self.authoring == "humanoit-hands" and self.kind not in {"character", "rig"}:
@@ -150,6 +154,19 @@ class Creation(Record):
                 raise ValueError(f"Expected a drawable part for pixel layer: {name}")
         return self
 
+    @model_validator(mode="after")
+    def game_owners(self) -> Creation:
+        owners = {}
+        for name, part in self.parts.items():
+            if part.kind in {"rig", "shot"}:
+                continue
+            for obj in part.objects:
+                previous = owners.get(obj)
+                if previous and (part.game_mesh or self.parts[previous].game_mesh):
+                    raise ValueError(f"{obj}: game mesh needs one owner, found {previous}, {name}")
+                owners[obj] = name
+        return self
+
 
 def _part_plan(part: Component) -> dict:
     row = {
@@ -158,6 +175,8 @@ def _part_plan(part: Component) -> dict:
         "review": REVIEWS[part.kind],
         "placements": len(part.positions_m) or 1,
     }
+    if part.game_mesh:
+        row["game_mesh"] = game_checks.plan(part)
     if part.authoring:
         hands = part.authoring == "humanoit-hands"
         row["handoff"] = {
@@ -433,6 +452,9 @@ def assemble(
                 )
                 if sha256(draft) != digest:
                     raise ValueError("Draft changed during Blender MCP inspection")
+            game = game_checks.verify(recipe.parts, saved, digest)
+            if sha256(draft) != digest:
+                raise ValueError("Draft changed during geometry verification")
             saved.pop("scene_objects")
             os.link(draft, output)
         finally:
@@ -442,6 +464,7 @@ def assemble(
         sha256=digest,
         solids=stats,
         reopened=saved,
+        **game,
         mcp=mcp,
         elapsed_s=time.perf_counter() - start,
         visual_review="pending",

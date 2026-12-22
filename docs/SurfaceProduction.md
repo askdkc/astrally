@@ -105,6 +105,19 @@ astrally surface texture garment.blend "Outer cloth" brocade maps.json output/te
   --uv FabricUV --uv-span 740 1130 --render
 ```
 
+The selected slot needs finite UVs and nonzero UV area on every triangle.
+The worker records the mesh topology, material assignments and named UVs in
+`layout_sha256` and checks them again after reopening. Reapply textures after
+changing this layout. For [game mesh checks](3D-CREATION-WORKFLOW.md#ゲーム用メッシュを部品別に検査する)
+include a `metallic` map as well as the three channels below.
+
+To keep a lit pass for comparison, add an optional top-level
+`"lit_reference": {"file": "lit.png", "sha256": "<64 lowercase hex digits>"}`.
+Match the dimensions of the clean `base_color`. The reference digest is recorded
+separately in the manifest. The worker rejects reuse of those bytes in any
+map and keeps the reference out of the shader and its texture budget. Check
+the clean pigment under moving lights before accepting it.
+
 Map files live alongside the manifest and are pinned by SHA-256. For example:
 
 ```json

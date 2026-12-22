@@ -7,6 +7,8 @@ from pathlib import Path
 
 import bpy
 
+from astrally.surface import game_mesh_blender
+
 
 def finished(result):
     if "FINISHED" not in result:
@@ -84,6 +86,26 @@ def build(parts):
     return instances
 
 
+def inspect_game_meshes(parts):
+    graph = bpy.context.evaluated_depsgraph_get()
+    rows = {}
+    for name, part in parts.items():
+        if not (spec := part.get("game_mesh")):
+            continue
+        rows[name] = {}
+        for label in part["objects"]:
+            obj = bpy.context.scene.objects[label]
+            if (
+                obj.type != "MESH"
+                or obj.hide_render
+                or not obj.visible_camera
+                or not obj.visible_get()
+            ):
+                raise ValueError(f"{name}: expected visible game mesh {label}")
+            rows[name][label] = game_mesh_blender.measure(obj, obj.evaluated_get(graph), spec)
+    return rows
+
+
 def inspect(parts, instances, original):
     if master_signature(parts) != original:
         raise ValueError("Master object bindings changed during assembly")
@@ -108,6 +130,7 @@ def inspect(parts, instances, original):
         if any(abs(a - b) > part["tolerance_m"] for a, b in zip(size, part["size_m"], strict=True)):
             raise ValueError(f"{name}: expected size_m {part['size_m']}, measured {size}")
     return dict(
+        game_meshes=inspect_game_meshes(parts),
         size_m=sizes,
         placements=counts,
         master_objects=sorted(original),

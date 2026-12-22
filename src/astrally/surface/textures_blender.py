@@ -1,7 +1,6 @@
 """Trusted Blender worker for the surface texture-set consumer."""
 
 import json
-import math
 import sys
 from pathlib import Path
 
@@ -12,6 +11,7 @@ from cycles_device import require_metal  # noqa: E402
 from file_digest import file_sha256  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from game_mesh_blender import layout  # noqa: E402
 from materials_blender import Graph, attach, make_material  # noqa: E402
 
 
@@ -33,6 +33,7 @@ def texture_branch(mat, job):
         image.pack()
         image["astrally_sha256"] = ref["sha256"]
         node = g.node("ShaderNodeTexImage", f"Astrally map: {kind}")
+        node["astrally_sha256"] = ref["sha256"]
         node.image = image
         node.interpolation = "Linear"
         node.extension = "REPEAT"
@@ -123,26 +124,11 @@ def texture_branch(mat, job):
 
 def uv_check(obj, slot, name):
     mesh = obj.data
-    layer = mesh.uv_layers.get(name)
-    loops = [loop for f in mesh.polygons if f.material_index == slot for loop in f.loop_indices]
-    if layer is None or not loops:
-        raise ValueError("the mesh needs the named UV map on the selected material slot")
-    coords = [layer.data[i].uv for i in loops]
-    if not all(math.isfinite(v) for uv in coords for v in uv) or (
-        max(v.x for v in coords) == min(v.x for v in coords)
-        or max(v.y for v in coords) == min(v.y for v in coords)
-    ):
-        raise ValueError("degenerate or nonfinite UV mapping")
-    mesh.calc_loop_triangles()
-    for tri in mesh.loop_triangles:
-        if mesh.polygons[tri.polygon_index].material_index != slot:
-            continue
-        a, b, c = (layer.data[i].uv for i in tri.loops)
-        ux, uy = b - a
-        vx, vy = c - a
-        if abs(ux * vy - uy * vx) > 1e-12:
-            return len(loops)
-    raise ValueError("the selected texture UVs have zero area")
+    measured = layout(mesh, name, slot)
+    if measured["valid_uv"] != measured["triangles"]:
+        raise ValueError(f"{obj.name} slot {slot}: collapsed or nonfinite UV triangles")
+    loops = sum(p.loop_total for p in mesh.polygons if p.material_index == slot)
+    return loops, measured["layout_sha256"]
 
 
 def run(jobfile):
@@ -154,12 +140,13 @@ def run(jobfile):
     obj = bpy.data.objects.get(job["object"])
     if obj is None or obj.type != "MESH":
         raise ValueError("only existing mesh objects can receive this texture set")
-    n = uv_check(obj, job["slot"], job["recipe"]["uv_map"])
+    n, digest = uv_check(obj, job["slot"], job["recipe"]["uv_map"])
     # Isolate the new graph and target assignment; the other mesh/material users stay unchanged.
     recipe = dict(
         job["recipe"], id="uv_" + job["recipe"]["id"] + "_" + job["texture_set_sha256"][:12]
     )
     mat, _ = make_material(recipe)
+    mat["astrally_layout_sha256"] = digest
     group = texture_branch(mat, job)
     binding = attach(mat, recipe, obj.name, job["slot"])
     scene = bpy.context.scene
@@ -187,7 +174,13 @@ def run(jobfile):
     if restored.name != binding["material"]:
         raise ValueError("material binding did not survive file reopen")
     reload_group = restored.node_tree.nodes["Astrally optical stack"].node_tree
-    assert reload_group.name == saved_group
+    if (
+        reload_group.name != saved_group
+        or restored.get("astrally_layout_sha256") != digest
+        or uv_check(bpy.data.objects[binding["object"]], binding["slot"], recipe["uv_map"])
+        != (n, digest)
+    ):
+        raise ValueError("texture stack or UV layout changed during save")
     for kind, ref in job["textures"]["maps"].items():
         image = reload_group.nodes[f"Astrally map: {kind}"].image
         if (
@@ -201,6 +194,7 @@ def run(jobfile):
         "binding": binding,
         "uv": job["recipe"]["uv_map"],
         "uv_loops": n,
+        "layout_sha256": digest,
         "source_sha256": job["scene_sha256"],
         "texture_set_sha256": job["texture_set_sha256"],
         "channels": {
