@@ -23,11 +23,13 @@ Move a rock vertically and check where its contact with the water ends.
 
 ![Two rows of Astrally renders. A dark patch remains above the deeply submerged rock in the top row and disappears in the bottom row.](assets/shore-contact.png)
 
-**Top** shows Astrally’s original Metal shader at `2cfcd2d`. **Bottom**
+**Top** shows Astrally’s existing Metal shader at `2cfcd2d`. **Bottom**
 shows an experimental shader. From left to right the rock centre is at
 water level, 0.38 m below, 20 m below, then the rock is removed. Compare the
 last two columns. These are crops of local Astrally renders.
 
+The [lake shader](../src/astrally/direct/shore.metal) darkens the surface
+using the rock’s rotated horizontal footprint. That calculation ignores
 The original lake shader darkened the surface
 using the rock’s rotated horizontal footprint. That calculation ignored
 height. The experiment evaluated the existing 3D rock shape at the water
@@ -55,6 +57,13 @@ view and shader. Count full-frame pixels where any RGB byte differs from
 the corresponding control. Both submerged cases at −2 and −20 m gave
 identical results within each view and shader on Apple M6.
 
+This test isolates surface contact in Astrally’s opaque water model.
+Visible submerged stone in clear water would need a separate treatment
+for refraction and absorption. The experiment is outside the production
+renderer. Its falloff uses normalized rock coordinates, so check different
+rock sizes and watch for abrupt changes as the rock crosses the surface
+before adopting it. Compare a moving shot with [Cycles](DirectRendering.md)
+and inspect the wet edge and reflection separately.
 The [production shader](../src/astrally/direct/shore.metal) now evaluates
 `stoneField` at water level in each rock’s rotated local coordinates.
 `shoreContact` fades the effect near the top and bottom of the slab and
