@@ -12,6 +12,13 @@ and deformation. Record the owner, protected features, size, pivot and closest
 camera for each part. Run `astrally --json create-3d parts.json --plan` before
 building. See the [recipe and checks](../../../docs/3D-CREATION-WORKFLOW.md).
 
+For real-time shorts, use the optional [shorts plan](../../../examples/shorts.parts.json)
+to bind each sound or motion cue to a part and a detail to protect. Run the
+same `--plan` command with Lispect and Z3. Follow `shorts_workflow.steps` on
+the reopened world. Compare wire, clay and final at the same camera and time.
+Keep held cel poses separate from the camera clock. The proof covers the
+schedule and resolution pair only. Review full playback independently.
+
 | Component | Geometry | Check before detailing |
 | --- | --- | --- |
 | Measured housings, pipes, stage modules, tableware | Sculta | Sections, holes, thickness, joins and clearance |

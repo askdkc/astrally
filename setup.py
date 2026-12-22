@@ -113,6 +113,7 @@ def production_files():
         Path("tools/benchmark_threadfit.py"),
         Path("tools/benchmark_edit_schedule.py"),
         Path("examples/skychime-events.json"),
+        Path("examples/shorts.parts.json"),
         Path("examples/harbor.music.json"),
         Path("examples/muse-video/timing.json"),
         Path("examples/muse-video/direction.json"),

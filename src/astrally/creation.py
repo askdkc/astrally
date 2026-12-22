@@ -19,6 +19,7 @@ from pydantic import Field, model_validator
 from astrally import creation_mcp
 from astrally.blender_bridge.first_use import ask_before_blender
 from astrally.blender_bridge.runner import run_blender_script
+from astrally.direct import shorts_workflow
 from astrally.model import compile_model
 from astrally.movie.project import Name, Record, Text, read_json, sha256
 from astrally.production.color_quality import recommendations
@@ -129,6 +130,7 @@ class Creation(Record):
     version: Literal["astrally.creation/1"]
     master: Text | None = None
     parts: dict[Name, Component] = Field(min_length=1)
+    shorts: shorts_workflow.Shorts | None = None
     pixel_layers: list[PixelLayer] = Field(default_factory=list, max_length=255)
     pixel_source: PixelSource | None = None
 
@@ -260,6 +262,8 @@ def plan(recipe: Creation) -> dict:
         "color_quality": recommendations(),
         "parts": {name: _part_plan(part) for name, part in recipe.parts.items()},
     }
+    if recipe.shorts:
+        report["shorts_workflow"] = shorts_workflow.plan(recipe.shorts, recipe.parts)
     if recipe.pixel_source:
         report["pixel_plan"] = split_plan(recipe.pixel_source)
     if recipe.pixel_layers:
