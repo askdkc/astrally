@@ -24,6 +24,41 @@ program blocks the job. No MCP tool can submit Lisp or choose the policy file.
 
 ### Host setup
 
+On macOS, run `astrally init` inside a dedicated production directory, or
+`astrally init /path/to/project`. Only the operator should initialize a project.
+The command preserves existing instructions, verifies Lispect, records
+`.astrally/guard.json` and adds a reservation in the local account's
+`~/.config/astrally/supervision.json`. The account is resolved from the OS user ID.
+The reservation covers the directory and its descendants. A missing project
+marker cannot remove the host reservation. A copied marker without a matching
+host registration blocks production until the operator initializes that copy.
+
+The initial state is `awaiting_plan`. Use `astrally agent policy` to see registered
+roots and the number of pinned jobs. Keep the project plan at its root. Set
+`PLAN_SHA256` to the digest independently approved by the operator. Register
+that plan once, either during initialization or afterwards. Repeating the same
+registration is safe. A different plan requires a separate project directory.
+
+```sh
+cd /projects/lamp
+astrally init --plan job.json --pin "$PLAN_SHA256" --out history
+```
+
+After initialization the ordinary launcher, direct production commands,
+`agent run` and general-purpose project MCP sessions cannot make changes
+through these routes. The global Codex MCP limits an overlapping workspace
+to guidance. It checks the restriction again on every call.
+
+On this Mac, registered adapters run under `/usr/bin/sandbox-exec`. Each gets
+a fresh copy of its inputs. Maker and designer writes are limited to `work/`.
+Inspector and reviewer copies are read-only. The profile does not grant network
+access, a shell, access to other projects or permission to run external tools.
+Use a self-contained native executable or a Python script with a Python shebang.
+The host invokes scripts with its isolated interpreter. A missing sandbox or a
+denied worker does not trigger an unrestricted retry. An account registration
+does not restrict arbitrary programs launched separately by that same OS user.
+Never give the production worker a second execution channel or signing credentials.
+
 Use the following command from a trusted host. It requires four distinct, trusted
 executable adapters. No adapter, credential, reviewer or service is installed by
 this command. Store the plan, executable paths, runtime, policy, original files,
@@ -32,7 +67,7 @@ Use separate accounts or sandboxes for workers. Restrict the maker to its assign
 working copy. A temporary directory does not provide process isolation.
 
 ```sh
-astrally agent supervise /projects/lamp/job.json /var/lib/astrally/lamp \
+astrally agent supervise /projects/lamp/job.json /projects/lamp/history \
   --pin "$PLAN_SHA256" --maker /opt/studio/make --inspector /opt/studio/measure \
   --designer /opt/studio/redesign --reviewer /opt/studio/review
 ```
@@ -70,7 +105,7 @@ Use the existing face and board commands for actual measurement. General workflo
 cards are guidance. Each site supplies the applicable independent measurements.
 A task can also include a verified `target` and `prior_task` for a pending hold.
 
-To reserve an entire project, the host may install a read-only
+As a separate administrative option, a host can install a read-only
 `/etc/astrally/supervision.json` containing
 `{"projects":[{"root":"/projects/lamp","plan":"/projects/lamp/job.json","pin":"<plan digest>","out":"/var/lib/astrally/lamp","workflow_sha256":"<policy digest>"}]}`.
 Use canonical absolute paths. The main CLI rejects other production commands for

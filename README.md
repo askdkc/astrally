@@ -12,9 +12,35 @@ curl -fsSL https://raw.githubusercontent.com/askdkc/astrally/master/setup.sh | s
 
 Already cloned the repo? Run `./setup.sh` from its root instead. Setup installs the tools, builds Sculta, OpenCV and RIFE, and checks the installation.
 
+## プロジェクト初期セットアップ
+
+### 1. Codex に Astrally MCP を登録する（ユーザーごとに1回）
+
+```sh
+astrally mcp install --global
+astrally mcp status
+```
+
+`installed` と `enabled` がともに `true` なら登録済みです。Codex で新しいセッションを開いてください。`astrally mcp --global` でも登録できます。登録先は現在の Codex ユーザー設定です。作業フォルダは MCP の起動時に決まり、登録だけで各プロジェクトにファイルは作られません。登録を解除するには `astrally mcp uninstall` を実行します。
+
+### 2. 保護する制作プロジェクトで初期化する（案件ごとに1回）
+
+開発用リポジトリと分けて、保護したい制作フォルダで本人が実行してください。
+
+```sh
+mkdir -p ~/Movies/MyFilm
+cd ~/Movies/MyFilm
+astrally init
+astrally agent policy
+```
+
+`protected: true` と `status: "awaiting_plan"` が返れば、制作プランの登録待ちです。`init` は既存の指示を残して `AGENTS.md` と `ASTRALLY-AI-USAGE.md` を整え、`.astrally/guard.json` とホスト側の登録を作成します。保護はそのフォルダと配下に適用されます。
+
+**初期化後は通常の制作コマンドを停止します。** グローバル MCP ではガイド参照と計画の確認だけが使えます。制作を開始するには、ホスト担当者が[検査基準、4つの実行プログラム、独立評価者の公開鍵](docs/ProductionGates.md#host-setup)を用意し、確認済みのプランを固定して `astrally agent supervise` を起動します。MCP 登録や初期化で審査担当者が自動的に設定されることはありません。
+
 ## Use with Astra
 
-Run `astrally` in any project folder. Codex starts with Astrally MCP enabled for that folder and session. Select Astra and try
+For a single session in an unprotected project, run `astrally` in that folder. Codex starts with Astrally MCP enabled for that folder and session. Select Astra and try
 
 > Read `astrally://agent/context`. Plan a moonlit harbor scene. Show me the artwork for approval before modeling.
 
@@ -30,7 +56,7 @@ astrally agent policy
 
 | 用途 | ホストが起動するコマンド |
 | --- | --- |
-| 承認済み原画から組み立て、形状復元、レンダリングのいずれかを実行する | [`astrally agent workflow`](docs/ProductionGates.md#guarded-ai-workflow) |
+| 未初期化の案件で、承認済み原画から組み立て、形状復元、レンダリングのいずれかを実行する | [`astrally agent workflow`](docs/ProductionGates.md#guarded-ai-workflow) |
 | 複数工程の検査、修正、独立レビューを繰り返す | [`astrally agent supervise`](docs/ProductionGates.md#lispect-workflow-supervision) |
 
 `supervise` は、合格済みの項目が悪化した版を採用せず、保護した版から修正を続けます。同じ問題の修正が3回連続で不合格になると、独立した再設計、局所修正、別手法を同じ条件で比較します。`--budget` で試行を区切った場合は、同じコマンドと保存先で再開できます。

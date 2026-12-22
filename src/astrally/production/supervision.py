@@ -279,7 +279,7 @@ def run(path, pin, root, programs, budget):
     from .host_policy import enforce
 
     job = (path, pin, root, transitions.POLICY_SHA256)
-    enforce([path, root], job=job)
+    isolated = enforce([path, root], job=job)
     if sha256(path) != pin:
         raise ValueError("Changed supervision plan")
     plan = Plan.model_validate(read_json(path))
@@ -310,10 +310,17 @@ def run(path, pin, root, programs, budget):
         workflow_sha256=transitions.POLICY_SHA256,
     )
 
+    if isolated:
+        from . import host_isolation
+
+        binding["sandbox"] = sha256(Path(host_isolation.__file__))
+
     def check():
-        enforce([path, root], job=job)
+        if enforce([path, root], job=job) != isolated:
+            raise ValueError("Host registration changed during supervision")
         if (
-            sha256(path) != pin
+            (isolated and sha256(Path(host_isolation.__file__)) != binding["sandbox"])
+            or sha256(path) != pin
             or any(sha256(local(path.parent, k)) != v for k, v in plan.references.items())
             or {k: sha256(v) for k, v in programs.items()} != plan.programs
             or fingerprint(agent_context()) != binding["guidance"]
@@ -379,7 +386,7 @@ def copy_references(inputs, folder, refs):
         raise ValueError("Changed copied references")
 
 
-def build(root, inputs, plan, programs, header, packet, check):
+def build(root, inputs, plan, programs, header, packet, check, *, isolated):
     """Checkpoint the immutable candidate before inspection. A crash retries only open work."""
     pending = root / "pending"
     if not pending.exists():
@@ -391,7 +398,12 @@ def build(root, inputs, plan, programs, header, packet, check):
             role = "designer" if header["strategy"] == "independent_redesign" else "maker"
             if role == "maker" and header["base"]:
                 shutil.copytree(root / header["base"] / "work", trial / "base")
-            invoke(programs[role], trial, packet)
+            if isolated:
+                from .host_isolation import isolated_run
+
+                isolated_run(programs[role], trial, packet, writable=True)
+            else:
+                invoke(programs[role], trial, packet)
             check()
             pins = files(work)
             with TemporaryDirectory(dir=root, prefix=".commit-") as directory:
@@ -414,7 +426,12 @@ def inspect(plan, inputs, program, folder, row, packet):
         shutil.copytree(folder / "work", trial / "work")
         if files(trial / "work") != row["files"]:
             raise ValueError("Changed inspection input")
-        result = invoke(program, trial, packet)
+        if "sandbox" in row:
+            from .host_isolation import isolated_run
+
+            result = isolated_run(program, trial, packet, writable=False)
+        else:
+            result = invoke(program, trial, packet)
         if files(trial / "work") != row["files"] or files(trial / "references") != plan.references:
             raise ValueError("Changed inspection evidence")
         return result
@@ -494,6 +511,8 @@ def drive(root, plan, stages, programs, check, binding, inventory, context, inpu
             base=state["best"],
             dispatch=grant(state, binding["workflows"], inventory),
         )
+        if "sandbox" in binding:
+            header["sandbox"] = binding["sandbox"]
         if idx < len(saved):
             if saved[idx] != folder:
                 raise ValueError("Changed supervision history")
@@ -519,7 +538,9 @@ def drive(root, plan, stages, programs, check, binding, inventory, context, inpu
                     diagnosis=history[-1]["inspection"]["diagnosis"] if history else None,
                     findings=history[-1]["review"] if history else None,
                 )
-            pending, pins = build(root, inputs, plan, programs, header, packet, check)
+            pending, pins = build(
+                root, inputs, plan, programs, header, packet, check, isolated="sandbox" in binding
+            )
             digest = fingerprint(pins)
             row = dict(**header, files=pins, digest=digest, review=None)
             measured = Inspection.model_validate_json(
@@ -564,12 +585,15 @@ def drive(root, plan, stages, programs, check, binding, inventory, context, inpu
 def command(args):
     try:
         if args.action == "policy":
+            from .host_policy import status
+
             proof = verify_program(transitions.source(), 7, subject="workflow policy")
             print(
                 json.dumps(
                     dict(
                         workflow_sha256=transitions.POLICY_SHA256,
                         lispect=proof,
+                        host=status(),
                         tools=transitions.TOOLS,
                         actions=transitions.ACTIONS,
                         workflows=list(catalog()),

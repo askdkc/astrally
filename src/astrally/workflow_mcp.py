@@ -17,6 +17,7 @@ from astrally import creation_mcp
 from astrally.docs.production import agent_context
 from astrally.mcp import compact, context_page
 from astrally.movie.project import fingerprint
+from astrally.production.host_policy import enforce
 from astrally.production.transitions import POLICY_SHA256, next_tool
 from astrally.production.workflow import Job
 
@@ -27,6 +28,7 @@ def create_server(job: Job):
 
     class WorkflowServer(FastMCP):
         async def call_tool(self, name, arguments):
+            enforce([job.root], server=True)
             # FastMCP normally discards extra fields. Reject attempted overrides explicitly.
             tool = next((t for t in await self.list_tools() if t.name == name), None)
             if not tool or set(arguments or {}) - tool.inputSchema["properties"].keys():

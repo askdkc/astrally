@@ -1,6 +1,14 @@
 # Astrally MCP for Astra
 
-Run `astrally` in your project folder. It starts Codex with that folder as
+For persistent Codex registration, run `astrally mcp install --global` once.
+Check `astrally mcp status` and start a new session. Remove the entry with
+`astrally mcp uninstall`. Registration uses the current Codex account and
+does not initialize projects. The global server uses its launch directory.
+In a project protected with `astrally init`, it exposes only context, plans,
+guides, JAPANIMATION references and intent preflight. Only the operator should
+initialize a project and pin its plan. Follow the [host setup](../../../../docs/ProductionGates.md#host-setup).
+
+For a single session in an unprotected project, run `astrally` in your project folder. It starts Codex with that folder as
 the Astrally MCP root for this session only. Normal Codex sessions are unchanged.
 The macOS installer includes the SDK. For a manual install, use
 `python -m pip install -e '.[mcp]'` from the checkout with the Codex CLI on PATH.

@@ -6,6 +6,7 @@ import argparse
 import asyncio
 import hashlib
 import json
+import subprocess
 import sys
 import unicodedata
 from functools import lru_cache
@@ -580,7 +581,7 @@ def finish_render(root, source, out, proxy, checkpoint, device):
     )
 
 
-def create_server(root: Path, *, allow_finish_render: bool = False):
+def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio: bool = False):
     from mcp.server.fastmcp import FastMCP
     from mcp.types import ToolAnnotations
 
@@ -588,11 +589,44 @@ def create_server(root: Path, *, allow_finish_render: bool = False):
     from astrally.project_instructions import ensure_project
 
     root = root.resolve(strict=True)
-    enforce([root], server=True)
+    if not global_stdio:
+        enforce([root], server=True)
     if not root.is_dir():
         raise ValueError("Expected a project directory")
-    ensure_project(root)
-    server = FastMCP(
+    if not global_stdio:
+        ensure_project(root)
+
+    guidance = {
+        "astrally_context",
+        "astrally_plan",
+        "astrally_japanimation",
+        "astrally_intent_preflight",
+        "astrally_guide",
+    }
+
+    def limited():
+        if global_stdio and root in {Path("/"), Path.home().resolve()}:
+            return True
+        try:
+            enforce([root], server=True)
+        except (OSError, ValueError, TypeError):
+            if not global_stdio:
+                raise
+            return True
+        return False
+
+    class ProjectServer(FastMCP):
+        async def list_tools(self):
+            tools = await super().list_tools()
+            return [t for t in tools if t.name in guidance] if limited() else tools
+
+        async def call_tool(self, name, arguments):
+            # An operator can initialize the project while a session is still open.
+            if limited() and name not in guidance:
+                raise ValueError("Host-supervised project permits guidance only on global MCP")
+            return await super().call_tool(name, arguments)
+
+    server = ProjectServer(
         "astrally",
         instructions=(
             "Read the full astrally://agent/context once at production start. If unavailable, "
@@ -859,7 +893,7 @@ def create_server(root: Path, *, allow_finish_render: bool = False):
     async def astrally_master_register(
         descriptor: str, scene: str, library: str, review: str, signatures: str
     ) -> str:
-        """Reopen a local Blender master and enforce the signed master workflow before registration."""
+        """Reopen a Blender master and verify its signed workflow before registration."""
         from astrally.face.gate import preflight
         from astrally.master.cli import execute
 
@@ -890,20 +924,36 @@ def create_server(root: Path, *, allow_finish_render: bool = False):
 
     @server.tool(annotations=evidence, structured_output=False)
     async def astrally_face_actor(
-        source: str, out: str, profile: Literal["portrait","female-bob"],
-        device: Literal["cpu","metal"]="metal", audio: str|None=None, credit: str="",
+        source: str,
+        out: str,
+        profile: Literal["portrait", "female-bob"],
+        device: Literal["cpu", "metal"] = "metal",
+        audio: str | None = None,
+        credit: str = "",
     ) -> str:
-        """Create a new local speaking actor after MCP and Lispect preflight. Requires ASTRALLY_ACTOR_MODELS."""
+        """Create a local speaking actor after MCP and Lispect preflight."""
         import os
+
         from astrally.face.gate import preflight
-        gate=await preflight(server.get_context().session)
-        directory=os.environ.get("ASTRALLY_ACTOR_MODELS")
+
+        gate = await preflight(server.get_context().session)
+        directory = os.environ.get("ASTRALLY_ACTOR_MODELS")
         if not directory:
             raise ValueError("Set ASTRALLY_ACTOR_MODELS on the MCP server")
         from astrally.face.actor import build
-        result=await asyncio.to_thread(build,local(root,source),Path(directory),project_path(root,out),
-              local(root,audio) if audio else None,credit,profile=profile,device=device,gate=gate)
-        return compact(dict(**result,viewer=str(Path(out)/'viewer.html')))
+
+        result = await asyncio.to_thread(
+            build,
+            local(root, source),
+            Path(directory),
+            project_path(root, out),
+            local(root, audio) if audio else None,
+            credit,
+            profile=profile,
+            device=device,
+            gate=gate,
+        )
+        return compact(dict(**result, viewer=str(Path(out) / "viewer.html")))
 
     @server.tool(annotations=evidence, structured_output=False)
     async def astrally_face_refine(
@@ -1154,13 +1204,25 @@ def create_server(root: Path, *, allow_finish_render: bool = False):
 
 def serve(args: argparse.Namespace) -> int:
     try:
-        server = create_server(args.root, allow_finish_render=args.allow_finish_render)
+        action = args.mcp_action or ("install" if args.global_scope else "serve")
+        if action != "serve" and (args.root is not None or args.allow_finish_render):
+            raise ValueError("Only project stdio accepts --root or --allow-finish-render")
+        if action in {"install", "status", "uninstall"}:
+            from astrally.mcp_install import manage
+
+            print(json.dumps(manage(action)))
+            return 0
+        server = create_server(
+            args.root or Path.cwd(),
+            allow_finish_render=args.allow_finish_render,
+            global_stdio=action == "global-stdio",
+        )
     except ModuleNotFoundError as exc:
         if exc.name != "mcp":
             raise
         print("Install Astrally's MCP extra: pip install -e '.[mcp]'", file=sys.stderr)
         return 2
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
         print(f"astrally mcp: {exc}", file=sys.stderr)
         return 2
     server.run(transport="stdio")
@@ -1168,8 +1230,22 @@ def serve(args: argparse.Namespace) -> int:
 
 
 def register(commands: argparse._SubParsersAction) -> None:
-    parser = commands.add_parser("mcp", help="Serve project-scoped Astra tools over stdio")
-    parser.add_argument("--root", type=Path, default=Path.cwd(), help="Project directory")
+    parser = commands.add_parser("mcp", help="Serve Astra tools or register them with Codex")
+    parser.add_argument(
+        "mcp_action",
+        nargs="?",
+        choices=("install", "status", "uninstall", "global-stdio"),
+        help="Manage the global Codex registration. Omit to serve project stdio.",
+    )
+    parser.add_argument(
+        "--global",
+        dest="global_scope",
+        action="store_true",
+        help="Register with Codex for this user (same as install)",
+    )
+    parser.add_argument(
+        "--root", type=Path, help="Project directory (defaults to current directory)"
+    )
     parser.add_argument(
         "--allow-finish-render",
         action="store_true",

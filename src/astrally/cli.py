@@ -680,6 +680,7 @@ def main() -> int:
     from astrally.production.board import register as register_board
     from astrally.production.catalog_eyes import register as register_eye_catalog
     from astrally.production.gates import register as register_gates
+    from astrally.production.initialization import register as register_init
     from astrally.production.output_check import register as register_output_check
     from astrally.production.upscale import register as register_upscale
     from astrally.surface.cli import register as register_surface
@@ -699,6 +700,7 @@ def main() -> int:
     register_surface(subparsers)
     register_board(subparsers)
     register_gates(subparsers)
+    register_init(subparsers)
     register_output_check(subparsers)
     register_upscale(subparsers)
     register_eye_catalog(subparsers)

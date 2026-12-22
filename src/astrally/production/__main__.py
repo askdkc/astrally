@@ -14,7 +14,10 @@ from .records import create, locked, save, state, validate_review
 
 
 def dispatch(args: argparse.Namespace) -> dict[str, Any]:
+    from .host_policy import enforce
+
     root = args.directory.resolve()
+    enforce([Path.cwd(), *(x for x in vars(args).values() if isinstance(x, Path))])
     if args.command == "init":
         return create(root)
     if args.command == "run":
