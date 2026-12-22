@@ -675,6 +675,7 @@ def main() -> int:
     from astrally.manga.cli import register as register_manga
     from astrally.master.cli import register as register_master
     from astrally.model import register as register_model
+    from astrally.motion.cli import register as register_motion
     from astrally.music import register as register_music
     from astrally.production.board import register as register_board
     from astrally.production.catalog_eyes import register as register_eye_catalog
@@ -687,6 +688,7 @@ def main() -> int:
 
     register_creation(subparsers)
     register_model(subparsers)
+    register_motion(subparsers)
     register_music(subparsers)
     register_world(subparsers)
     register_humanoit(subparsers)
@@ -718,6 +720,14 @@ def main() -> int:
     if not args.command:
         parser.print_help()
         return 1
+
+    from astrally.production.host_policy import dispatch
+
+    try:
+        dispatch(args, sys.argv[1:])
+    except (OSError, ValueError, TypeError) as exc:
+        print(f"astrally: {exc}", file=sys.stderr)
+        return 2
 
     # MCP and agent commands initialize their explicit project after preflight.
     if args.command in {

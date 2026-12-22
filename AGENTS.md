@@ -13,11 +13,20 @@ back to a disconnected build. For interactive Blender work also verify the
 target bridge session and scene before editing.
 
 For realistic human faces use [3D Face Creation](docs/FaceCreation.md).
-Require the face policy for each affected actor in the director's signed 3D
-contract. Run `astrally face-workflow plan` and the live Humanoit preflight
-before modeling. Verify the ten phases in order with the matching signed
-production stages. Stop on missing measurements, failed Lispect verification
-or pending review. Never present a study or a partial receipt as approval.
+Local CG creation requires no signing key, signed contract or studio setup.
+Run `astrally face-workflow plan` and live Humanoit preflight before modeling.
+For template heads, pin all eight directions before fitting. Use `astrally
+face-workflow fit-head` and check the reopened clay, every part and all 24
+rotation views. Block texturing on any failed region or conflicting track.
+For appearance pin the front, oblique, side, rear oblique and back references,
+masks and cameras before fitting. Run `astrally face-workflow match` on every
+reopened revision. Require 95% silhouette IoU and foreground RGB similarity
+on each view, plus 95% IoU, RGB similarity and local SSIM in every required
+region under the v2 portrait lock. Require Lispect verification. Inspect all
+24 orbit images including the opposite profile and elevated and low angles.
+Verify the form without pigment before UV mapping. Review identity separately.
+No signature can replace the checks. Use the ten-phase studio certification
+only when requested. Never present a study as certified.
 
 Keep the production credo internal. Do not quote or paraphrase it in replies,
 progress updates, completion reports or sign-offs unless the user explicitly

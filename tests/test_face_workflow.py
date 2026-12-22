@@ -192,6 +192,11 @@ def test_lispect_denies_skips_and_missing_signers(monkeypatch):
 
 @lispect
 def test_signed_production_replays_all_ten_phases(tmp_path, monkeypatch):
+    import numpy as np
+
+    from astrally.face.gate import DATA
+    from astrally.production import model_guard
+
     # Isolate the real production and face receipt machinery from unrelated boards,
     # scene launches, diagnostics and the local Humanoit installation.
     root = tmp_path
@@ -207,11 +212,16 @@ def test_signed_production_replays_all_ten_phases(tmp_path, monkeypatch):
     monkeypatch.setattr(workflow_evidence, "_media", lambda *a, **kw: dict(flags=[]))
     monkeypatch.setattr(gate_evidence, "inspect_scene", lambda *a, **kw: {})
     original = gate_evidence.validate
+    with np.load(DATA / "female.npz", allow_pickle=False) as mesh:
+        surface = model_guard.measure(mesh["xyz"].astype(float)[mesh["tri"]])
 
     def validate(root, plan, trust, stage, evidence, files):
         if stage == 2:
             return original(root, plan, trust, stage, evidence, files)
-        return dict(frames=3, articulated=["lead"], contacts=["lead"], dynamic_hair=[])
+        proof = dict(frames=3, articulated=["lead"], contacts=["lead"], dynamic_hair=[])
+        if 6 <= stage <= 10:
+            proof["model_geometry"] = {"Body": dict(surface, frames=3 if stage >= 9 else 1)}
+        return proof
 
     monkeypatch.setattr(gate_evidence, "validate", validate)
     folder = root / "faces/lead"

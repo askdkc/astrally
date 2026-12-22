@@ -233,6 +233,16 @@
 - 検査と修正　同じ部位の幅、閉領域と小さな塗り残しを点検。潰れた線はラフと修正紙を見て引き直す。
 - 出典　[s03](sources.md#s03) [s04](sources.md#s04) [s17](sources.md#s17)
 
+### gait-lab
+
+**左右の床反力と全身重心から歩きと走りの間を決める**
+
+- 検索　歩行 走行 重力 床反力 身体重心 足圧中心 両脚支持 滞空 BVH GRF CoP gait-motion-lab motion-recreation 3d-animation
+- 使う時　人の歩行・走行を再現する時、3Dの接地が軽く見える時。見本の範囲は平地の定速直進。
+- 手順　astrally direct gait-reference refs/walk --clip F01_walk --cycles 2 または astrally_gait_reference を使う。走行例は F01_run。motion.bvh は前進込み。reference.json で左右の制動と推進、荷重の開始、骨盤と全身重心の軌道を見比べる。推定床反力を実測値として使わない。
+- 検査と修正　接地、床反力の山、膝の最大屈曲、重心の最低点を一つのキーにまとめない。移植先で靴底の支点を指定し、全コマの別証拠を astrally direct gait-audit evidence.json --source saved-motion.bvh で調べる。見本の数値で合否を決めない。
+- 出典　[s71](sources.md#s71) [s72](sources.md#s72)
+
 ### step
 
 **歩行と走行の接地**

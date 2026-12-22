@@ -41,6 +41,7 @@ mcp = ["mcp>=1.20,<2"]
 materialx = ["MaterialX>=1.39.6,<1.40"]
 mlx = ["mlx>=0.32.5; sys_platform == 'darwin' and platform_machine == 'arm64'"]
 motion = ["opencv-python-headless>=4.8"]
+head-fit = ["scipy>=1.11", "opencv-python-headless>=4.8"]
 face-train = ["opencv-python-headless>=4.8", "pycolmap>=4.2,<5"]
 face-actor = ["mcp>=1.20,<2", "opencv-python-headless>=4.8", "onnxruntime>=1.20", "safetensors>=0.4", "pocketsphinx>=5.0", "mlx>=0.32.5; sys_platform == 'darwin' and platform_machine == 'arm64'"]
 manga = ["torch>=2.8", "transformers>=4.50,<5", "onnxruntime>=1.20", "opencv-python-headless>=4.8"]
@@ -79,10 +80,13 @@ documentation = "https://github.com/askdkc/astrally#readme"
 "astrally.scripts" = ["*.m", "*.metal"]
 "astrally.procedural" = ["*.html"]
 "astrally.harness" = ["*.html"]
-"astrally.direct" = ["*.html", "*.mm", "*.metal", "*.cpp", "*.c", "*.lisp"]
-"astrally.production" = ["*.html", "*.cpp", "CMakeLists.txt", "data/eye-catalog-v1.json", "data/eye-traces-v1.json"]
+"astrally.direct" = [
+    "*.html", "*.mm", "*.metal", "*.cpp", "*.c", "*.lisp",
+    "data/gait.json.gz", "data/gait-LICENSE",
+]
+"astrally.production" = ["*.lisp", "*.html", "*.cpp", "CMakeLists.txt", "data/eye-catalog-v1.json", "data/eye-traces-v1.json"]
 "astrally.eyes" = ["data/*.json"]
-"astrally.face" = ["avatar.html", "landmarks.m", "splat.cpp", "splat.html", "performance.js", "data/*.npz", "*.metal", "humanoit.mjs"]
+"astrally.face" = ["avatar.html", "head_depth.c", "head_review.html", "landmarks.m", "splat.cpp", "splat.html", "performance.js", "data/*.npz", "*.metal", "humanoit.mjs"]
 "astrally.hair" = [
     "data/Hair-Fur/*.md", "data/Hair-Fur/*.txt", "data/Hair-Fur/*.jpg",
     "data/Hair-Fur/*/*.blend", "data/Hair-Fur/licenses/*.txt",

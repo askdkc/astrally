@@ -1,0 +1,247 @@
+{
+  "macos": "27.2.1",
+  "python": "3.12.14",
+  "numpy": "2.5.5",
+  "rounds": 6,
+  "actors": 40,
+  "clock": {
+    "frames": 11,
+    "fps": 30,
+    "substeps": 2,
+    "iterations": 3
+  },
+  "generated": {
+    "device": "Apple M6",
+    "cases": {
+      "full": {
+        "routes": [
+          "cpu",
+          "metal"
+        ],
+        "cpu_face_tests": 128353410,
+        "metal_face_tests": 128352843,
+        "cpu_replacements": 5,
+        "accuracy": {
+          "hair_max_um": 4.299553860752433,
+          "cloth_max_um": 1.3622010177229416,
+          "actors_over_5um": 0,
+          "contacts": 405776,
+          "packet_hair_max_um": 4.299095264663376
+        }
+      },
+      "indexed": {
+        "routes": [
+          "cpu",
+          "metal"
+        ],
+        "cpu_face_tests": 6937461,
+        "metal_face_tests": 6953389,
+        "cpu_replacements": 5,
+        "accuracy": {
+          "hair_max_um": 4.299553860752433,
+          "cloth_max_um": 1.3622010177229416,
+          "actors_over_5um": 0,
+          "contacts": 405776,
+          "packet_hair_max_um": 4.299095264663376
+        }
+      },
+      "one_edit": {
+        "reused": 39,
+        "solved": 1,
+        "accuracy": [
+          {
+            "hair_max_um": 4.299553860752433,
+            "cloth_max_um": 1.3622010177229416,
+            "actors_over_5um": 0,
+            "contacts": 405042,
+            "packet_hair_max_um": 4.299095264663376
+          },
+          {
+            "hair_max_um": 4.299553860752433,
+            "cloth_max_um": 1.3622010177229416,
+            "actors_over_5um": 0,
+            "contacts": 405776,
+            "packet_hair_max_um": 4.299095264663376
+          },
+          {
+            "hair_max_um": 4.299553860752433,
+            "cloth_max_um": 1.3622010177229416,
+            "actors_over_5um": 0,
+            "contacts": 405042,
+            "packet_hair_max_um": 4.299095264663376
+          },
+          {
+            "hair_max_um": 4.299553860752433,
+            "cloth_max_um": 1.3622010177229416,
+            "actors_over_5um": 0,
+            "contacts": 405776,
+            "packet_hair_max_um": 4.299095264663376
+          },
+          {
+            "hair_max_um": 4.299553860752433,
+            "cloth_max_um": 1.3622010177229416,
+            "actors_over_5um": 0,
+            "contacts": 405042,
+            "packet_hair_max_um": 4.299095264663376
+          },
+          {
+            "hair_max_um": 4.299553860752433,
+            "cloth_max_um": 1.3622010177229416,
+            "actors_over_5um": 0,
+            "contacts": 405776,
+            "packet_hair_max_um": 4.299095264663376
+          }
+        ]
+      }
+    },
+    "ms": {
+      "full": [
+        553.7439579493366,
+        559.6499579842202,
+        567.3191249952652,
+        558.6345000192523,
+        540.417208976578,
+        533.3341670338996
+      ],
+      "indexed": [
+        122.2635839949362,
+        97.03137498581782,
+        104.58891600137576,
+        95.83837498212233,
+        112.99074999988079,
+        106.11833300208673
+      ],
+      "one_edit": [
+        13.65670800441876,
+        11.25533296726644,
+        10.717458033468574,
+        11.276834004092962,
+        11.44791697151959,
+        11.01837499300018
+      ]
+    },
+    "median_ms": {
+      "full": 556.1892289842945,
+      "indexed": 105.35362450173125,
+      "one_edit": 11.266083485679701
+    },
+    "speedup": 5.279260505889427
+  },
+  "packet": {
+    "device": "Apple M6",
+    "cases": {
+      "full": {
+        "routes": [
+          "cpu",
+          "metal"
+        ],
+        "cpu_face_tests": 128353418,
+        "metal_face_tests": 128354092,
+        "cpu_replacements": 11,
+        "accuracy": {
+          "hair_max_um": 2.953899910873039,
+          "cloth_max_um": 0.8826237373153171,
+          "actors_over_5um": 0,
+          "contacts": 405778,
+          "packet_hair_max_um": 2.954982476413628
+        }
+      },
+      "indexed": {
+        "routes": [
+          "cpu",
+          "metal"
+        ],
+        "cpu_face_tests": 6937461,
+        "metal_face_tests": 6953462,
+        "cpu_replacements": 11,
+        "accuracy": {
+          "hair_max_um": 2.953899910873039,
+          "cloth_max_um": 0.8826237373153171,
+          "actors_over_5um": 0,
+          "contacts": 405778,
+          "packet_hair_max_um": 2.954982476413628
+        }
+      },
+      "one_edit": {
+        "reused": 39,
+        "solved": 1,
+        "accuracy": [
+          {
+            "hair_max_um": 2.953899910873039,
+            "cloth_max_um": 0.8826237373153171,
+            "actors_over_5um": 0,
+            "contacts": 405043,
+            "packet_hair_max_um": 2.954982476413628
+          },
+          {
+            "hair_max_um": 2.953899910873039,
+            "cloth_max_um": 0.8826237373153171,
+            "actors_over_5um": 0,
+            "contacts": 405778,
+            "packet_hair_max_um": 2.954982476413628
+          },
+          {
+            "hair_max_um": 2.953899910873039,
+            "cloth_max_um": 0.8826237373153171,
+            "actors_over_5um": 0,
+            "contacts": 405043,
+            "packet_hair_max_um": 2.954982476413628
+          },
+          {
+            "hair_max_um": 2.953899910873039,
+            "cloth_max_um": 0.8826237373153171,
+            "actors_over_5um": 0,
+            "contacts": 405778,
+            "packet_hair_max_um": 2.954982476413628
+          },
+          {
+            "hair_max_um": 2.953899910873039,
+            "cloth_max_um": 0.8826237373153171,
+            "actors_over_5um": 0,
+            "contacts": 405043,
+            "packet_hair_max_um": 2.954982476413628
+          },
+          {
+            "hair_max_um": 2.953899910873039,
+            "cloth_max_um": 0.8826237373153171,
+            "actors_over_5um": 0,
+            "contacts": 405778,
+            "packet_hair_max_um": 2.954982476413628
+          }
+        ]
+      }
+    },
+    "ms": {
+      "full": [
+        529.5412910054438,
+        534.9326669820584,
+        542.3059159656987,
+        539.558999997098,
+        544.3476670188829,
+        571.2885410175659
+      ],
+      "indexed": [
+        119.69933402724564,
+        110.85200001252815,
+        115.19212496932596,
+        106.1159169767052,
+        105.77479202765971,
+        93.26666698325425
+      ],
+      "one_edit": [
+        11.713250016327947,
+        11.1679169931449,
+        11.754541017580777,
+        13.863166968803853,
+        11.22587500140071,
+        11.06770901242271
+      ]
+    },
+    "median_ms": {
+      "full": 540.9324579813983,
+      "indexed": 108.48395849461667,
+      "one_edit": 11.469562508864328
+    },
+    "speedup": 4.986289820980686
+  }
+}

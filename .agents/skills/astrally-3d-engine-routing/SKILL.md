@@ -19,6 +19,26 @@ the reopened world. Compare wire, clay and final at the same camera and time.
 Keep held cel poses separate from the camera clock. The proof covers the
 schedule and resolution pair only. Review full playback independently.
 
+For 3D Model Creation, record each protected feature, part, source, view and
+time. Keep observed evidence, approved artwork, generated hypotheses and unknowns
+separate. In a new signed production pin [model bindings](../../../docs/ProductionGates.md#model-bindings)
+before signing intent. Reserve intermediate angles for inspection. An orbit
+from one image cannot establish hidden geometry or camera calibration.
+Inspect `model_guard.required_parts` in the plan. After staging, require Lispect
+evidence for every listed part on the saved digest. Inspect the weakest mesh,
+opposing projected areas and depth separation in `reopened.model_geometry`.
+Never reclassify a failing solid to skip inspection. A missing check, an
+unresolved discrepancy or a changed revision blocks handoff. Compare the
+actual neutral geometry, occlusions and relighting separately. Preserve all
+existing artwork, fit, motion and independent review gates.
+
+For local portraits use [five locked views](../../../docs/FaceCreation.md#ローカルの顔制作と5方向照合)
+with a `face` part. No studio signatures or key setup are needed to create,
+iterate or check the model. Require `astrally face-workflow match` on the
+saved scene. Verify the reference lock and the scene hash. A proved verdict can
+be a rejection. Require `matched=true` and visual inspection. Keep the
+two-image diagnostic and optional studio certification separate.
+
 | Component | Geometry | Check before detailing |
 | --- | --- | --- |
 | Measured housings, pipes, stage modules, tableware | Sculta | Sections, holes, thickness, joins and clearance |

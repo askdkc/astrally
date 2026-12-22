@@ -177,9 +177,65 @@ def artifacts(n, labels):
     return names
 
 
+def head_plan():
+    from astrally.production.supervision import head_stages
+
+    from .head_check import PARTS
+
+    return dict(
+        command="astrally face-workflow fit-head LOCK NEW_DIR --pin SHA256",
+        version="astrally.head-fit/1",
+        template="studio",
+        primary_refit=(
+            "astrally face-workflow fit-head LOCK NEW_DIR --primary-from PRIOR_DIR --pin SHA256"
+        ),
+        stages=[
+            "assembly",
+            "whole",
+            "primary",
+            "supplemental",
+            "conflicts",
+            "regression",
+            "review",
+            "texture",
+        ],
+        primary_views=["front", "oblique"],
+        isolation_layers=["head", "hair", "assembly"],
+        blocks_on_missing_evidence=True,
+        independent_visual_review=True,
+        supervised_stages=head_stages(),
+        source="Blender Studio Human Base Meshes v1.4.1 / Body Female - Realistic",
+        multires_level=3,
+        legacy="--base custom",
+        required_regions=PARTS,
+        minimum_iou=0.95,
+        maximum_landmark_error_fraction=0.05,
+        verifier="Lispect",
+        status="pending",
+    )
+
+
 def plan():
+    from .match import ANGLES
+    from .regions import LABELS, ORBIT, VISIBLE
+
     return dict(
         version="astrally.face-creation/1",
+        local=dict(
+            command="astrally face-workflow match LOCK SCENE.blend NEW_DIR --pin SHA256",
+            signatures_required=False,
+            before_texture=head_plan(),
+            verifier="Lispect",
+            views=list(ANGLES),
+            minimum_per_view=dict(silhouette_iou=0.95, foreground_rgb=0.95),
+            lock_version="astrally.portrait/2",
+            region_labels={k: i for i, k in enumerate(LABELS, 1)},
+            required_regions=VISIBLE,
+            minimum_per_region=dict(iou=0.95, rgb=0.95, ssim=0.95),
+            diagnostic_orbit=ORBIT,
+            visual_review="pending",
+        ),
+        studio_certification="optional",
         certified=False,
         director_limits=sorted(LIMITS),
         zero_tolerance=sorted(ZERO),

@@ -39,7 +39,8 @@ static NSArray *region(VNFaceLandmarkRegion2D *points, CGRect box) {
 int main(int argc, const char **argv) {
     @autoreleasepool {
         if (argc != 2 && argc != 3) return 1;
-        NSURL *url = [NSURL fileURLWithPath:@(argv[1])];
+        BOOL benchmark = argc == 3 && !strcmp(argv[1], "--benchmark");
+        NSURL *url = [NSURL fileURLWithPath:@(argv[benchmark ? 2 : 1])];
         VNImageRequestHandler *handler = [[VNImageRequestHandler alloc] initWithURL:url options:@{}];
         VNDetectFaceLandmarksRequest *request = [VNDetectFaceLandmarksRequest new];
         NSError *error = nil;
@@ -61,7 +62,21 @@ int main(int argc, const char **argv) {
         NSMutableDictionary *result = [@{@"image_left": ordered ? a : c,
                                         @"image_right": ordered ? c : a,
                                         @"mouth": @[lip[0], seam[1], lip[2]]} mutableCopy];
-        if (argc == 3) result[@"matte"] = matte(handler, argv[2]);
+        if (benchmark) {
+            if (!marks.leftEye.pointCount || !marks.rightEye.pointCount ||
+                !marks.outerLips.pointCount || !marks.faceContour.pointCount ||
+                !marks.nose.pointCount) {
+                fprintf(stderr, "Incomplete facial landmarks\n");
+                return 1;
+            }
+            result[@"contour"] = region(marks.faceContour, b);
+            result[@"nose"] = region(marks.nose, b);
+            result[@"lips"] = lip;
+            result[@"revision"] = @(request.revision);
+            if (face.yaw) result[@"yaw_radians"] = face.yaw;
+        } else if (argc == 3) {
+            result[@"matte"] = matte(handler, argv[2]);
+        }
         NSData *data = [NSJSONSerialization dataWithJSONObject:result options:0 error:nil];
         [[NSFileHandle fileHandleWithStandardOutput] writeData:data];
     }

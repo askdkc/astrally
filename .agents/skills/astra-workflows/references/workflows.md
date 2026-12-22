@@ -18,6 +18,22 @@ Cues · settei anime-character character-reference character-making character-cr
 
 - [Character pack](../../japanimation-workflow/references/character-pack.md) · [modeling demonstration](https://x.com/manaimovie/status/2132791365281120381) — The eight sheets come from the supplied specification. The demonstration covers the modeling sequence.
 
+## gait
+
+**Recreate a walk or run with 3D motion references for JAPANIMATION**
+
+Cues · motion-recreation gait-motion-lab walk-cycle run-cycle recreate-this-walk recreate-this-run walking running locomotion foot-slide ground-reaction-force 歩行再現 歩きの再現 走りの再現 床反力 足圧中心 足滑り モーション再現
+
+**Use** Match human footsteps and weight transfer to an original or design a steady stride for an approved performance. Record the edit clock, observed contacts and hidden intervals.
+
+**Build** Request astrally_japanimation(plan=["world-first","gait"]) and astrally_guide(name="gait"). Use astrally_gait_reference with a clip such as F01_walk and a new output directory. Align the travelling BVH to the approved rig and retain the source timing for comparison.
+
+**Check** Look for braking and push-off on opposite feet. Separate contact, peak load, knee flexion and the lowest center of mass. The forces are estimates. Run direct gait-audit on the reopened target's own samples and review the composite at speed.
+
+**Repair** Check travel, shoe height, leg reach and pivot timing on both sides before editing the hips. Recheck interpolated poses and stride boundaries. Author starts, turns and stops separately.
+
+- [@nabe_ai_dev_pt](https://x.com/nabe_ai_dev_pt/status/2135025955135721672) · [gait-motion-lab](https://github.com/na-bey/gait-motion-lab) provides synthetic, in-place examples. Astrally adds continuous travel.
+
 ## unimate
 
 **Try UniMate motion on an approved character, animal or articulated object**

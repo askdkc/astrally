@@ -6,6 +6,10 @@ Museの演技・原画・カメラ・音声を元版として保持する。髪�
 `motion-trace`（頭部の2点による平行移動・回転・一様拡大の正規化）と
 `director-brief` を再利用する。Museの動画生成やアップロードは行わない。
 
+[Motion Inspector](Motion.md) でも同じ種点と観測値を使用できる。
+カメラ移動を除いた部位別の更新頻度、意図した止め、手と小道具のずれを検査する。
+MCP では `astrally_guide(name="motion")` を参照。
+
 ## 1. 観測する
 
 ```sh

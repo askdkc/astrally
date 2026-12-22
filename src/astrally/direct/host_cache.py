@@ -62,6 +62,8 @@ def compiled_host(
         "finish_metal",
         "plate_metal",
         "depth_metal",
+        "coupled_metal",
+        "hybrid_guard",
         "color_metal",
         "edge_metal",
         "temporal_parts",
@@ -97,6 +99,8 @@ def compiled_host(
         "finish_metal",
         "plate_metal",
         "depth_metal",
+        "coupled_metal",
+        "hybrid_guard",
         "color_metal",
         "edge_metal",
         "temporal_parts",
@@ -164,13 +168,15 @@ def compiled_host(
         kernels = tuple(source.with_name(k + ".lisp") for k in ("finish_range", "finish_check"))
     elif name == "color_metal":
         kernels = (source.with_name("color_endpoints.lisp"),)
+    elif name == "coupled_metal":
+        kernels = tuple(source.with_name(k + ".lisp") for k in ("coupled_predict", "coupled_check"))
     elif name == "depth_metal":
         kernels = (source.with_name("depth_tiles.lisp"),)
     elif name == "plate_metal":
         kernels = (source.with_name("sdr_guard.lisp"),)
     elif name == "edge_metal":
         kernels = (source.with_name("edge_min.lisp"),)
-    if name == "finish_lispect" or name in bridges or kernels:
+    if name in ("finish_lispect", "hybrid_guard") or name in bridges or kernels:
         if not kernels:
             source = source.with_name(
                 "finish_counts.lisp" if name == "finish_lispect" else name + ".lisp"
@@ -204,6 +210,8 @@ def compiled_host(
                 raise RuntimeError("Set LISPECT_RUNTIME_DIR to the Lispect compiler directory")
             flags.extend(["-dynamiclib", "-I", str(metal.parent)])
             dependencies.extend([sha256(metal), *(sha256(k) for k in kernels)])
+        elif name == "hybrid_guard":
+            flags = [str(exe), "build", "--shared", "--verified"]
         elif name in bridges:
             if not clang:
                 raise RuntimeError(f"{name} requires Clang")

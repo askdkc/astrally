@@ -37,6 +37,8 @@ def _sequence(parser: argparse.ArgumentParser, frames: str) -> None:
 
 
 def register(sub: argparse._SubParsersAction[Any]) -> None:
+    from .gait_reference import CLIPS
+
     group = sub.add_parser("direct", help="Render authored shots or compare Metal and Cycles takes")
     ops = group.add_subparsers(dest="operation", required=True)
     distill = ops.add_parser(
@@ -291,6 +293,11 @@ def register(sub: argparse._SubParsersAction[Any]) -> None:
     vfx.add_argument("take120", type=Path)
     vfx.add_argument("--png", action="store_true", help="Use plain frame-NNNNNN.png directories")
     vfx.add_argument("--max-pulse", type=float, help="Maximum local luma pulse in 8-bit codes")
+    reference = ops.add_parser("gait-reference", help="Stage a 3D walk/run BVH and mechanics cues")
+    reference.set_defaults(func=main)
+    reference.add_argument("out", type=Path, help="New reference directory")
+    reference.add_argument("--clip", required=True, choices=CLIPS)
+    reference.add_argument("--cycles", type=int, default=1, help="Complete strides (1–32)")
     gait = ops.add_parser("gait-audit", help="Check evaluated rig joints, foot rockers and support")
     gait.add_argument("evidence", type=Path, help="World-space gait evidence JSON")
     gait.add_argument(
@@ -532,6 +539,10 @@ def main(args: argparse.Namespace) -> int:
             result = vfx.check(args.take60, args.take120, args.max_pulse, png=args.png)
             print(json.dumps(result, indent=2))
             return 0 if result["within_limits"] else 1
+        elif op == "gait-reference":
+            from . import gait_reference
+
+            result = gait_reference.stage(args.out, args.clip, args.cycles)
         elif op == "reference-motion":
             from . import reference_motion
 

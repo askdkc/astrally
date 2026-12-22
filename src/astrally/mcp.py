@@ -66,6 +66,7 @@ def context_page(cursor: str, size: int) -> dict:
 def guide_lookup(root: Path, name: str, query: str) -> str:
     paths = skill_paths(root)
     paths["event-review"] = root / "docs/EventReview.md"
+    paths["gait"] = root / "docs/GaitReferences.md"
     paths["output-review"] = root / "docs/OutputReview.md"
     paths["anime-character-studio"] = root / "docs/AnimeCharacterStudio.md"
     paths["humanoit-character"] = root / "docs/HumanoitCharacterWorkflow.md"
@@ -73,6 +74,7 @@ def guide_lookup(root: Path, name: str, query: str) -> str:
     paths["color-quality"] = root / "docs/ColorQuality.md"
     paths["3d-creation"] = root / "docs/3D-CREATION-WORKFLOW.md"
     paths["finishing"] = root / "docs/Finishing.md"
+    paths["motion"] = root / "docs/Motion.md"
     paths["tooncrafter"] = root / "docs/ToonCrafter.md"
     paths["music"] = root / "docs/Music.md"
     paths["face-creation"] = root / "docs/FaceCreation.md"
@@ -582,9 +584,11 @@ def create_server(root: Path, *, allow_finish_render: bool = False):
     from mcp.server.fastmcp import FastMCP
     from mcp.types import ToolAnnotations
 
+    from astrally.production.host_policy import enforce
     from astrally.project_instructions import ensure_project
 
     root = root.resolve(strict=True)
+    enforce([root], server=True)
     if not root.is_dir():
         raise ValueError("Expected a project directory")
     ensure_project(root)
@@ -597,7 +601,8 @@ def create_server(root: Path, *, allow_finish_render: bool = False):
             "For anime characters read astrally_guide(name='character-pack') and request "
             "astrally_japanimation with plan=['model-sheet'] or ['character-modeling']. "
             "Atlas, event and cut reviews save evidence only with out. "
-            "Preserve source pins and approval gates."
+            "For per-part timing, reusable motion curves and director controls, read "
+            "astrally_guide(name='motion'). Preserve source pins and approval gates."
         ),
         log_level="WARNING",
     )
@@ -656,6 +661,7 @@ def create_server(root: Path, *, allow_finish_render: bool = False):
         ["face-library"] for head diagnostics or ["character-modeling"] for a build.
         Give the maker character_pack, template and the full character_prompt for each build.
         Use astrally_guide names character-sheet-01 through character-sheet-08 for one section.
+        For walk/run recreation use plan=["gait"] and astrally_gait_reference.
         """
         cards, documents = japanimation.lookup(
             guides / japanimation.REFERENCES, ids=plan, query=search, source=source
@@ -940,6 +946,135 @@ def create_server(root: Path, *, allow_finish_render: bool = False):
             fps=fps,
         )
         return compact({**report, "out": out})
+
+    from astrally.motion.cli import PANE, THREE, execute
+
+    async def motion_call(action: str, **kwargs: object) -> str:
+        result = await asyncio.to_thread(execute, action, **kwargs)
+        for key in ("out", "preview"):
+            if isinstance(result.get(key), str):
+                result[key] = str(Path(result[key]).relative_to(root))
+        return compact(result)
+
+    @server.tool(annotations=evidence, structured_output=False)
+    async def astrally_gait_reference(
+        clip: str, out: str, cycles: Annotated[int, Field(ge=1, le=32)] = 1
+    ) -> str:
+        """Stage a 60 fps world-travel BVH and estimated mechanics in a new folder.
+
+        Choose F01, P10, G02, P05 or P06 with _walk or _run. See astrally_guide(name="gait").
+        """
+        from astrally.direct.gait_reference import stage
+
+        result = await asyncio.to_thread(stage, project_path(root, out), clip, cycles)
+        return compact({**result, "out": out})
+
+    @server.tool(annotations=evidence, structured_output=False)
+    async def astrally_motion_analyze(
+        source: str, parts: str | None = None, out: str | None = None
+    ) -> str:
+        """Probe video for seed dimensions and hash. With Muse parts, save tracks to new JSON."""
+        if parts is not None and out is None:
+            raise ValueError("Supply out for the full observation track")
+        return await motion_call(
+            "analyze",
+            source=local(root, source),
+            parts=local(root, parts) if parts is not None else None,
+            out=project_path(root, out) if out is not None else None,
+        )
+
+    @server.tool(annotations=evidence, structured_output=False)
+    async def astrally_motion_inspect(
+        source: str, parts: str | None = None, plan: str | None = None, out: str | None = None
+    ) -> str:
+        """Check per-part cadence, holds, contact and acceleration on tracks or seeded video.
+
+        Supply a timing plan for intentional holds. See astrally_guide(name="motion").
+        """
+        return await motion_call(
+            "inspect",
+            source=local(root, source),
+            parts=local(root, parts) if parts is not None else None,
+            plan=local(root, plan) if plan is not None else None,
+            out=project_path(root, out) if out is not None else None,
+        )
+
+    @server.tool(annotations=evidence, structured_output=False)
+    async def astrally_motion_extract(
+        source: str,
+        name: str,
+        channel: str,
+        library: str = "motion-library",
+        parts: str | None = None,
+        tags: list[str] | None = None,
+        start: int = 0,
+        end: int | None = None,
+    ) -> str:
+        """Save a reusable curve from a shot, observations or seeded video. End is exclusive."""
+        return await motion_call(
+            "extract",
+            source=local(root, source),
+            name=name,
+            channel=channel,
+            library=project_path(root, library),
+            parts=local(root, parts) if parts is not None else None,
+            tags=tags,
+            start=start,
+            end=end,
+        )
+
+    @server.tool(annotations=readonly, structured_output=False)
+    async def astrally_motion_search(query: str = "", library: str = "motion-library") -> str:
+        """Find timing curves by name, tag and channel with numeric previews."""
+        return await motion_call("search", library=project_path(root, library), query=query)
+
+    @server.tool(annotations=evidence, structured_output=False)
+    async def astrally_motion_apply(
+        entry: str,
+        recipe: str,
+        out: str,
+        target: str = "yaw",
+        amplitude: float | None = None,
+        offset: float | None = None,
+    ) -> str:
+        """Fit a curve to a new sibling recipe. Set amplitude in target units for transfers."""
+        return await motion_call(
+            "apply",
+            entry=local(root, entry),
+            recipe=local(root, recipe),
+            target=target,
+            out=project_path(root, out),
+            amplitude=amplitude,
+            offset=offset,
+        )
+
+    @server.tool(annotations=readonly, structured_output=False)
+    async def astrally_director_describe(recipe: str) -> str:
+        """Read pinned editable controls from a mesh shot or Direct World."""
+        return await motion_call("describe", path=local(root, recipe))
+
+    @server.tool(annotations=evidence, structured_output=False)
+    async def astrally_director_preview(
+        recipe: str, out: str, three: str = THREE, pane: str = PANE
+    ) -> str:
+        """Export an offline Three.js and Tweakpane director panel for an astrmesh/1 shot."""
+        return await motion_call(
+            "preview",
+            path=local(root, recipe),
+            out=project_path(root, out),
+            three=project_path(root, three),
+            pane=project_path(root, pane),
+        )
+
+    @server.tool(annotations=evidence, structured_output=False)
+    async def astrally_director_revise(recipe: str, patch: str | dict, out: str) -> str:
+        """Apply a source-pinned controls JSON to a new sibling recipe. Approval stays pending."""
+        return await motion_call(
+            "revise",
+            path=local(root, recipe),
+            patch=local(root, patch) if isinstance(patch, str) else patch,
+            out=project_path(root, out),
+        )
 
     @server.tool(annotations=evidence, structured_output=False)
     async def astrally_atlas(

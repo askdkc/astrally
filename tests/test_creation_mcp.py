@@ -41,6 +41,7 @@ def test_character_inventory_via_real_stdio():
     )
     plan = creation.plan(recipe)
     assert plan["model_guard"]["required_parts"] == ["face"]
+    assert plan["parts"]["face"]["face_benchmark"]["status"] == "pending"
     report = asyncio.run(creation_mcp.check_recipe(recipe, plan))
     assert report["tools"] == ["astrally_check", "astrally_face_inventory"]
     assert report["character"]["preflight"]["result"]["ok"]

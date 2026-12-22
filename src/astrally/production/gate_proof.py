@@ -5,10 +5,12 @@ The Python host authenticates the role signatures and measures the evidence.
 No production text, paths or user-supplied code enter the proof program.
 """
 
-import hashlib
 import os
+import shutil
+from pathlib import Path
 
-from astrally.direct.event_proof import conjunction, prove
+from astrally.direct.event_proof import conjunction
+from astrally.scripts.cel_law import tool_path, verify_program
 
 from . import model_guard
 from .gates import Evidence, Intent
@@ -99,5 +101,9 @@ def stage_law(
 
 
 def verify(program: str, count: int) -> dict:
-    result = prove(program, count, os.environ.get("LISPECT") or "lispect")
-    return dict(**result, program_sha256=hashlib.sha256(program.encode()).hexdigest())
+    override = os.environ.get("LISPECT")
+    if override:
+        trusted = shutil.which("lispect", path=tool_path())
+        if not trusted or Path(override).resolve(strict=True) != Path(trusted).resolve():
+            raise ValueError("Untrusted production Lispect override")
+    return verify_program(program, count, subject="production stages")

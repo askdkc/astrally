@@ -6,6 +6,7 @@ import argparse
 import hashlib
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from uuid import uuid4
 
 from astrally import creation, creation_mcp
 from astrally.direct.shot import Recipe
@@ -28,12 +29,20 @@ class Job:
         )
         if not self.intent["dispatch"] or self.intent["review_required"]:
             raise ValueError(f"Director preflight blocked CG: {self.intent['reason']}")
+        from .host_policy import enforce
+
         self.root = args.root.resolve(strict=True)
+        enforce([self.root], server=True)
         self.lock = local(self.root, args.board)
         self.go = local(self.root, args.go)
         self.cameras = local(self.root, args.cameras) if args.cameras else None
         self.out = project_path(self.root, args.out)
-        if self.out.exists() or self.out.is_symlink():
+        self.resuming = self.out.is_dir() and (self.out / "request.json").is_file()
+        if (
+            (self.out.exists() and not self.resuming)
+            or self.out.is_symlink()
+            or (self.resuming and (self.out / "workflow.json").exists())
+        ):
             raise ValueError("Choose a fresh workflow output directory")
         self.shot = args.shot
         self.profile = args.humanoit
@@ -74,6 +83,11 @@ class Job:
         ensure_project(self.root)
         for name in ("AGENTS.md", USAGE):
             self.pins[name] = sha256(local(self.root, name))
+
+        if self.resuming:
+            prior = read_json(local(self.out, "request.json"))
+            if prior.get("inputs") != self.pins or prior.get("intent") != self.intent:
+                raise ValueError("Changed workflow inputs on resume")
 
     def _inputs(self):
         paths = [self.lock, self.go]
@@ -191,6 +205,11 @@ class Job:
         )
 
     def plan(self):
+        from .supervision import route
+
+        return dict(**self._operation_plan(), workflows=route(self.intent["task"]))
+
+    def _operation_plan(self):
         self.recheck()
         if self.parts:
             return dict(
@@ -240,10 +259,42 @@ class Job:
         return result
 
     def execute(self, evidence, sources):
+        from .dispatch_guard import prove_dispatch
+        from .host_policy import enforce
+        from .transitions import POLICY_SHA256
+
+        enforce([self.root], server=True)
+        if evidence["workflow_sha256"] != POLICY_SHA256:
+            raise ValueError("Changed workflow policy")
+
+        if prove_dispatch(self, evidence, sources) != evidence["dispatch_proof"]:
+            raise ValueError("Changed Lispect dispatch proof")
         if fingerprint(self.inventory()) != evidence["inventory_sha256"]:
             raise ValueError("Inventory or signed approvals changed. Restart the workflow")
-        self.out.mkdir(parents=True, exist_ok=False)
-        board.write_once(self.out / "request.json", evidence)
+        from astrally.harness.runner import locked
+
+        self.out.parent.mkdir(parents=True, exist_ok=True)
+        journal = self.out.parent / f".{self.out.name}.workflow"
+        if journal.is_symlink():
+            raise ValueError("Linked workflow journal")
+        with locked(journal):
+            if self.resuming:
+                prior = read_json(local(self.out, "request.json"))
+                if (self.out / "workflow.json").exists() or fingerprint(prior) != fingerprint(
+                    evidence
+                ):
+                    raise ValueError("Changed or already consumed workflow request")
+                if self.operation != "reconstruct":
+                    # Preserve partial files. Never let a new attempt consume them as input.
+                    self.out.rename(
+                        self.out.with_name(f"{self.out.name}.interrupted-{uuid4().hex}")
+                    )
+            if not self.resuming or self.operation != "reconstruct":
+                self.out.mkdir(exist_ok=False)
+                board.write_once(self.out / "request.json", evidence)
+            return self._run(evidence, sources)
+
+    def _run(self, evidence, sources):
         if self.parts:
             result = self._assemble(sources)
         elif self.operation == "reconstruct":
@@ -252,7 +303,10 @@ class Job:
             cameras = self.cameras
             if not cameras:
                 cameras = self.out / "cameras.json"
-                board.write_once(cameras, evidence["prepared"]["cameras"])
+                if not self.resuming or not cameras.exists():
+                    board.write_once(cameras, evidence["prepared"]["cameras"])
+                if cameras.is_symlink():
+                    raise ValueError("Linked reconstruction cameras")
             if sha256(cameras) != evidence["prepared"]["preflight"]["source_sha256"]:
                 raise ValueError("Cameras differ from opposing view preflight")
             result = reconstruct(self.lock, cameras, self.out / "geometry")
@@ -267,8 +321,19 @@ class Job:
         for name, digest in evidence["prepared"]["sources"].items():
             if sha256(local(self.out / "sources", name)) != digest:
                 raise ValueError(f"Changed authored source: {name}")
+        from .visual import request
+
+        challenge = request(
+            self.operation,
+            self.state.digest,
+            fingerprint(result),
+            {"request": sha256(self.out / "request.json")},
+            ["artistic_quality", "whole", "reference_fidelity", "naturalness"]
+            + (["identity", "anatomy"] if self.cast else []),
+        )
         record = dict(
             version="astrally.agent-workflow/1",
+            review_request=challenge,
             request_sha256=sha256(self.out / "request.json"),
             result=result,
             visual_review="pending",
@@ -277,6 +342,7 @@ class Job:
         )
         board.write_once(self.out / "workflow.json", record)
         return dict(
+            review_id=challenge["review_id"],
             report=str(self.out.relative_to(self.root) / "workflow.json"),
             sha256=sha256(self.out / "workflow.json"),
             visual_review="pending",

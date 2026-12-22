@@ -96,7 +96,22 @@ def load_maps(path):
     return checked
 
 
-def apply(scene, obj, slot, matid, maps, out, uv, span, *, render=False, samples=24):
+def apply(
+    scene,
+    obj,
+    slot,
+    matid,
+    maps,
+    out,
+    uv,
+    span,
+    *,
+    render=False,
+    samples=24,
+    head_fit=None,
+    head_lock=None,
+    head_pin=None,
+):
     if scene.suffix != ".blend" or not scene.is_file():
         raise ValueError("an existing authored .blend is required")
     if not obj or not uv:
@@ -121,6 +136,10 @@ def apply(scene, obj, slot, matid, maps, out, uv, span, *, render=False, samples
         "render": render,
         "samples": samples,
     }
+    if any(x is not None for x in (head_fit, head_lock, head_pin)):
+        from astrally.face.head_fit import before_texture
+
+        request["head_check"] = before_texture(head_fit, head_lock, head_pin, out / "geometry")
     job = out / "texture-request.json"
     job.write_text(json.dumps(request, ensure_ascii=False, indent=2))
     worker = Path(__file__).with_name("textures_blender.py")
@@ -176,6 +195,9 @@ def _run(args):
             args.uv_span,
             render=args.render,
             samples=args.samples,
+            head_fit=args.head_fit,
+            head_lock=args.head_lock,
+            head_pin=args.head_pin,
         )
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
@@ -192,6 +214,9 @@ def register(ops):
     p.add_argument("material")
     p.add_argument("maps", type=Path)
     p.add_argument("out", type=Path)
+    p.add_argument("--head-fit", type=Path, help="Passed fit-head directory for a template head")
+    p.add_argument("--head-lock", type=Path, help="Pinned geometry reference pack")
+    p.add_argument("--head-pin", help="SHA-256 of that reference pack")
     p.add_argument("--slot", type=int, default=0)
     p.add_argument("--uv", required=True)
     p.add_argument(

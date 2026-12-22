@@ -137,6 +137,17 @@ def run(jobfile):
     if file_sha256(job["scene"]) != job["scene_sha256"]:
         raise ValueError("source scene changed")
     bpy.ops.wm.open_mainfile(filepath=job["scene"], load_ui=False, use_scripts=False)
+    scene = bpy.context.scene
+    if (
+        "shape_reference" in scene
+        or "head_parameters_mm" in scene
+        or {"Head", "Bob", "Underhair", "Temple0", "Temple1", "SideLocks", "Locks"}
+        <= set(scene.objects.keys())
+        or "head_check" in job
+    ):
+        from astrally.face.head_blender import check_texture_source
+
+        check_texture_source(scene, job.get("head_check"))
     obj = bpy.data.objects.get(job["object"])
     if obj is None or obj.type != "MESH":
         raise ValueError("only existing mesh objects can receive this texture set")

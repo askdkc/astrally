@@ -1,10 +1,118 @@
 # Strict production and release
 
+Local CG work does not require a studio contract, a key directory or signatures.
+For an editable portrait use [five-view verification](FaceCreation.md#ローカルの顔制作と5方向照合).
+The same measured checks apply with or without signatures. The separate
+certification process below applies to explicitly managed productions.
+
 A production lives under a directory with `production.json`. Use one directory per revision. Astrally verifies signed evidence in order and rejects missing, changed or unapproved inputs. Standalone studies, rehearsals, technical previews, board GO and world review decisions carry no delivery authority. Movie release, finish delivery and cinema packaging require signed production evidence even when the project file is absent.
 
 For a standalone Blender character, use the [signed master workflow](BodyMasters.md#drafts-and-approved-character-masters).
 The library verifies the saved pose against its own reference contract. Film
 stages still require the shot-specific evidence below.
+
+## Lispect workflow supervision
+
+Run `astrally agent policy` to verify the installed
+[`workflow.lisp`](../src/astrally/production/workflow.lisp) and inspect the operation
+codes, workflow catalog, head stages and policy SHA-256. The scoped server uses
+`next-tool`. The supervisor uses `strategy`, `head-stage`, `advance` and `finish`.
+The host evaluates a closed expression with Lispect and verifies the actual result
+against the same source and its universal theorems before dispatch. Only bounded
+integers enter these calls. An unrecognized result, unavailable verifier or changed
+program blocks the job. No MCP tool can submit Lisp or choose the policy file.
+
+### Host setup
+
+Use the following command from a trusted host. It requires four distinct, trusted
+executable adapters. No adapter, credential, reviewer or service is installed by
+this command. Store the plan, executable paths, runtime, policy, original files,
+working history and reviewer credentials outside the maker's write capabilities.
+Use separate accounts or sandboxes for workers. Restrict the maker to its assigned
+working copy. A temporary directory does not provide process isolation.
+
+```sh
+astrally agent supervise /projects/lamp/job.json /var/lib/astrally/lamp \
+  --pin "$PLAN_SHA256" --maker /opt/studio/make --inspector /opt/studio/measure \
+  --designer /opt/studio/redesign --reviewer /opt/studio/review
+```
+
+The host supplies an `astrally.supervise/1` JSON object. The following is a template.
+Replace all placeholders with lowercase 64-digit hex values. The plan pin is the
+SHA-256 of the exact JSON file. Include every input and measurement in the plan.
+
+```json
+{
+  "version": "astrally.supervise/1",
+  "task": "Create the lamp from the approved lighting study.",
+  "producer": "Model team",
+  "profile": "general",
+  "references": {"lamp.png": "<image digest>"},
+  "programs": {
+    "maker": "<launcher digest>", "inspector": "<launcher digest>",
+    "designer": "<launcher digest>", "reviewer": "<launcher digest>"
+  },
+  "review_key": "<independent reviewer Ed25519 public key>",
+  "stages": {
+    "shape": {"front_iou": 950000, "side_iou": 950000},
+    "lighting": {"highlight_alignment": 950000}
+  }
+}
+```
+
+The host sets the scope and minimums for general workflows. Use `profile: "head"`
+with `stages: {}` for the built-in eight stages. Optional head overrides must keep
+all stage names in order and can only strengthen requirements. Scores are integers
+from 0 to 1,000,000 with higher values better. Boolean checks use 0 or 1,000,000.
+The head inspector must measure attachment, intersections, coverage, anatomical
+regions, landmarks and orbit evidence using the [face workflow](FaceCreation.md).
+Use the existing face and board commands for actual measurement. General workflow
+cards are guidance. Each site supplies the applicable independent measurements.
+A task can also include a verified `target` and `prior_task` for a pending hold.
+
+To reserve an entire project, the host may install a read-only
+`/etc/astrally/supervision.json` containing
+`{"projects":[{"root":"/projects/lamp","plan":"/projects/lamp/job.json","pin":"<plan digest>","out":"/var/lib/astrally/lamp","workflow_sha256":"<policy digest>"}]}`.
+Use canonical absolute paths. The main CLI rejects other production commands for
+the registered working directory and explicit project paths. Regular and scoped
+MCP servers reject roots overlapping the registration. Restart existing servers.
+Keep general shells, alternate Python entry points, writable installations and
+indirect file access out of the agent's capabilities. The registry cannot enforce
+OS permissions. Registrations are optional for unprivileged local studies.
+
+### Adapter contract and restarts
+
+Each adapter receives one JSON object on stdin in a fresh directory containing
+`references/`. Use absolute executable paths in launchers. Each exit must be zero.
+The host checks adapter hashes, inventory, guidance, references and plan on replay.
+
+- The maker writes an editable revision to `work/`. Its input includes the original
+  task, stage, cumulative thresholds, references, strategy, workflows, inventory,
+  current issues and prior diagnosis. `base/` is a disposable copy of the best
+  protected revision. The maker cannot submit a score or acceptance.
+- The independent designer gets requirements, references and thresholds without
+  history, failed approaches or the base. After three failed repairs of an issue,
+  compare that design, a targeted repair and an alternative under identical checks.
+  Preserve protected passes. A technical limit requests research and a new trial.
+- The inspector independently measures a copy of `work/` and writes only
+  `{"evidence":"<supplied digest>","measurements":{"front_iou":960000,"side_iou":970000},"diagnosis":"<specific observation>","technical_limit":false}`
+  on stdout. Include all earlier stage checks. Missing checks block progress.
+- The independent reviewer gets copies of `work/` and `references/` and a challenge
+  containing `review_id` and `payload.checks`. Return a JSON object with that
+  `review_id`, a distinct `reviewer`, a `checks` map with `pass` or `revise` for each
+  requested item and an `observations` map with a specific observation for each.
+  Add `signature` as hex Ed25519 over the ASCII bytes of `astrally.visual/1 ` followed
+  by `astrally.movie.project.fingerprint` of the object before adding the signature.
+  Keep the signing key with the reviewer. A signature authenticates a record. The
+  host remains responsible for assigning an independent reviewer who sees the work.
+
+By default the host continues until a candidate or a blocker. `--budget N` yields
+after N new inspected trials. Exit 1 means pending work, 2 means blocked, and 0
+means a candidate for the director. Restart the same command to replay the journal
+and inspect pending work without rebuilding it. Interrupted builds restart from the
+last saved revision. The host must restart a terminated process. Identical retries
+cannot count as new repairs. A candidate has no release or certification authority.
+Signed film production and delivery still require all applicable receipts.
 
 ## Guarded AI workflow
 
@@ -60,9 +168,18 @@ The model calls `astrally_workflow_status` to find the next step.
    `author_sculta` to its source text. Pass the returned `candidate_sha256` to
    `astrally_workflow_execute`. Only one execution can start, even with concurrent calls.
 
+At preparation and immediately before execution, Lispect checks the host-selected
+task and operation, context and inventory records, every pinned panel, routing and
+source digests. A cast also needs the live MCP and Humanoit proofs and complete
+opposing-view preflight. The candidate digest includes the dispatch proof.
+A missing verifier or a changed proof blocks execution. Panel retrieval does not
+establish visual acceptance. Keep the host's existing restrictions in force.
+
 Check `request.json` for input hashes, panel coverage, the plan and applicable proofs.
-Only a successful run writes `workflow.json`. Preserve failed attempts and start a new
-session for a revised candidate. Output stays pending visual review. Local GO and the
+Only a successful run writes `workflow.json`. To retry interrupted work, start the
+same job and repeat live preflight with the same inputs and sources. Reconstruction
+reuses checked checkpoints. Other operations retain partial output separately.
+A changed request or completed output needs a fresh directory. Output stays pending visual review. Local GO and the
 reviewed digest are host attestations. They cannot authenticate a human or authorize
 delivery. For managed projects, `production.json` automatically requires signed receipts
 through 05 for modeling and 11 for rendering. Set `--require-production` on the host to

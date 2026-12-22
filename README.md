@@ -20,6 +20,23 @@ Run `astrally` in any project folder. Codex starts with Astrally MCP enabled for
 
 [Installation options](docs/Installation.md) · [Astra tools](.agents/skills/astra-workflows/references/mcp.md) · [3D workflow](docs/3D-CREATION-WORKFLOW.md) · [Astrally AI 利用指示書](ASTRALLY-AI-USAGE.md)
 
+## Lispectで制作工程を管理する
+
+インストール済みの [workflow.lisp](src/astrally/production/workflow.lisp) を検証し、工程の順序、修正手法、顔制作の検査項目を確認できます。Lispect と Z3 が必要です。
+
+```sh
+astrally agent policy
+```
+
+| 用途 | ホストが起動するコマンド |
+| --- | --- |
+| 承認済み原画から組み立て、形状復元、レンダリングのいずれかを実行する | [`astrally agent workflow`](docs/ProductionGates.md#guarded-ai-workflow) |
+| 複数工程の検査、修正、独立レビューを繰り返す | [`astrally agent supervise`](docs/ProductionGates.md#lispect-workflow-supervision) |
+
+`supervise` は、合格済みの項目が悪化した版を採用せず、保護した版から修正を続けます。同じ問題の修正が3回連続で不合格になると、独立した再設計、局所修正、別手法を同じ条件で比較します。`--budget` で試行を区切った場合は、同じコマンドと保存先で再開できます。
+
+**強制運用にはホスト側の設定が必要です。** 制作担当からシェル、検査設定、履歴、署名鍵へのアクセスを分離してください。`agent policy` の実行だけでは制限は有効になりません。Lispect は工程と測定結果の整合性を検証します。本人らしさや自然さは独立した担当者が目視で評価し、`candidate` になった版を監督が最終審査します。
+
 ## **Astraに最初に渡すプロンプト**
 
 ```

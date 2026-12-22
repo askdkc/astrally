@@ -20,9 +20,11 @@ def launch(*args: str) -> int:
         print("Install the Codex CLI or put it on PATH.", file=sys.stderr)
         return 2
 
+    from astrally.production.host_policy import enforce
     from astrally.project_instructions import ensure_project
 
     try:
+        enforce([Path.cwd()], server=True)
         ensure_project(Path.cwd())
     except (OSError, ValueError) as exc:
         print(f"astrally: {exc}", file=sys.stderr)

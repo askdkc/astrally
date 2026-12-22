@@ -426,6 +426,38 @@ def packet_pose(packet, flat, rest):
     return replace(packet, sim_guides=sim, strands=strand)
 
 
+def _output_frames(packet, rest, hair, cloth, stats, guides_only=False):
+    for positions, vertices, row in zip(hair, cloth, stats, strict=True):
+        yield (
+            positions.reshape(rest.shape) if guides_only else packet_pose(packet, positions, rest),
+            vertices,
+            dict(
+                candidates=int(row[0]),
+                contacts=int(row[1]),
+                hair_correction_m=float(row[2]),
+                cloth_correction_m=float(row[3]),
+                backstop_hits=0,
+                backstop_correction_m=0.0,
+                backstop_max_violation_m=0.0,
+            ),
+        )
+
+
+def guide_anchors(rad, p, thickness):
+    """Stations followed by midpoints, omitting links across guide boundaries."""
+    anchors = [(np.array([i]), np.array([1.0]), thickness + float(rad[i])) for i in range(len(rad))]
+    anchors += [
+        (
+            np.array([i, i + 1]),
+            np.array([0.5, 0.5]),
+            thickness + float((rad[i] + rad[i + 1]) / 2),
+        )
+        for i in range(len(rad) - 1)
+        if i % p != p - 1
+    ]
+    return anchors
+
+
 def simulate(
     packet,
     panel,
@@ -447,12 +479,33 @@ def simulate(
     precise=False,
     friction=0.0,
     obstacles=None,
+    lispect_metal=False,
+    contact_order="batched",
+    report=None,
 ):
     """Optional moving pins are sampled in world space at each solver tick.
 
     attachments(tick) supplies the first two stations per guide (flattened)
     and the pinned cloth vertices in panel.pinned order, both starting at rest.
     """
+    check(
+        contact_order == "batched" or (lispect_metal and contact_order == "sequential"),
+        "explicit sequential contact order requires Lispect Metal",
+    )
+    if lispect_metal:
+        check(
+            not (
+                projector
+                or step_factory
+                or backstop
+                or attachments
+                or precise
+                or friction
+                or obstacles
+                or cell != 0.035
+            ),
+            "Lispect Metal requires fixed pins and standard contact without extras",
+        )
     detect = continuous_contact if precise else contact
     check(0 <= friction <= 2, "invalid friction coefficient")
     check(
@@ -498,18 +551,7 @@ def simulate(
     sc = wc if mode == "two-way" else wc * 0
     hv, cv = np.zeros_like(h), np.zeros_like(c)
     rad = packet.sim_guides[..., 3].ravel()
-    anchors = [
-        (np.array([i]), np.array([1.0]), panel.thickness + float(rad[i])) for i in range(len(h))
-    ]
-    anchors += [
-        (
-            np.array([i, i + 1]),
-            np.array([0.5, 0.5]),
-            panel.thickness + float((rad[i] + rad[i + 1]) / 2),
-        )
-        for i in range(len(h) - 1)
-        if i % p != p - 1
-    ]
+    anchors = guide_anchors(rad, p, panel.thickness)
     losses = defaultdict(float)
     if projector is not None:
         midpoints = np.array([idx[0] for idx, _, _ in anchors[len(h) :]], dtype=int)
@@ -543,7 +585,28 @@ def simulate(
     h_group, c_group = distances(rest, None), distances(panel.vertices, panel, True)
     dt = 1 / (fps * substeps)
     native = None
-    if step_factory:
+    if lispect_metal:
+        from astrally.direct.coupled_metal import solve
+
+        hair, cloth, stats = solve(
+            h,
+            c,
+            wh,
+            wc,
+            panel.triangles,
+            anchors,
+            (h_group, c_group),
+            dt,
+            iterations,
+            mode,
+            hair_accel,
+            cloth_accel,
+            frames,
+            substeps,
+            report,
+            contact_order,
+        )
+    elif step_factory:
         check(
             mode == "two-way" and not projector and not backstop and cell == 0.035,
             "Native step requires standard two-way contact",
@@ -571,6 +634,9 @@ def simulate(
             ),
         ),
     )
+    if lispect_metal:
+        yield from _output_frames(packet, rest, hair, cloth, stats, guides_only)
+        return
     for _frame in range(1, frames):
         losses.clear()
         for _sub in range(substeps):
@@ -688,8 +754,29 @@ def save_run(packet, source_sha256, cloth_record, out, **opts):
     projector = opts.pop("projector", None)
     backing_record = opts.pop("backing_record", None)
     backing = read_backstop(backing_record) if backing_record is not None else None
-    process = simulate(packet, panel, projector=projector, backstop=backing, **opts)
-    first = next(process)
+    report = {}
+    cast_result = opts.pop("cast_result", None)
+    if cast_result is None:
+        process = simulate(
+            packet, panel, projector=projector, backstop=backing, report=report, **opts
+        )
+        first = next(process)
+    else:
+        device = opts.pop("cast_device")
+        first = (
+            packet,
+            panel.vertices,
+            dict(
+                candidates=0,
+                contacts=0,
+                hair_correction_m=0.0,
+                cloth_correction_m=0.0,
+                backstop_hits=0,
+                backstop_correction_m=0.0,
+                backstop_max_violation_m=0.0,
+            ),
+        )
+        process = _output_frames(packet, packet.sim_guides[..., :3].astype(float), *cast_result)
     out.mkdir(parents=True, exist_ok=False)
     write_json(out / "cloth.json", cloth_record)
     mode = opts.get("mode", "two-way")
@@ -712,6 +799,20 @@ def save_run(packet, source_sha256, cloth_record, out, **opts):
             "sampled cross contact only, no self-collision, friction, or full CCD"
         ),
     )
+    if opts.get("lispect_metal"):
+        manifest.update(
+            solver_device=report["device"],
+            lispect_metal=report,
+            contact_compute="Lispect prediction and checks, Metal PBD and swept contact",
+            scope="Fixed pins, guide points and midpoints against finite triangles. "
+            "No self-collision, friction or full CCD.",
+        )
+    if cast_result is not None:
+        manifest.update(
+            solver_device=device,
+            contact_compute="Lispect checked cast, sequential contact",
+            scope="Fixed pins, guide points and midpoints against own cloth only.",
+        )
     if backing_record is not None:
         write_json(out / "backstop.json", backing_record)
         manifest["backstop_sha256"] = sha256(out / "backstop.json")
@@ -858,7 +959,11 @@ def preview_scene(args):
 
 def command(args):
     try:
-        if args.hc_op == "verify":
+        if args.hc_op == "cast":
+            from . import hybrid
+
+            body = hybrid.run(args)
+        elif args.hc_op == "verify":
             body = verify(args.run)
         elif args.hc_op == "blender":
             body = preview_scene(args)
@@ -873,6 +978,12 @@ def command(args):
                 hair_accel=args.hair_accel,
                 cloth_accel=args.cloth_accel,
             )
+            if getattr(args, "contact_order", None):
+                check(args.backend == "lispect-metal", "--contact-order requires Lispect Metal")
+                settings["contact_order"] = args.contact_order
+            if args.backend == "lispect-metal":
+                check(args.backstop is None, "Lispect Metal does not support a backstop")
+                settings["lispect_metal"] = True
             if args.backend == "metal":
                 from .hair_cloth_gpu import Projector
 
@@ -896,13 +1007,14 @@ def command(args):
                             projector=projector,
                             **settings,
                         )
-                        boxes[mode] = verify(args.out / mode)["frames"]
+                        saved = verify(args.out / mode)
+                        boxes[mode] = saved["frames"]
                     baseline = boxes["off"]
                     with_contact = boxes["two-way"]
                     one_way = boxes["hair-only"]
                     body = dict(
                         source_sha256=pin,
-                        solver_device=(projector.device if projector is not None else "CPU"),
+                        solver_device=saved["solver_device"],
                         frames=args.frames,
                         modes={
                             mode: dict(
@@ -950,6 +1062,9 @@ def command(args):
 def register(ops: argparse._SubParsersAction):
     group = ops.add_parser("hair-cloth", help="Bidirectional guide-to-garment contact study")
     sub = group.add_subparsers(dest="hc_op", required=True)
+    from . import hybrid
+
+    hybrid.register(sub)
     for name in ("demo", "simulate"):
         run = sub.add_parser(name)
         run.add_argument("groom", type=Path)
@@ -959,9 +1074,14 @@ def register(ops: argparse._SubParsersAction):
         run.add_argument("out", type=Path)
         run.add_argument(
             "--backend",
-            choices=("metal", "cpu-reference"),
+            choices=("metal", "cpu-reference", "lispect-metal"),
             required=True,
             help="Explicit contact projection backend; no fallback",
+        )
+        run.add_argument(
+            "--contact-order",
+            choices=("batched", "sequential"),
+            help="Lispect Metal only. Match Metal batches (default) or C++ anchor order",
         )
         run.add_argument("--backstop", type=Path, help="Pinned 2.5D rigid backing JSON in metres")
         run.add_argument("--frames", type=int, default=11)

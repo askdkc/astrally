@@ -1,0 +1,97 @@
+<!doctype html><html lang="ja"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Astrally | 頭部形状の照合</title>
+<style>
+body{background:#11151b;color:#f5f3ee;font:15px/1.6 system-ui;margin:auto;padding:3vw;max-width:1380px}
+header,nav,.tools{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+h1{font-size:26px}h2{font-size:19px}small,caption,figcaption{color:#b9c6d4}
+button,select,a{font:inherit;color:inherit;background:#252e39;border:1px solid #46505f;
+border-radius:6px;padding:6px 12px;text-decoration:none;cursor:pointer}
+button.active,button:hover{background:#386479}
+nav{justify-content:start;padding-bottom:10px}
+figure{margin:0;text-align:center}main{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+img{display:block;width:100%;height:auto}figure div{position:relative;background:#252b33}
+#over{position:absolute;inset:0;width:100%;opacity:.5}svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+section{display:grid;grid-template-columns:1.7fr 1fr;gap:28px;margin-top:20px}
+table{width:100%;border-collapse:collapse;text-align:right;font-variant-numeric:tabular-nums}
+th,td{padding:6px;border-bottom:1px solid #33404c}th:first-child,td:first-child{text-align:left}
+.bad{color:#ffa585}.ok{color:#8addcb}input[type=range]{width:100%}
+#spin{background:#282f38}#title{letter-spacing:.14em;color:#96d2cc}
+@media(max-width:760px){section{display:block}main{grid-template-columns:1fr 1fr}
+figure:last-child{grid-column:1/-1;width:70%;margin:auto}table{font-size:12px}}
+</style>
+<header><small id="title">ASTRALLY　/　GEOMETRY</small><a href="portrait.blend">Blender で開く ↓</a></header>
+<h1 id="score"></h1><nav></nav>
+<div class="tools"><p id="meta"></p><label><input id="marks" type="checkbox">
+特徴点を表示</label></div>
+<div class="tools"><label>立体の表示 <select id="layer"><option value="assembly">頭と髪</option><option value="head">頭単体</option><option value="hair">髪単体</option><option value="clay">クレイ</option></select></label>
+<label>原画の上に重ねる立体の不透明度　<output id="amount">50%</output>
+<input id="mix" type="range" min="0" max="100" value="50"></label></div>
+<p id="whole"></p>
+<main><figure><div><img id="ref" alt="見本"><svg id="target"></svg></div><figcaption>見本</figcaption></figure>
+<figure><div><img id="model" alt="保存した立体"><svg id="mesh"></svg></div><figcaption>立体単独</figcaption></figure>
+<figure><div><img id="base" alt="原画"><img id="over" alt="同じ画角の立体"><svg id="delta"></svg></div><figcaption>原画との重ね合わせ</figcaption></figure></main>
+<details><summary>部位差を開く　赤は不足・分類違い、青は外側への超過</summary><img style="max-width:520px" id="diff" alt="部位差"></details>
+<p>緑の円が見本の許容範囲、白点が立体から投影した位置です。赤い線は許容範囲を超えたずれを示します。</p>
+<section><div><h2>部位別の判定</h2><table><thead><tr>
+<th>部位</th><th>初期 IoU</th><th>保存版 IoU</th><th>最大点誤差</th><th>判定</th></tr></thead>
+<tbody></tbody></table><p>IoU は領域の共通面積を和集合の面積で割った値です。顔内部は固定枠内の頭部領域を測り、眉・目・鼻・口には特徴点の検査も課します。点誤差の分母は部位ごとの見本の点を囲む矩形の対角長です。すべての領域で IoU 95%以上、すべての点で誤差5%以下が必要です。</p>
+<small id="note"></small></div>
+<div><h2>全周の確認　<span id="angle"></span></h2>
+<img id="spin" alt="回転確認"><input type="range" min="0" max="23" value="0" id="orbit" aria-label="回転">
+<p>最初の16枚は水平に22.5度ずつ回転し、残りの8枚は上下30度から撮影しました。</p>
+<a href="reopened/shape.json">測定値と Lispect 証明</a> <a href="diagnosis.json">対応点の矛盾</a> <a href="guard.json">進行判定</a></div></section>
+<script>
+const report=REPORT_JSON;
+const el=id=>document.getElementById(id);
+const views={front:'正面',oblique:'右斜め前',side:'右横',rear_oblique:'右斜め後ろ',
+back:'後ろ',rear_oblique_l:'左斜め後ろ',side_l:'左横',oblique_l:'左斜め前'};
+const labels={hair:'髪',hairline:'生え際',ear:'耳',brow:'眉',eye:'目',forehead:'額',cheek:'頬',
+nose:'鼻',mouth:'口',chin:'顎先',jaw:'顎の輪郭',neck:'首',nape:'襟足'};
+const total=Object.values(report.views).reduce((s,row)=>s+Object.keys(row).length,0);
+el('score').textContent='原画 '+report.primary+' / 33　補完 '+report.supplemental+' / 61　'+
+(report.blocked?'テクスチャー適用停止':'形状基準を通過・目視確認待ち');
+el('note').textContent='投影の矛盾がある対応点 '+report.count+' 件。推定資料は実測ではありません。保存版 SHA-256 '+report.digest;
+let current='front';
+function pct(n){return (100*n).toFixed(2)+'%'}
+function draw(){
+ const name=current, marks=el('marks').checked;
+ for(const button of document.querySelectorAll('nav button'))button.classList.toggle('active',button.value===name);
+ el('meta').textContent=(report.origin[name]==='inferred'?'補完した推定資料':'原資料')+
+ '　本人基準　'+views[name]+'　'+report.angles[name].toFixed(1)+'°';
+ const layer=el('layer').value;
+ el('model').src=layer==='clay'?'reopened/'+name+'.png':'layers/'+name+'-'+layer+'.png';
+ el('over').src=el('model').src;el('base').src='references/'+name+'.png';
+ const w=report.whole[name];
+ el('whole').textContent='輪郭の重なり　人物全体 '+pct(w.subject.iou)+'　髪・耳を含む頭部 '+pct(w.head.iou)+(w.face?'　顔領域 '+pct(w.face.iou):'')+'　｜　組み付け時の値';
+ el('diff').src='reopened/'+name+'-residual.png';
+ let html='',target='',mesh='',delta='';
+ for(const [part,m] of Object.entries(report.views[name])){
+  const [key,side]=part.split('_'),label=({l:'左',r:'右'}[side]||'')+labels[key];
+  const fail=report.failures.includes(name+'.'+part);
+  html+='<tr><td>'+label+'</td><td>'+pct(report.initial[name][part].iou)+'</td><td>'+pct(m.iou)+'</td><td>'+
+  (m.span_mpx?pct(m.max_error_mpx/m.span_mpx):'—')+'</td><td class="'+(fail?'bad':'ok')+'">'+(fail?'未達':'合格')+'</td></tr>';
+  if(marks && m.projected) m.projected.forEach(([u,v],i)=>{
+    const [x,y]=report.points[name][part][i], r=m.span_mpx/20000;
+    target+='<circle cx="'+x+'" cy="'+y+'" r="'+r+'" stroke="#00ecac" stroke-width="2" fill="none"/>';
+    mesh+='<circle cx="'+u+'" cy="'+v+'" r="3" fill="white" stroke="#111"/>';
+    delta+='<line x1="'+x+'" y1="'+y+'" x2="'+u+'" y2="'+v+'" stroke-width="2.8" stroke="'+(Math.hypot(u-x,v-y)>r?'#de1539':'#008570')+'"/>';
+  });
+ }
+ document.querySelector('tbody').innerHTML=html;
+ el('ref').onload=()=>{for(const id of ['target','mesh','delta'])
+ el(id).setAttribute('viewBox','0 0 '+el('ref').naturalWidth+' '+el('ref').naturalHeight)};
+ el('ref').src='references/'+name+'.png';
+ el('target').innerHTML=target;el('mesh').innerHTML=mesh;el('delta').innerHTML=delta+target+mesh;
+}
+for(const [k,title] of Object.entries(views)){
+ const button=document.createElement('button');button.textContent=title;button.value=k;
+ button.onclick=()=>{current=k;draw()};document.querySelector('nav').append(button);
+}
+el('marks').onchange=draw;el('layer').onchange=draw;
+el('mix').oninput=()=>{el('amount').textContent=el('mix').value+'%';el('over').style.opacity=Number(el('mix').value)/100};
+el('orbit').oninput=()=>{const i=el('orbit').value;
+ el('spin').src='reopened/orbit-'+i.padStart(2,'0')+'.png';
+ el('angle').textContent=report.orbit[i].join('° / ')+'°'};
+draw();el('orbit').oninput();
+</script></html>

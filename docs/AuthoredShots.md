@@ -41,6 +41,10 @@ Either recipe can run alone. An omitted backend defaults to Blender unless suppl
 
 ## Interactive camera preview
 
+Use [Director Controls](Motion.md#director-controls) for an offline A/B panel with
+editable framing, pose timing and lighting. It exports a patch bound to this
+recipe. The lighter preview below only needs Three.js.
+
 Use the same explicit Metal recipe for interactive blocking and production. Install
 the optional Three.js runtime once in the working directory for preview exports.
 The exporter verifies the runtime and embeds it with the mesh in one offline page.

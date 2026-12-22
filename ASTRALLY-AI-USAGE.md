@@ -6,6 +6,12 @@
 
 ## AI に制作手順を強制する場合
 
+複数工程の継続制作はホスト側で `astrally agent policy` を検証し、
+[`astrally agent supervise`](docs/ProductionGates.md#lispect-workflow-supervision)
+を使う。工程、原画、検査値、独立担当と実行権限はホストが固定する。未達時は同じ
+記録から再開し、`pending` や `blocked` を完成扱いしない。`candidate` は監督の審査待ち。
+登録案件では別のCLIやMCPへ切り替えない。
+
 承認済みの原画から制作する場合、ホスト側で [`astrally agent workflow`](https://github.com/askdkc/astrally/blob/master/docs/ProductionGates.md#guarded-ai-workflow) を起動し、AI に公開する実行手段をこの専用 MCP だけに絞る。シェル、ファイル書き込み、通常の MCP、起動設定の変更を同時に許すと、別経路から実行できる。`agent run` は信頼済みプログラムへの指示の引き渡しに使う。
 
 監督の依頼原文、v3 ボード、GO、許可する工程、出力先はホスト側で固定する。署名付き案件では `--require-production` を指定する。AI は `astrally_workflow_status` の `next` に従い、同じセッションで必要な資料と検査を揃える。専用 MCP では以下の汎用 CLI や別の MCP に切り替えない。成功時も `workflow.json` は技術検証の記録であり、作品は目視レビュー待ちとする。

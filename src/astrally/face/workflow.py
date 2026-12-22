@@ -168,6 +168,31 @@ def review(root, actor, phase, *, prepare=False, signatures=None):
 
 def command(args):
     try:
+        if args.action == "calibrate-head":
+            from .head_camera import propose
+
+            print(json.dumps(propose(args.lock, args.pin, args.out, args.base), indent=2))
+            return 0
+        if args.action == "fit-head":
+            from .head_fit import fit
+
+            result = fit(
+                args.lock,
+                args.pin,
+                args.out,
+                args.start,
+                args.iterations,
+                args.base,
+                args.primary_from,
+            )
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+            return 0 if result["shape_passed"] else 1
+        if args.action == "match":
+            from .match import match
+
+            result = match(args.lock, args.pin, args.scene, args.out)
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+            return 0 if result["matched"] else 1
         if args.action == "plan":
             result = plan()
         elif args.action == "preflight":
@@ -202,6 +227,36 @@ def register(commands):
         "face-workflow", help="Plan and verify realistic 3D face creation with Lispect"
     )
     actions = group_parser.add_subparsers(dest="action", required=True)
+    camera = actions.add_parser("calibrate-head", help="Propose a separate eight-camera lock")
+    camera.add_argument("lock", type=Path)
+    camera.add_argument("out", type=Path)
+    camera.add_argument("--pin", required=True)
+    camera.add_argument("--base", choices=("studio", "custom"), default="studio")
+    camera.set_defaults(func=command)
+    shape = actions.add_parser("fit-head", help="Fit one untextured head and bob to eight views")
+    shape.add_argument("lock", type=Path)
+    shape.add_argument("out", type=Path)
+    shape.add_argument("--pin", required=True)
+    shape.add_argument(
+        "--primary-from",
+        type=Path,
+        help="Audit a saved Studio fit and refit to the two original views",
+    )
+    shape.add_argument("--start", type=Path, help="Previous template parameters in millimetres")
+    shape.add_argument(
+        "--base",
+        choices=("studio", "custom"),
+        default="studio",
+        help="Studio v1.4.1 female sculpt or legacy custom head",
+    )
+    shape.add_argument("--iterations", type=int, default=10)
+    shape.set_defaults(func=command)
+    local = actions.add_parser("match", help="Compare five fixed views of a local Blender portrait")
+    local.add_argument("lock", type=Path)
+    local.add_argument("scene", type=Path)
+    local.add_argument("out", type=Path)
+    local.add_argument("--pin", required=True, help="SHA-256 of the fixed portrait JSON")
+    local.set_defaults(func=command)
     for action in ("plan", "preflight", "prepare", "seal", "verify"):
         parser = actions.add_parser(action)
         if action != "plan":

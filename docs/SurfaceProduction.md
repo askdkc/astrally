@@ -167,8 +167,17 @@ It does not infer an arbitrary person's body or reconstruct the source outfit.
 Use `surface prepare --garment-fit LAYER=FILE` for named brief layers.
 
 The contact path uses the generated garment patch and the exact rest groom.
-The Metal kernel evaluates contact correction for both objects; candidate culling,
-integration and the remaining constraints stay on CPU. Render paths use GPU only.
+With `--backend metal`, the Metal kernel evaluates contact correction for both
+objects. Candidate culling, integration and the remaining constraints stay on CPU.
+The optional [Lispect Metal solver](research/CoupledMetal.md) keeps prediction,
+distance constraints and contact on the GPU across substeps. It supports fixed
+pins and the three transfer modes. Use `--contact-order sequential` for the
+native C++ anchor order or the default `batched` for the existing Metal order.
+Use the original backend when you need a rigid backstop.
+
+For multiple independent characters, [hair-cloth cast](research/HybridCast.md)
+groups compatible systems and automatically selects C++/NEON or Metal. Supply
+`--max-error-um` to compare GPU trajectories against the native CPU solve.
 Run identical configurations with `--mode two-way`, `hair-only` and `off` and validate
 reciprocal movement with `astrally surface compare-contact TWO HAIR_ONLY OFF`.
 Mounting verifies the exact topology and the rest position of every mapped

@@ -4,8 +4,6 @@ import asyncio
 import hashlib
 import json
 import os
-import shutil
-import subprocess
 import sys
 import threading
 from pathlib import Path
@@ -125,21 +123,10 @@ def prove(connected, assets, components=None, *, fitting=None, comparisons=None)
         + " ".join(conditions)
         + "))\n"
     )
-    exe = shutil.which("lispect")
-    if not exe:
-        raise ValueError("Lispect required for the MCP actor gate")
-    run = subprocess.run(
-        [exe, "--json", "verify", "-"], input=program, capture_output=True, text=True, timeout=30
-    )
-    if run.returncode:
-        raise ValueError("Lispect rejected MCP connection or template evidence")
-    answer = json.loads(run.stdout)
-    if (
-        answer.get("ok") is not True
-        or answer.get("theorems") != 1
-        or answer.get("obligations") != 2
-    ):
-        raise ValueError("Incomplete Lispect proof")
+    from astrally.scripts.cel_law import verify_program
+
+    verified = verify_program(program, 1, subject="MCP connection or template evidence")
+    answer = dict(ok=True, theorems=verified["theorems"], obligations=verified["obligations"])
     return dict(
         verifier="lispect",
         program=program,

@@ -31,6 +31,11 @@ visibility and bone ownership rather than forcing a visible finger count.
 
 ## Locomotion acceptance
 
+For motion recreation, see [the second study](https://x.com/nabe_ai_dev_pt/status/2135025955135721672)
+and [the 29-joint walk and run references](GaitReferences.md). Use the BVH and
+estimated mechanics to plan timing. Collect new evidence on the saved target.
+The reference sheet cannot establish target contacts or forces.
+
 See [the original article](https://x.com/nabe_ai_dev_pt/status/2134499594671366246)
 and [the author's gait-motion samples](https://github.com/na-bey/gait-motion).
 Use the anatomical joint center, not the outside bony landmark or costume

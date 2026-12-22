@@ -38,7 +38,8 @@ def test_skill_links_and_all_recipes_reachable() -> None:
     assert list(cards) == ids
     sources = "\n".join(card["sources"] for card in cards.values())
     posts = re.findall(r"\[@(\w+)\]\(https://x.com/(\w+)/status/(\d+)\)", sources)
-    assert len({post for _, _, post in posts}) == 44
+    assert len({post for _, _, post in posts}) == 45
+    assert "https://x.com/nabe_ai_dev_pt/status/2135025955135721672" in cards["gait"]["sources"]
     airfield = "https://x.com/YuukiM0rita/status/2133548265010278548"
     assert airfield in cards["unreal-background"]["sources"]
     assert all(label == handle for label, handle, _ in posts)
@@ -53,6 +54,9 @@ def test_skill_links_and_all_recipes_reachable() -> None:
 @pytest.mark.parametrize(
     ("query", "first"),
     [
+        ("recreate this walk", "gait"),
+        ("歩行再現と床反力", "gait"),
+        ("@nabe_ai_dev_pt", "gait"),
         ("UniMate text-to-motion for a rig", "unimate"),
         ("ＵｎｉＭａｔｅで骨格モーション生成", "unimate"),
         ("テキストからモーションを作る", "unimate"),

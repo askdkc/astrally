@@ -2,6 +2,14 @@
 
 ## 3D Model Creation で参照と立体を照合する
 
+個人のローカル制作には署名や公開鍵登録を求めない。人物の顔は
+[頭部と髪を8方向で合わせる](FaceCreation.md#頭部と髪を8方向で合わせる) 工程で
+無彩色の保存版を再検査する。全94項目に合格し、投影矛盾と目視上の欠陥を解消してから
+テクスチャーを適用する。色と質感には
+[5方向のLispect検査](FaceCreation.md#ローカルの顔制作と5方向照合)を使う。
+同じ保存版で正面、斜め前、横、斜め後ろ、後ろの輪郭と色がすべて95%以上になるまで
+一致とは報告しない。署名がある場合も同じ検査を行う。
+
 周回映像を使うときは、先に「何を、どの方向から確認できるか」を決める。
 正面の一枚から生成した背面は仮説として扱う。カメラが一周して最初の画に戻っても、
 袖の裏、金具の厚み、髪の分け目が途中で入れ替わることがある。次の順に確認する。
@@ -41,7 +49,7 @@
 対象は `mechanical`、`architecture`、`prop`、`accessory`、`vehicle`、`character`、`face`。
 顔だけを検査するときも `face` の `objects` に頭部の立体を指定する。眼球や制御用のリグだけでは
 顔の検証にならない。胴体と一体のメッシュでは18方向の計算は全体に対する値なので、
-顔の特徴と一致するかは [顔の制作と検査](FaceCreation.md#制作順と検査) で別に調べる。
+顔の特徴と一致するかは [顔のベンチマーク](FaceCreation.md#顔のベンチマーク) で別に調べる。
 Blender の対象部品では指定したメッシュを一つずつ検査し、最弱のメッシュと対象名を残す。
 Sculta は材質で分割されたメッシュをコレクション単位で調べ、各配置を別に照合する。
 意図的に開いた服や髪、制御用のリグなどは実際の種類で分け、固有の検査と目視確認を行う。
@@ -52,6 +60,61 @@ Sculta は材質で分割されたメッシュをコレクション単位で調�
 厚みの正確さ、原画との一致、意味の取り違えまでは保証できない。薄い部品や開いた形状で
 失敗した場合は、単位・巻き方向・部品分け・実際の断面を点検する。`visual_review` は
 `pending` のまま残る。署名付き制作では工程06〜10で正本を再検査する。
+
+### ゲーム用メッシュを部品別に検査する
+
+[Tripo の制作例](https://www.tripo3d.ai/tutorials/game-character-workflow-tripo-h3-5-gpt-6-3-astra)
+から、動きや材質が独立する部品の分割、リトポと UV 展開を先に済ませる順序、地色と照明入り資料の分離を採用した。
+顔は表情に沿ったループと滑らかさ、髪は背面を含む毛束の輪郭、服と装飾は縫い目や留め具の立体感を優先する。
+参照の不足は既存の原画審査で解消する。外部サービスへの送信や自動リトポは行わない。
+
+1. 編集用の Blender 正本から検査するメッシュだけを選ぶ。次は `parts.json` の例。
+   数値は例示で、最接近時の見え方と対象機種に合わせて決める。部品間で同じオブジェクトを重複指定しない。
+
+```json
+{
+  "version": "astrally.creation/1",
+  "master": "master.blend",
+  "parts": {
+    "coat": {
+      "kind": "cloth", "objects": ["Coat"],
+      "game_mesh": {"uv": "FabricUV", "max_triangles": 18000, "min_quad_percent": 90}
+    }
+  }
+}
+```
+
+2. `astrally --json create-3d parts.json --plan` または MCP の `astrally_check` で
+   `parts.coat.game_mesh` を確認する。計画時点の状態は `pending`。
+   `astrally --json create-3d parts.json -o uv.blend` で候補を保存・再読込する。
+   Rust Blender MCP を使う場合は計画・保存ともに `--require-mcp` を加える。
+   四角面率の下限は編集用メッシュごとに判定し、三角形数の上限は現在フレームで
+   モディファイアを評価した部品内の合計に適用する。両方のメッシュで全三角形の UV を確認する。
+3. [surface texture](SurfaceProduction.md#bind-actual-texture-images-on-an-authored-surface)
+   で地色・粗さ・金属度・法線を割り当てる。例えば
+   `astrally surface texture uv.blend Coat cotton maps.json coat-out --uv FabricUV`。
+   複数スロットでは直前の `textured.blend` を入力にして `--slot` を選び、新しいディレクトリに保存する。
+4. 部品表のコピーで `master` を最後の `coat-out/textured.blend` に変更し、
+   `game_mesh` に例えば `"max_texels": 16777216` を追加する。再び計画してから別名で保存する。
+   全使用スロットに4種のマップが必要になる。2,048² の4枚でちょうどこの上限になる。
+   追加マップや他スロットでの再利用分も割り当てごとに数える。圧縮後の VRAM 使用量とは異なる。
+   設定前の版や他のシェーダーには UV の記録がないため、コピーに `surface texture` で再適用する。
+
+保存時に `reopened.game_meshes` でオブジェクトごとの計測値を確認する。
+Blender 側で UV と面の対応、シェーダーの接続、同梱画像のハッシュと色空間を照合し、
+Lispect で四角面率、UV の有効数、予算、指定時の PBR 4種とスロットの充足を検証する。
+`game_mesh_guard.status` が `proved` で、`source_sha256` が保存版のハッシュと一致することを確認する。
+`totals` の `texels: null` は材質未検査。UV 島の重なり、変形時の面の流れ、地色への影の混入、
+ゲームエンジンに再取込した結果は別に確認する。検査成功後も `visual_review` は `pending` のまま。
+
+### 調査から採用した点
+
+添付レポートの「周回映像を形状の証拠と混同しない」という区別を、
+[Kling-Omni の技術報告](https://arxiv.org/abs/2512.16776) が説明する映像生成の範囲と照合した。
+[L3DE](https://openaccess.thecvf.com/content/ICCV2025/html/Chang_How_Far_are_AI-generated_Videos_from_Simulating_the_3D_Visual_ICCV_2025_paper.html) は生成動画に残る3Dの不整合を調べている。
+追加で調べた [Wonder3D](https://openaccess.thecvf.com/content/CVPR2024/html/Long_Wonder3D_Single_Image_to_3D_using_Cross-Domain_Diffusion_CVPR_2024_paper.html) の多視点の法線と色の扱い、
+[Eval3D](https://openaccess.thecvf.com/content/CVPR2025/html/Duggal_Eval3D_Interpretable_and_Fine-grained_Evaluation_for_3D_Generation_CVPR_2025_paper.html) の複数の観点に分けた評価を参考にした。
+18方向と上記の数値判定は Astrally 独自の検査で、各論文のモデルや Kling の非公開実装は使用しない。
 
 映像・ウォークスルー・新規シーンは [CG制作の9工程](CG-Studio-Production.md)で制作表と検査を決める。
 `astrally docs studio` で作業票と12の実践例を参照し、`--check` で比較素材を検査できる。
@@ -118,52 +181,6 @@ CLI に `--require-mcp` を加える。結果の `shorts_workflow` を次の順�
 Lispect と Z3 で `shorts_workflow.lisp` と部品表から作った検査式を処理する。
 `schedule_proof.status` が `proved` ならキューの所属、前後のコマ、セルの保持、解像度の組を検証済み。
 計画は撮影やレンダリングを行わない。`visual_review` は `pending` のままで、形状検査、原画照合、通し再生、独立審査が別途必要になる。
-
-### ゲーム用メッシュを部品別に検査する
-
-[Tripo の制作例](https://www.tripo3d.ai/tutorials/game-character-workflow-tripo-h3-5-gpt-6-3-astra)
-から、動きや材質が独立する部品の分割、リトポと UV 展開を先に済ませる順序、地色と照明入り資料の分離を採用した。
-顔は表情に沿ったループと滑らかさ、髪は背面を含む毛束の輪郭、服と装飾は縫い目や留め具の立体感を優先する。
-参照の不足は既存の原画審査で解消する。外部サービスへの送信や自動リトポは行わない。
-
-1. 編集用の Blender 正本から検査するメッシュだけを選ぶ。次は `parts.json` の例。
-   数値は例示で、最接近時の見え方と対象機種に合わせて決める。部品間で同じオブジェクトを重複指定しない。
-
-```json
-{
-  "version": "astrally.creation/1",
-  "master": "master.blend",
-  "parts": {
-    "coat": {
-      "kind": "cloth", "objects": ["Coat"],
-      "game_mesh": {"uv": "FabricUV", "max_triangles": 18000, "min_quad_percent": 90}
-    }
-  }
-}
-```
-
-2. `astrally --json create-3d parts.json --plan` または MCP の `astrally_check` で
-   `parts.coat.game_mesh` を確認する。計画時点の状態は `pending`。
-   `astrally --json create-3d parts.json -o uv.blend` で候補を保存・再読込する。
-   Rust Blender MCP を使う場合は計画・保存ともに `--require-mcp` を加える。
-   四角面率の下限は編集用メッシュごとに判定し、三角形数の上限は現在フレームで
-   モディファイアを評価した部品内の合計に適用する。両方のメッシュで全三角形の UV を確認する。
-3. [surface texture](SurfaceProduction.md#bind-actual-texture-images-on-an-authored-surface)
-   で地色・粗さ・金属度・法線を割り当てる。例えば
-   `astrally surface texture uv.blend Coat cotton maps.json coat-out --uv FabricUV`。
-   複数スロットでは直前の `textured.blend` を入力にして `--slot` を選び、新しいディレクトリに保存する。
-4. 部品表のコピーで `master` を最後の `coat-out/textured.blend` に変更し、
-   `game_mesh` に例えば `"max_texels": 16777216` を追加する。再び計画してから別名で保存する。
-   全使用スロットに4種のマップが必要になる。2,048² の4枚でちょうどこの上限になる。
-   追加マップや他スロットでの再利用分も割り当てごとに数える。圧縮後の VRAM 使用量とは異なる。
-   設定前の版や他のシェーダーには UV の記録がないため、コピーに `surface texture` で再適用する。
-
-保存時に `reopened.game_meshes` でオブジェクトごとの計測値を確認する。
-Blender 側で UV と面の対応、シェーダーの接続、同梱画像のハッシュと色空間を照合し、
-Lispect で四角面率、UV の有効数、予算、指定時の PBR 4種とスロットの充足を検証する。
-`game_mesh_guard.status` が `proved` で、`source_sha256` が保存版のハッシュと一致することを確認する。
-`totals` の `texels: null` は材質未検査。UV 島の重なり、変形時の面の流れ、地色への影の混入、
-ゲームエンジンに再取込した結果は別に確認する。検査成功後も `visual_review` は `pending` のまま。
 
 ## 背景を複数の視点から確認する
 

@@ -41,6 +41,7 @@ GUIDES = [
     "JAPANIMATION-WORKFLOW",
     "Manga",
     "Metal",
+    "Motion",
     "MovieWorkflow",
     "MuseMotionRepair",
     "MuseVideo",

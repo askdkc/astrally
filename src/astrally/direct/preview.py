@@ -46,12 +46,25 @@ def _runtime(root: Path) -> str:
     )
 
 
-def export(path: Path, out: Path, three: Path) -> Data:
+def _pane(root: Path) -> str:
+    path = root / "dist/tweakpane.min.js"
+    check(path.is_file(), "Install tweakpane@4.0.5 or supply --pane PATH to its npm package")
+    data = path.read_bytes()
+    check(
+        hashlib.sha256(data).hexdigest()
+        == "0cde7776e6d8a6cd32d128d21e3f203b7e152adc5a5ea8a9b86ff78c0276696c",
+        "Expected tweakpane@4.0.5",
+    )
+    return "data:text/javascript;base64," + base64.b64encode(data).decode()
+
+
+def export(path: Path, out: Path, three: Path, pane: Path | None = None) -> Data:
     check(out.suffix == ".html", "expected a new .html file")
     check(not out.exists() and not out.is_symlink(), "preview already exists")
     pin = sha256(path)
     recipe = shot.Recipe.model_validate(read_json(path))
-    check(isinstance(recipe.source, shot.Ink), "Three.js preview requires astrmesh/1")
+    if not isinstance(recipe.source, shot.Ink):
+        raise ValueError("Three.js preview requires astrmesh/1")
     paths = recipe.inputs(path.parent)
     poses = shot.pose_paths(recipe, paths)
     unique = list(dict.fromkeys(poses))
@@ -63,11 +76,15 @@ def export(path: Path, out: Path, three: Path) -> Data:
         yaw=recipe.yaw,
         matrices=[struct.unpack("<16f", shot.camera(recipe, a)) for a in recipe.yaw],
         pivot=recipe.pivot,
+        center=recipe.source.center,
+        height_units=recipe.source.height_units,
+        lighting=recipe.source.lighting.model_dump() if recipe.source.lighting else None,
         poses=[unique.index(p) for p in poses],
         recipe_sha256=pin,
     )
     template = (BASE / "preview.html").read_text(encoding="utf8")
     header, footer = template.split("<!-- poses -->")
+    footer = footer.replace("/* pane */", json.dumps(_pane(pane) if pane else None))
     footer = footer.replace("<!-- runtime -->", _runtime(three)).replace(
         "/* settings */", json.dumps(settings, allow_nan=False)
     )

@@ -178,6 +178,23 @@ def _part_plan(part: Component) -> dict:
     }
     if part.game_mesh:
         row["game_mesh"] = game_checks.plan(part)
+    if part.kind == "face":
+        from astrally.face.workflow_policy import head_plan
+
+        row["before_texture"] = head_plan()
+        row["portrait_match"] = {
+            "command": "astrally face-workflow match LOCK SCENE.blend NEW_DIR --pin SHA256",
+            "status": "pending",
+            "requires": "Lispect, 5 views, 57 part checks, 24 orbit captures. "
+            "Require 95% overlap, RGB and local SSIM for each part.",
+        }
+        row["face_benchmark"] = {
+            "guide": "docs/FaceCreation.md",
+            "reference": "examples/face-benchmark",
+            "tool": "tools/benchmark_face.py STAGE.json SCENE.blend NEW_DIR --centre-m X Y Z",
+            "status": "pending",
+            "scope": "Two-view diagnostic. Keep the actor's own signed face policy and references.",
+        }
     if part.authoring:
         hands = part.authoring == "humanoit-hands"
         row["handoff"] = {

@@ -113,6 +113,16 @@
 
 ## 身体と日常動作
 
+### gait
+
+**歩きと走りを映像から再現し、3Dリグに移す**
+
+- 検索　動きの再現 動作再現 モーション再現 歩行 走行 3Dアニメーション リターゲット 床反力 足圧中心 身体重心 gait-motion-lab motion-recreation 3d-animation retargeting BVH locomotion walking running
+- 作画　原動画の時刻を固定し、左右の接地と離地、膝が最も曲がる時刻、体が沈み切る時刻を別々に拾う。カメラの動きを除き、見えない足と奥行きは未確認と記す。
+- 撮影　定速区間に近い歩調と歩幅の見本を選ぶ。承認済みリグの骨軸と脚長に合わせ、世界座標で支持と前進を解く。発進、停止、旋回は別に作り、確認済みの投影を原画に渡す。
+- 再検査　保存版を開き直し、同じ編集時刻で原動画、側面、合成を比較する。両足の靴底、骨盤、胸郭、腕を補間中と周期の継ぎ目でも確認する。
+- 技法　[gait-lab](techniques.md#gait-lab) [step](techniques.md#step) [guide](techniques.md#guide)
+
 ### walk
 
 **歩き出しと立ち止まり**
@@ -121,7 +131,7 @@
 - 作画　最初に荷重を抜く足を決め、最後の一歩で腰が支持足へ追い付くまでを描く。
 - 撮影　地面の印と足裏を登録し、踵が離れるにつれ接地影を狭める。
 - 再検査　足の裏が床を流れたら、腰の移動、足の支点、背景の送りを順に切り分ける。
-- 技法　[step](techniques.md#step) [force](techniques.md#force) [shadow](techniques.md#shadow)
+- 技法　[step](techniques.md#step) [gait-lab](techniques.md#gait-lab) [force](techniques.md#force) [shadow](techniques.md#shadow)
 
 ### run
 
@@ -131,7 +141,7 @@
 - 作画　蹴り、空中、接地、沈みをつなぎ、止まる前に足を腰より先へ出す。手と胸は遅れて収める。
 - 撮影　靴と路面を同じカメラで追い、接地後に砂や水が離れる層を置く。
 - 再検査　背景を止めて推進が読めるか。跳ね過ぎは腰の弧、滑りは支持区間を直す。
-- 技法　[step](techniques.md#step) [arc](techniques.md#arc) [delay](techniques.md#delay) [guide](techniques.md#guide)
+- 技法　[step](techniques.md#step) [gait-lab](techniques.md#gait-lab) [arc](techniques.md#arc) [delay](techniques.md#delay) [guide](techniques.md#guide)
 
 ### stairs
 
@@ -261,7 +271,7 @@
 - 作画　設定画の承認後、脚本の意図に沿って重心、支持足、首、毛束と衣服を動かす。カメラを選び、投影を基にAstraが表情と線を描く。誇張する点と理由を記録する。
 - 撮影　astrally direct world world.json NEW_TAKE --guides で毎コマの状態を確認。カメラの変更には --reuse を使う。支持開始に landing ID を付け、人物別の混合打ちと世界の時刻を分け、合成時に world を照合する。
 - 再検査　接地のずれは骨格と拘束、毛束の消失はIDと作画、影のずれは光と代理形状を先に調べる。該当工程を直し、同じ時刻と全区間で再確認する。
-- 技法　[guide](techniques.md#guide) [step](techniques.md#step) [turn](techniques.md#turn) [hair-dynamics](techniques.md#hair-dynamics) [mixed-exposure](techniques.md#mixed-exposure) [register](techniques.md#register) [part-motion](techniques.md#part-motion)
+- 技法　[guide](techniques.md#guide) [step](techniques.md#step) [gait-lab](techniques.md#gait-lab) [turn](techniques.md#turn) [hair-dynamics](techniques.md#hair-dynamics) [mixed-exposure](techniques.md#mixed-exposure) [register](techniques.md#register) [part-motion](techniques.md#part-motion)
 
 ### cel-cg
 
@@ -967,7 +977,7 @@
 - 作画　承認画を人物別に分け、支点、接触中の座標、曲げる向きと髪や布の遅れを motion.json に記す。顔や交差する指は必要なコマで描き替える。
 - 撮影　astrally direct motion motion.json takes/lead60 で納品fpsの姿勢を計算。人物単体で確認してから同じ時刻のCGと合成する。
 - 再検査　review_frames の前後で線と接点を確認する。全コマで手足の滑り、前後順、保持、余振りの収まりを原画と照合する。
-- 技法　[spacing](techniques.md#spacing) [step](techniques.md#step) [delay](techniques.md#delay) [hands](techniques.md#hands)
+- 技法　[spacing](techniques.md#spacing) [step](techniques.md#step) [gait-lab](techniques.md#gait-lab) [delay](techniques.md#delay) [hands](techniques.md#hands)
 
 ### hair
 

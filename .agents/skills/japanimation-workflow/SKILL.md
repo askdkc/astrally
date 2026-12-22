@@ -200,10 +200,19 @@ Keep vector and 3D sources editable. Composite their renders separately from the
 character in-betweens.
 
 For native performance, keep original acting, music, dialogue and subtitle timing.
-For walking performance use [the gait reference catalog](../../../docs/GaitReferences.md)
-through `astrally docs gait`. Choose the style explicitly; do not treat runway
-sway as an everyday default. The five bundled clips are frontal
-2D skeleton references; check side-view knee timing and actual ground contact
+For walk/run motion recreation and 3D animation use `astrally docs japanimation --plan world-first gait`
+and [the gait reference catalog](../../../docs/GaitReferences.md). Stage the closest
+steady stride with `astrally direct gait-reference refs/walk --clip F01_walk --cycles 2`
+or MCP `astrally_gait_reference`. Use the original edit clock and observed footfalls.
+Compare both feet at load transfer, then time knee flexion and whole-body descent
+independently. Keep the source's estimated forces separate from measurements.
+Retarget the world-travel BVH only after rig approval. Reopen the target, check
+the shoe soles between keys and across the loop, and run `direct gait-audit`
+on its own evidence before using the projections for drawings.
+
+For frontal runway references use `astrally docs gait`. Choose the style explicitly.
+Do not treat runway sway as an everyday default. The five runway clips are frontal
+2D skeleton references. Check side-view knee timing and actual ground contact
 separately before approving body motion.
 
 Run the [full-frame automated event scan](../../../docs/EventReview.md)

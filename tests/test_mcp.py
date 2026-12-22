@@ -125,6 +125,14 @@ async def check_shot_batch(call, client, lock):
 
 async def check_japanimation(call, client):
     tool = "astrally_japanimation"
+    gait = json.loads(await call(tool, plan=["world-first", "gait"]))
+    assert "astrally_gait_reference" in gait["techniques"]["gait-lab"]["手順"]
+    assert "motion.bvh" in await call("astrally_guide", name="gait")
+    args = {"clip": "F01_run", "out": "reference/run", "cycles": 2}
+    staged = json.loads(await call("astrally_gait_reference", **args))
+    assert staged["out"] == args["out"] and staged["frame_count"] == 84
+    for path in (args["out"], "../escape"):
+        assert (await client.call_tool("astrally_gait_reference", {**args, "out": path})).isError
     for brief in ("replace head studies", "make an anime character", "キャラ資料パック"):
         route = json.loads(await call("astrally_plan", brief=brief))
         assert "model-sheet" in route["settei"]["build"]
@@ -469,11 +477,20 @@ def test_stdio(tmp_path):
                 "astrally_fit",
                 "astrally_tooncrafter_status",
                 "astrally_tooncrafter",
+                "astrally_gait_reference",
+                "astrally_motion_analyze",
+                "astrally_motion_inspect",
+                "astrally_motion_extract",
+                "astrally_motion_apply",
+                "astrally_director_preview",
+                "astrally_director_revise",
                 "astrally_atlas",
                 "astrally_review_events",
                 "astrally_cut_report",
                 "astrally_finish_estimate",
                 "astrally_check",
+                "astrally_motion_search",
+                "astrally_director_describe",
                 "astrally_world_query",
             }
             assert {t.name for t in tools if not t.annotations.readOnlyHint} == {
@@ -482,6 +499,13 @@ def test_stdio(tmp_path):
                 "astrally_face_actor",
                 "astrally_face_refine",
                 "astrally_tooncrafter",
+                "astrally_gait_reference",
+                "astrally_motion_analyze",
+                "astrally_motion_inspect",
+                "astrally_motion_extract",
+                "astrally_motion_apply",
+                "astrally_director_preview",
+                "astrally_director_revise",
                 "astrally_atlas",
                 "astrally_review_events",
                 "astrally_cut_report",

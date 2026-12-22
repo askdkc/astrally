@@ -21,10 +21,29 @@ output,footer{font:13px ui-monospace,monospace}
 label{display:flex;align-items:center;gap:6px}
 input[type=checkbox]{min-width:auto}
 #status{color:#ffbc93}
+#workspace{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px}
+#workspace.simple{display:block}
+#stage{display:grid;place-items:center;min-width:0;min-height:240px;border-radius:10px}
+#pane{--tp-base-background-color:#20232d;--tp-base-font-size:12px;--tp-container-vertical-padding:10px}
+#pane input{min-width:0}
+#save{background:#c1d8ff;color:#15182a}
+#tools{display:flex;gap:8px;margin-top:14px}
+#tools button{flex:1;padding:10px 6px}
+#note{font-size:13px;color:#adb2c3;line-height:1.5}
+#compare[aria-pressed=true]{border-color:#c1d8ff;color:#c1d8ff}
+@media(max-width:800px){#workspace{grid-template-columns:1fr}canvas{max-height:42vh}}
 </style>
 <main>
 <header><strong>ASTRALLY</strong><span>Three.js · Camera preview</span></header>
-<div id="stage"><div role="alert" id="status">Loading geometry…</div></div>
+<div id="workspace" class="simple"><div id="stage"><div role="alert" id="status">Loading geometry…</div></div>
+<aside hidden id="director">
+<div id="pane"></div>
+<div id="tools">
+<button id="compare" aria-pressed="false">Show original</button>
+<button id="save">Save controls</button>
+</div>
+<p id="note">Save a JSON patch, then apply it with <code>astrally director revise</code>.</p>
+</aside></div>
 <section>
 <button id="play">Play</button>
 <input id="frame" aria-label="Frame" type="range" min="0" value="0">
@@ -41,6 +60,27 @@ input[type=checkbox]{min-width:auto}
 </main>
 <!-- poses -->
 <!-- runtime -->
+<!-- Tweakpane
+Copyright (c) 2016 cocopon <cocopon@me.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
 <script type="module">
 const job = /* settings */;
 const el = id => document.getElementById(id);
@@ -54,28 +94,45 @@ try {
   const scene = new THREE.Scene(), camera = new THREE.Camera();
   const clip = new THREE.Matrix4();
   // Metal supplies row-major matrices and a [0,1] depth range.
+  const light = {
+    custom:{value:false}, keyDir:{value:new THREE.Vector3()},
+    shadow:{value:new THREE.Vector3()}, rim:{value:new THREE.Vector3()},
+    ramp:{value:new THREE.Vector2()}
+  };
   const material = new THREE.ShaderMaterial({
-    uniforms:{clip:{value:clip}},
+    uniforms:{clip:{value:clip}, ...light},
     side:THREE.DoubleSide, vertexColors:true,
     vertexShader:`
+      attribute float role;
       uniform mat4 clip;
       varying vec3 rgb, norm;
+      varying float roleId;
       void main(){
         vec4 p = clip * vec4(position,1.);
         gl_Position = vec4(p.xy, 2.*p.z-p.w, p.w);
-        rgb = color;
+        rgb = color; roleId = role;
         norm = normal;
       }`,
     fragmentShader:`
+      uniform bool custom;
+      uniform vec3 keyDir, shadow, rim;
+      uniform vec2 ramp;
       uniform mat4 clip;
       varying vec3 rgb, norm;
+      varying float roleId;
       void main(){
         vec3 n = normalize(norm + vec3(0.,0.,1.e-7));
         vec3 view = -normalize(vec3(clip[0].z,clip[1].z,clip[2].z));
         if(dot(n,view)<0.) n=-n;
         float key = dot(n,normalize(vec3(-.63,-.89,.52)));
         vec3 c = rgb * (.81+.13*smoothstep(-.09,.02,key)+.12*key);
-        gl_FragColor = vec4(mix(vec3(.115,.055,.17),c,smoothstep(.02,.32,dot(n,view))),1.);
+        float facing = clamp(dot(n,view),0.,1.);
+        c = mix(vec3(.115,.055,.17),c,smoothstep(.02,.32,facing));
+        if(custom && roleId<17.5){
+          float sun = smoothstep(ramp.x,ramp.y,dot(n,normalize(keyDir)));
+          c = mix(rgb*mix(shadow,vec3(1.),sun),rim,pow(1.-facing,3.));
+        } else if(roleId>17.5) c=rgb;
+        gl_FragColor = vec4(c,1.);
       }`
   });
   // Keep corner attributes split across seams, as in the native triangle stream.
@@ -86,12 +143,14 @@ try {
     const [n,t] = new Uint32Array(bytes.buffer,0,2);
     const points = new Float32Array(bytes.buffer,8,3*n);
     const faces = new Uint32Array(bytes.buffer,8+12*n,4*t);
-    const xyz = new Float32Array(t*9);
+    const xyz = new Float32Array(t*9), roles = new Float32Array(t*3);
     for(let i=0;i<t;i++) for(let j=0;j<3;j++){
+      roles[i*3+j]=faces[4*i+3];
       const p=3*faces[4*i+j], dst=9*i+3*j;
       xyz[dst]=points[p]; xyz[dst+1]=points[p+1]; xyz[dst+2]=points[p+2];
     }
     const g = new THREE.BufferGeometry();
+    g.setAttribute('role',new THREE.BufferAttribute(roles,1));
     g.setAttribute('position',new THREE.BufferAttribute(xyz,3));
     for(const [name,offset] of [['normal',0],['color',48*t]]){
       const data = new Float32Array(bytes.buffer,8+12*n+16*t+offset,12*t);
@@ -101,25 +160,25 @@ try {
     return g;
   }
   // Reuse decoded poses during playback. Bound retained geometry for long edits.
-  const poses = new Map();
+  const poseCache = new Map();
   let retained=0;
   function load(index){
-    if(poses.has(index)){
-      const hit=poses.get(index);
-      poses.delete(index);
-      poses.set(index,hit);
+    if(poseCache.has(index)){
+      const hit=poseCache.get(index);
+      poseCache.delete(index);
+      poseCache.set(index,hit);
       return hit;
     }
     const g=geometry(index);
     g.userData.bytes=g.attributes.position.array.byteLength+g.attributes.normal.array.buffer.byteLength;
     retained+=g.userData.bytes;
-    while(poses.size && retained>64*1024*1024){
-      const [key,old]=poses.entries().next().value;
+    while(poseCache.size && retained>64*1024*1024){
+      const [key,old]=poseCache.entries().next().value;
       retained-=old.userData.bytes;
       old.dispose();
-      poses.delete(key);
+      poseCache.delete(key);
     }
-    poses.set(index,g);
+    poseCache.set(index,g);
     return g;
   }
   const actor = new THREE.Mesh(load(job.poses[0]),material);
@@ -130,15 +189,55 @@ try {
   const toPivot=new THREE.Matrix4().makeTranslation(x,y,z);
   const fromPivot=new THREE.Matrix4().makeTranslation(-x,-y,-z);
   const rotation=new THREE.Matrix4();
-  let current=job.poses[0], request=0;
+  const runtime=/* pane */;
+  const original=job.lighting || {direction:[-.63,-.89,.52],shadow:[.68,.63,.77],
+    rim:[.45,.36,.58],ramp:[-.09,.02]};
+  const defaults={panX:0,panY:0,zoom:1,custom:!!job.lighting,
+    keyX:original.direction[0],keyY:original.direction[1],keyZ:original.direction[2],
+    fill:1,rim:1};
+  const state={...defaults}, angles=[...job.yaw], poses=job.poses.map((_,i)=>i);
+  const originalView=()=>el('compare').getAttribute('aria-pressed')==='true';
+  let current=job.poses[0], request=0, panel;
+  const adjusted=(rgb,gain)=>rgb.map(v=>Math.min(1,v*gain));
+  function controls(){
+    return {version:'astrally.controls/1',recipe_sha256:job.recipe_sha256,
+      yaw:angles.map(a=>Math.max(-180,Math.min(180,a+Number(orbit.value)))),
+      center:[job.center[0]+state.panX,job.center[1]+state.panY,job.center[2]],
+      height_units:job.height_units/state.zoom, poses,
+      lighting:state.custom ? {direction:[state.keyX,state.keyY,state.keyZ],
+        shadow:adjusted(original.shadow,state.fill),rim:adjusted(original.rim,state.rim),
+        ramp:original.ramp} : null};
+  }
   function draw(){
-    const i=+frame.value, offset=+orbit.value;
-    if(current!==job.poses[i]){
-      actor.geometry=load(job.poses[i]);
-      current=job.poses[i];
+    const i=+frame.value, before=originalView(), edit=controls();
+    const offset=before?0:edit.yaw[i]-job.yaw[i];
+    const pose=job.poses[before?i:poses[i]];
+    if(current!==pose){
+      actor.geometry=load(pose);
+      current=pose;
     }
     clip.set(...job.matrices[i]);
     if(offset) clip.multiply(toPivot).multiply(rotation.makeRotationY(offset*Math.PI/180)).multiply(fromPivot);
+    if(!before){
+      const m=clip.elements;
+      m[12]-=2*state.panX*job.height/job.width/job.height_units;
+      m[13]+=2*state.panY/job.height_units;
+      for(const j of [0,1,4,5,8,9,12,13]) m[j]*=state.zoom;
+    }
+    const l=before?job.lighting:edit.lighting;
+    const invalid=edit.lighting && Math.hypot(...edit.lighting.direction)<1e-6;
+    el('save').disabled=!!invalid || before;
+    el('note').textContent=invalid?'Choose a nonzero key direction.':
+      before?'Viewing the source recipe.':'Save a JSON patch, then apply it with astrally director revise.';
+    light.custom.value=!!l && Math.hypot(...l.direction)>=1e-6;
+    if(l){
+      light.keyDir.value.set(...l.direction);
+      light.shadow.value.set(...l.shadow);
+      light.rim.value.set(...l.rim);
+      light.ramp.value.set(...l.ramp);
+    }
+    state.yaw=angles[i]; state.pose=poses[i];
+    panel?.refresh();
     material.wireframe=wire.checked;
     renderer.render(scene,camera);
     el('position').value='Frame '+i+' / '+(count-1);
@@ -165,7 +264,51 @@ try {
   };
   frame.oninput=()=>{stop();draw();};
   orbit.oninput=wire.onchange=draw;
-  el('reset').onclick=()=>{stop();orbit.value=0;wire.checked=false;draw();};
+  function compare(before){
+    el('compare').setAttribute('aria-pressed',String(before));
+    el('compare').textContent=before?'Show edits':'Show original';
+    if(panel) panel.disabled=before;
+    orbit.disabled=before;
+    draw();
+  }
+  el('reset').onclick=()=>{
+    stop();orbit.value=0;wire.checked=false;
+    Object.assign(state,defaults);
+    job.yaw.forEach((v,i)=>{angles[i]=v;poses[i]=i;});
+    compare(false);
+  };
+  if(runtime){
+    const {Pane}=await import(runtime);
+    el('workspace').classList.remove('simple');
+    el('director').hidden=false;
+    document.querySelector('header span').textContent='Director controls · '+job.recipe_sha256.slice(0,10);
+    state.yaw=angles[0];state.pose=0;
+    panel=new Pane({container:el('pane')});
+    const framing=panel.addFolder({title:'Framing · entire shot'});
+    const span=job.height_units;
+    for(const key of ['panX','panY'])
+      framing.addBinding(state,key,{label:key==='panX'?'Center X Δ':'Center Y Δ',min:-span,max:span});
+    framing.addBinding(state,'zoom',{label:'Zoom',min:Math.max(.25,span/100000),max:Math.min(4,span/.001)});
+    const timing=panel.addFolder({title:'Current frame'});
+    timing.addBinding(state,'yaw',{label:'Yaw °',min:-180,max:180}).on('change',e=>{angles[+frame.value]=e.value;});
+    if(job.poses.some(p=>p!==0))
+      timing.addBinding(state,'pose',{label:'Pose frame',min:0,max:count-1,step:1}).on('change',e=>{poses[+frame.value]=e.value;});
+    const lighting=panel.addFolder({title:'Lighting · entire shot'});
+    lighting.addBinding(state,'custom',{label:'Custom key'});
+    for(const key of ['keyX','keyY','keyZ','fill','rim']){
+      const gain=key==='fill'||key==='rim';
+      lighting.addBinding(state,key,{label:gain?key+' gain':'Key '+key.at(-1),min:gain?0:-1,max:gain?2:1})
+        .on('change',()=>{state.custom=true;});
+    }
+    panel.on('change',e=>{if(e.last) stop();draw();});
+    el('compare').onclick=()=>compare(!originalView());
+    el('save').onclick=()=>{
+      const url=URL.createObjectURL(new Blob([JSON.stringify(controls(),null,2)],{type:'application/json'}));
+      const link=document.createElement('a');
+      link.href=url;link.download='controls-'+job.recipe_sha256.slice(0,10)+'.json';link.click();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+    };
+  }
   el('spec').textContent=job.width+' × '+job.height+' · '+job.fps+' fps · r'+THREE.REVISION;
   draw();
   status.hidden=true;

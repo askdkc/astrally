@@ -49,7 +49,12 @@ def dispatch(args: argparse.Namespace) -> int:
                     "Use the typed exposure sheet and production prepare gates."
                 )
         ensure_project(root or Path.cwd())
+        from astrally.production.supervision import route
+
         payload = {
+            "workflows": route(args.task),
+            "certified": False,
+            "art_approved": False,
             "agent_context": agent_context(),
             "task": disposition["task"],
             "intent_guard": disposition,
@@ -73,7 +78,10 @@ def register(commands: argparse._SubParsersAction) -> None:
 
     agent = commands.add_parser("agent", help="Hand all production skills to an agent")
     actions = agent.add_subparsers(dest="action", required=True)
+    from astrally.production.supervision import register as register_supervision
+
     register_workflow(actions)
+    register_supervision(actions)
     context = actions.add_parser(
         "context", help="Print production instructions, SOUL, skills and prompts as JSON"
     )
