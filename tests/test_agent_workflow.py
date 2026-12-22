@@ -270,7 +270,9 @@ async def session(root, *, real=False):
             "astrally_plan",
             "astrally_context",
         }
-        assert (await call(STATUS))["next"] == "astrally_context"
+        initial = await call(STATUS)
+        assert initial["next"] == "astrally_context"
+        assert initial["artwork_source"] == {"shot": "shot.png", "environment": "environment.png"}
         await denied("astrally_finish_render")
         await denied(RUN, candidate_sha256="0" * 64)
         await denied(INVENTORY)

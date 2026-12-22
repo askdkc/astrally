@@ -40,7 +40,8 @@ def create_server(job: Job):
         instructions=(
             "One host-selected CG job. Call astrally_workflow_status for the next step. "
             "Read astrally://agent/context or every astrally_context page in order. "
-            "Inspect each panel before planning. Execution creates a review candidate only."
+            "The locked artwork is already local. Retrieve every panel by ID with "
+            "astrally_workflow_artwork before planning. Execution creates a review candidate only."
         ),
         log_level="WARNING",
     )
@@ -85,6 +86,10 @@ def create_server(job: Job):
                 task=job.intent["task"],
                 cursor=next_cursor if step == "astrally_context" else None,
                 pending_panels=sorted(pending) if step == "astrally_workflow_artwork" else [],
+                artwork_source={
+                    panel: str((job.lock.parent / p.image.file).relative_to(job.root))
+                    for panel, p in panels.items()
+                },
                 art_approved=False,
                 certified=False,
             )

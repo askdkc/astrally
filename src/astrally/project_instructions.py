@@ -18,6 +18,13 @@ read ASTRALLY-AI-USAGE.md in full and follow its instructions.
 Load the complete Astrally agent context, select the
 appropriate production engines, and verify actual
 artifacts against the director's acceptance criteria."""
+RESOURCES = """## Astrally project resources
+
+Read project_resources in the current Astrally context before requesting source material.
+Refresh with `astrally agent context --resources-only` from this project or a subdirectory.
+Check the designated local files, ZIP entries and earlier project work first.
+Do not request another upload merely because a local image is absent from chat.
+Keep source availability, provenance, worker access and artistic approval separate."""
 
 
 def _install(path: Path, content: bytes, *, append: bool = False) -> None:
@@ -27,7 +34,7 @@ def _install(path: Path, content: bytes, *, append: bool = False) -> None:
     if path.exists():
         if not append and path.stat().st_size:
             return
-        if BLOCK in path.read_text(encoding="utf-8"):
+        if append and content.decode().rstrip() in path.read_text(encoding="utf-8"):
             return
     flags = os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_NONBLOCK
     with os.fdopen(os.open(path, flags, 0o644), "a+b") as stream:
@@ -47,8 +54,10 @@ def _install(path: Path, content: bytes, *, append: bool = False) -> None:
         stream.flush()
 
 
-def ensure_project(root: Path) -> None:
+def ensure_project(root: Path, *, initialized: bool = False) -> None:
     """Keep project edits and add the production block at most once."""
     root = root.resolve(strict=True)
     _install(root / USAGE, (production_root() / USAGE).read_bytes())
     _install(root / "AGENTS.md", (BLOCK + "\n").encode(), append=True)
+    if initialized:
+        _install(root / "AGENTS.md", (RESOURCES + "\n").encode(), append=True)

@@ -17,6 +17,7 @@ from astrally.scripts.cel_law import verify_program
 from . import host_policy as host
 from . import transitions
 from .gates import local
+from .project_resources import project_resources
 from .supervision import ROLES, Plan, policy
 
 
@@ -109,7 +110,8 @@ def initialize(root, plan=None, pin=None, out=None):
             roots.append(root)
         root.mkdir(mode=0o700, parents=True, exist_ok=True)
         marker.parent.mkdir(mode=0o700, exist_ok=True)
-        ensure_project(root)
+        resources = project_resources(root, prior or entry)
+        ensure_project(root, initialized=True)
         # A crash between these writes leaves a marker that can only deny access.
         if not marker.exists():
             _save(marker, host.MARKER_DATA)
@@ -128,6 +130,7 @@ def initialize(root, plan=None, pin=None, out=None):
             workflow_sha256=transitions.POLICY_SHA256,
             job_pinned=bool(prior or entry),
             status="plan_pinned" if prior or entry else "awaiting_plan",
+            project_resources=resources,
             lispect=proof,
             certified=False,
         )

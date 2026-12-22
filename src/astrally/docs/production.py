@@ -35,11 +35,12 @@ def skill_paths(root: Path) -> dict[str, Path]:
     return skills
 
 
-def agent_context() -> dict[str, object]:
+def agent_context(resources: dict | None = None) -> dict[str, object]:
     """Return one complete production briefing, independent of render and review receipts."""
     root = production_root()
     return {
         "version": "astrally.agent-context/1",
+        **({"project_resources": resources} if resources is not None else {}),
         "instructions": (root / "AGENTS.md").read_text(encoding="utf-8"),
         "skills": {
             name: path.read_text(encoding="utf-8") for name, path in skill_paths(root).items()

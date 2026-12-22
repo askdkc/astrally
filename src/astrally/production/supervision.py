@@ -20,7 +20,7 @@ from astrally.harness.runner import locked
 from astrally.movie.project import Name, Record, Sha, Text, fingerprint, read_json, sha256
 from astrally.scripts.cel_law import tool_path, verify_program
 
-from . import transitions, visual
+from . import project_resources, transitions, visual
 from .board import write_once
 from .gate_evidence import discover
 from .gates import local
@@ -304,6 +304,7 @@ def run(path, pin, root, programs, budget):
         stages=stages,
         guidance=fingerprint(context),
         inventory=fingerprint(inventory),
+        resources=sha256(Path(project_resources.__file__)),
         policy=sha256(Path(__file__)),
         transitions=sha256(Path(transitions.__file__)),
         visual=sha256(Path(visual.__file__)),
@@ -325,6 +326,7 @@ def run(path, pin, root, programs, budget):
             or {k: sha256(v) for k, v in programs.items()} != plan.programs
             or fingerprint(agent_context()) != binding["guidance"]
             or discover(path.parent) != inventory
+            or sha256(Path(project_resources.__file__)) != binding["resources"]
             or route(plan.task) != routes
             or sha256(transitions.POLICY) != binding["workflow_sha256"]
             or sha256(Path(transitions.__file__)) != binding["transitions"]
@@ -393,6 +395,11 @@ def build(root, inputs, plan, programs, header, packet, check, *, isolated):
         with TemporaryDirectory(prefix="astrally-build-") as temp:
             trial = Path(temp)
             copy_references(inputs, trial, plan.references)
+            # Point both creators at their actual, verified copies. Never scan the host
+            # project or send unselected filenames to the independent designer.
+            packet["project_resources"] = dict(
+                root="references", **project_resources.inventory(trial / "references")
+            )
             work = trial / "work"
             work.mkdir()
             role = "designer" if header["strategy"] == "independent_redesign" else "maker"

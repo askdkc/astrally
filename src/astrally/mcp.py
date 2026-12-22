@@ -44,9 +44,10 @@ def local(root: Path, name: str) -> Path:
     return path
 
 
-def context_page(cursor: str, size: int) -> dict:
+def context_page(cursor: str, size: int, *, content: str | None = None) -> dict:
     """Page the exact resource text without mixing revisions or splitting code points."""
-    content = compact(agent_context())
+    if content is None:
+        content = compact(agent_context())
     digest = hashlib.sha256(content.encode()).hexdigest()
     start = 0
     if cursor:
@@ -586,6 +587,7 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
     from mcp.types import ToolAnnotations
 
     from astrally.production.host_policy import enforce
+    from astrally.production.project_resources import registered_resources
     from astrally.project_instructions import ensure_project
 
     root = root.resolve(strict=True)
@@ -632,6 +634,7 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
             "Read the full astrally://agent/context once at production start. If unavailable, "
             "page through astrally_context or run astrally agent context. Keep it out of blind "
             "review. Inventory cast and artwork first. Use project-relative paths. "
+            "Check project_resources and ZIP entries before requesting missing artwork. "
             "For anime characters read astrally_guide(name='character-pack') and request "
             "astrally_japanimation with plan=['model-sheet'] or ['character-modeling']. "
             "Atlas, event and cut reviews save evidence only with out. "
@@ -648,7 +651,7 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
     @server.resource("astrally://agent/context", mime_type="application/json")
     def context() -> str:
         """Complete production handoff for the production agent. Exclude from blind review."""
-        return compact(agent_context())
+        return compact(agent_context(registered_resources(root)))
 
     def register_reference(filename: str, mime_type: str, description: str) -> None:
         @server.resource(
@@ -672,7 +675,7 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
         size: Annotated[int, Field(ge=256, le=32000)] = 16000,
     ) -> str:
         """Fallback for clients without resources. Join text pages until next_cursor is null."""
-        return compact(context_page(cursor, size))
+        return compact(context_page(cursor, size, content=context()))
 
     @server.tool(annotations=readonly, structured_output=False)
     def astrally_plan(

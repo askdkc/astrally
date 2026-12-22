@@ -18,7 +18,15 @@ from astrally.project_instructions import ensure_project
 def dispatch(args: argparse.Namespace) -> int:
     try:
         if args.action == "context":
-            print(json.dumps(agent_context(), ensure_ascii=False))
+            from astrally.production.project_resources import registered_resources
+
+            resources = registered_resources(Path.cwd())
+            if args.resources_only:
+                if resources is None:
+                    raise ValueError("Run inside a registered astrally init project")
+                print(json.dumps(resources, ensure_ascii=False, indent=2))
+            else:
+                print(json.dumps(agent_context(resources), ensure_ascii=False))
             return 0
         disposition = assess(
             args.task, operation=args.operation, target=args.target, prior_task=args.prior_task
@@ -84,6 +92,11 @@ def register(commands: argparse._SubParsersAction) -> None:
     register_supervision(actions)
     context = actions.add_parser(
         "context", help="Print production instructions, SOUL, skills and prompts as JSON"
+    )
+    context.add_argument(
+        "--resources-only",
+        action="store_true",
+        help="List local inputs in this initialized project",
     )
     context.set_defaults(func=dispatch)
     preflight = actions.add_parser(

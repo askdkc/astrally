@@ -33,6 +33,29 @@ The reservation covers the directory and its descendants. A missing project
 marker cannot remove the host reservation. A copied marker without a matching
 host registration blocks production until the operator initializes that copy.
 
+### Finding existing artwork
+
+`astrally init` reports `project_resources`. Inside an initialized project, including
+its subdirectories, `astrally agent context` and the global MCP context refresh
+that list from the registered root. Use `astrally agent context --resources-only`
+for a short check. Existing registrations need no new `init`. The scan does not
+write a cache or change the plan. Global MCP still offers guidance only.
+
+Check `pinned_references` first. Before a plan is pinned, check `draft_references`
+for local matches from root-level `job.draft.json` and `job.json`. Inspect `images`,
+`media` and the image names inside ZIP `archives`, including earlier work under
+`output/`. Paths are relative to `root`. The scan skips hidden directories, dependency
+caches, symbolic links and the registered history directory. Check `unavailable`
+for empty files, unreadable paths and invalid archives. No ZIP is extracted.
+
+Inspect the actual files before choosing a source. A candidate filename does
+not establish its content, provenance or approval. Do not request an upload
+just because an existing source was not attached to the chat. Identify a missing
+view, inaccessible file or unselected input specifically. If multiple versions
+remain plausible, ask which local path to use. Only the host can pin inputs.
+
+### Registering a plan
+
 The initial state is `awaiting_plan`. Use `astrally agent policy` to see registered
 roots and the number of pinned jobs. Keep the project plan at its root. Set
 `PLAN_SHA256` to the digest independently approved by the operator. Register
@@ -120,6 +143,9 @@ OS permissions. Registrations are optional for unprivileged local studies.
 Each adapter receives one JSON object on stdin in a fresh directory containing
 `references/`. Use absolute executable paths in launchers. Each exit must be zero.
 The host checks adapter hashes, inventory, guidance, references and plan on replay.
+Maker and designer packets include `project_resources` scoped to the verified
+`references/` copy. They cannot select other files from the host's candidate list.
+Resume existing histories with the same Astrally build that created their contract.
 
 - The maker writes an editable revision to `work/`. Its input includes the original
   task, stage, cumulative thresholds, references, strategy, workflows, inventory,
