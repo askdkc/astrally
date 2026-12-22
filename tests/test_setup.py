@@ -44,7 +44,10 @@ cp builder "$3/tools/setup-macos.sh"
 def test_session_uses_current_project_and_installed_python(tmp_path):
     project = tmp_path / 'CG "作品"'
     project.mkdir()
-    script(tmp_path / "codex", 'pwd; printf "%s\\n" "$@"')
+    script(
+        tmp_path / "codex",
+        'test -s AGENTS.md; test -s ASTRALLY-AI-USAGE.md; pwd; printf "%s\\n" "$@"',
+    )
     env = dict(os.environ, PATH=f"{tmp_path}:{os.environ['PATH']}")
     result = subprocess.check_output(
         [sys.executable, "-I", "-m", "astrally.cli"], cwd=project, env=env, text=True

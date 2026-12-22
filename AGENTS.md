@@ -398,3 +398,12 @@ above. Preserve existing projects, world runs and final review requirements.
 
 For changes to the harness, preserve existing projects and keep artistic decisions
 separate from technical verification. Leave the root README to its owner.
+
+## Astrally Production
+
+Before executing any Astrally production command,
+read ASTRALLY-AI-USAGE.md in full and follow its instructions.
+
+Load the complete Astrally agent context, select the
+appropriate production engines, and verify actual
+artifacts against the director's acceptance criteria.

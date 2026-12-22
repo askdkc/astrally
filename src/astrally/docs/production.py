@@ -47,6 +47,7 @@ def agent_context() -> dict[str, object]:
         "soul": (root / "SOUL.md").read_text(encoding="utf-8"),
         "prompts": (root / "docs" / PROMPTS["walkthrough"]).read_text(encoding="utf-8"),
         "camera_request": (root / "docs" / PROMPTS["camera"]).read_text(encoding="utf-8"),
+        "usage": (root / "ASTRALLY-AI-USAGE.md").read_text(encoding="utf-8"),
     }
 
 

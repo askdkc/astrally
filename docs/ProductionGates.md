@@ -6,6 +6,68 @@ For a standalone Blender character, use the [signed master workflow](BodyMasters
 The library verifies the saved pose against its own reference contract. Film
 stages still require the shot-specific evidence below.
 
+## Guarded AI workflow
+
+Astrally adds the production block from the README to the project’s `AGENTS.md`
+and supplies `ASTRALLY-AI-USAGE.md` if missing. It preserves existing project
+instructions. The launcher does this before Codex starts. MCP uses its project
+root, agent handoffs use the production root or working directory, and direct
+CG commands use the working directory. The packaged guide also travels in the
+`usage` field of the agent context. Guarded sessions pin both project files.
+
+Use `astrally agent workflow` as the **only execution channel** for an AI working from an
+approved board. It starts a single-job MCP server over stdio. Configure the command and
+arguments in the trusted host. Give the model access to that server alone. Keep the
+launcher, installation, approvals, input files and process environment under host control.
+Do not give the same model a shell, filesystem writes, a general Astrally or Blender
+server, or permission to change its own tools. Ordinary `agent run` hands instructions to
+a trusted program and cannot enforce its later actions.
+
+Install the MCP extra. After independent artwork review and actual director GO, supply
+the existing [v3 board lock](ImageBoard.md) and [board GO](WorldHarness.md) file.
+For example, the host can register the following command for a single assembly.
+
+```sh
+astrally agent workflow --root /projects/lantern \
+  --task 'Build the lantern from the approved drawings.' \
+  --board art.lock.json --go go.json --parts parts.json --out revisions/01
+```
+
+All file arguments after `--root` are project-relative. Use a fresh output directory
+outside the inventory. Pass the director's exact words, any verified `--target` and
+pending `--prior-task`. Questions, unresolved approval holds and mismatched requests stop
+startup. The host chooses one operation per launch.
+
+| Operation | What is fixed before the model connects |
+|---|---|
+| `--parts parts.json` | [Component kinds, dimensions, tolerance, placements and master](3D-CREATION-WORKFLOW.md). Use plain Sculta filenames beside the recipe. Existing files are pinned. The model can author only the missing sources. Use self-contained solids without implicit material or transfer files. At least one part must require volume inspection. Use `--require-mcp` to require both bridges. |
+| `--reconstruct` | The complete reviewed cast. Opposing views must be measured and compatible. The same cameras drive reconstruction and the saved assembly must pass all eight directions. |
+| `--render shot.json --shot hero --reviewed-sha256 DIGEST` | The SHA-256 of the exact independently reviewed [render recipe](AuthoredShots.md) and its board shot. Astrally rechecks source pins, applicable character fit and the saved take. |
+
+For a cast, configure the [pinned Humanoit checkout](FaceAvatar.md) and pass
+`--humanoit portrait` or `--humanoit female-bob` for the live preflight. Supply
+`--cameras setup.json` for an existing camera setup. Otherwise Astrally registers
+the references automatically. The signed route must match the stage 05 choice.
+
+The model calls `astrally_workflow_status` to find the next step.
+
+1. Read `astrally://agent/context` or retrieve all `astrally_context` pages in order.
+2. For a cast, run `astrally_face_inventory` for live MCP, Humanoit and Lispect checks.
+3. Call `astrally_workflow_inventory`, then `astrally_workflow_artwork` with each panel ID
+   as `panel`. Inspect the images. The server can verify retrieval only.
+4. Call `astrally_plan` with no arguments. The server uses the original task and recipe.
+5. Call `astrally_workflow_prepare` with `{}` or a `sculta` object mapping each filename in
+   `author_sculta` to its source text. Pass the returned `candidate_sha256` to
+   `astrally_workflow_execute`. Only one execution can start, even with concurrent calls.
+
+Check `request.json` for input hashes, panel coverage, the plan and applicable proofs.
+Only a successful run writes `workflow.json`. Preserve failed attempts and start a new
+session for a revised candidate. Output stays pending visual review. Local GO and the
+reviewed digest are host attestations. They cannot authenticate a human or authorize
+delivery. For managed projects, `production.json` automatically requires signed receipts
+through 05 for modeling and 11 for rendering. Set `--require-production` on the host to
+reject a missing contract even at startup. The server exposes no signing or release tools.
+
 ## Establish the director's intent
 
 Save the verbatim request, including whitespace, in `request`. The director confirms the method, requirements, reference paths, complete cast and delivery clock. Here is a contract for a character-free study.
@@ -30,6 +92,53 @@ Each cast entry names a body, rig and any required dynamic hair. For example, `"
 Run `astrally production intent ROOT` and compare the echoed request and pins to the original handoff. Questions and unresolved line-art holds block this step. For other workflows, use `astrally agent run --production ROOT --task … -- PROGRAM` for signed handoffs. Signed cel projects reject arbitrary program launch. From inside a production the agent command finds the contract automatically.
 
 An administrator provisions `/etc/astrally/productions/PROJECT.json` on the verification host. Set `intent_sha256` to the independently checked value from the intent command and `roles` to an object containing every listed role. Each entry has a distinct `name` and `public_key`, the lowercase hex of the raw 32-byte Ed25519 public key. Keep each private key with its owner. Reserve `director` for the human director. A project cannot install its own trust file through Astrally. Protect the verifier, tools, machine configuration and signing accounts from the production agent. Distinct keys establish signing authority. The studio must verify that different people actually hold them.
+
+## Model bindings
+
+For a new 3D production, identify the editable meshes that must survive reconstruction,
+specialist work, rigging, motion and camera setup. Add the following fields to the
+director's intent before signing. The example protects a handle on the mesh named
+`Lantern`. The generated orbit suggests an angle to investigate.
+
+```json
+{
+  "references": {"drawing": "art/lantern.png", "orbit": "study/turn.mp4"},
+  "model_bindings": {
+    "handle": {
+      "object": "Lantern", "reference": "drawing", "origin": "artwork",
+      "feature": "Two handle sockets above the rim", "view": "front"
+    },
+    "handle_back": {
+      "object": "Lantern", "reference": "orbit", "origin": "generated",
+      "feature": "Possible occlusion of the rear socket", "view": "rear at 5 s"
+    }
+  }
+}
+```
+
+Use `observed` for direct observations, `artwork` for design references and
+`generated` for hypotheses. Each bound object needs at least one observed or
+artwork reference. Conflicting origins for identical file bytes block intent.
+The director and reviewers check attribution and the content of each reference.
+The verifier checks bindings and file identity. Record concrete comparisons under
+`observations.model.handle` and `observations.model.handle_back` (literal keys
+`"model.handle"` and `"model.handle_back"` inside `observations`) at 06 and 07.
+Describe any unseen details and the angle or lighting that exposed an error.
+
+Stages 06–10 reopen the signed source and repeat the
+[opposing surface checks](3D-CREATION-WORKFLOW.md#保存時に必ず行う形状検査)
+for every cast body and every bound mesh. Use direct mesh object names in the
+production scene. At 09 and 10 every frame is checked. At 10 each protected
+mesh must enter the camera frustum. Inspect `proof.model_geometry` for the
+weakest frame and coverage. Lispect checks coverage and the measured minima
+alongside the existing role and stage rules. A staging report cannot sign a stage.
+
+Existing contracts may omit `model_bindings`. Without a cast or bindings,
+the check requires visible volume in the scene on each inspected frame and
+cannot identify which prop matters. Adding bindings changes signed intent.
+For an unchanged 3D contract with older receipts, preserve the original
+revision and renew receipts from 06 onward on a copy. The new measurements
+change the signed payload. The 2D route is unchanged.
 
 ## Realistic human faces
 

@@ -582,9 +582,12 @@ def create_server(root: Path, *, allow_finish_render: bool = False):
     from mcp.server.fastmcp import FastMCP
     from mcp.types import ToolAnnotations
 
+    from astrally.project_instructions import ensure_project
+
     root = root.resolve(strict=True)
     if not root.is_dir():
         raise ValueError("Expected a project directory")
+    ensure_project(root)
     server = FastMCP(
         "astrally",
         instructions=(

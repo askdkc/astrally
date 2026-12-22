@@ -82,6 +82,7 @@ def production_files():
     skills = Path(".agents/skills")
     files = [
         Path("AGENTS.md"),
+        Path("ASTRALLY-AI-USAGE.md"),
         Path("SOUL.md"),
         Path("docs/assets/eyes-v1.png"),
         Path("docs/assets/color-quality/comparison.png"),

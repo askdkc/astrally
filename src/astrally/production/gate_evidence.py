@@ -261,6 +261,8 @@ def _rendered_picture(plan: Intent, files: dict[int, dict[str, Path]]) -> str:
 
 def _notes(stage: int, evidence: Evidence, plan: Intent) -> None:
     expected = NOTES[stage].copy()
+    if stage in (6, 7):
+        expected.update(f"model.{name}" for name in plan.model_bindings)
     if stage == 7:
         for actor, spec in plan.cast.items():
             parts = ["hair", "eyes", "face", "clothing", "accessories"]

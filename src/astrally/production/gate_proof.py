@@ -10,6 +10,7 @@ import os
 
 from astrally.direct.event_proof import conjunction, prove
 
+from . import model_guard
 from .gates import Evidence, Intent
 
 ROLE_BITS = {
@@ -66,6 +67,8 @@ def stage_law(
     if number in (9, 10, 12) and plan.requires_cels:
         measured = sum(shot["motion"]["facts"]["frames"] for shot in proof["cel_shots"].values())
         claims.append(f"(= {measured} {plan.frames})")
+    if 6 <= number <= 10 and plan.method == "3d":
+        claims.extend(model_guard.production_claims(plan, number, proof.get("model_geometry")))
     if number in (9, 10) and plan.method == "3d":
         actors = len(plan.cast)
         hair = sum(actor.hair_dynamics for actor in plan.cast.values())

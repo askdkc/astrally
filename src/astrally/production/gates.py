@@ -72,6 +72,16 @@ class Actor(Record):
     face: FacePolicy | None = None
 
 
+class ModelBinding(Record):
+    """A protected feature and the evidence the director assigned to it."""
+
+    object: Text
+    reference: Name
+    origin: Literal["observed", "artwork", "generated"]
+    feature: Text
+    view: Text
+
+
 class Intent(Record):
     version: Literal["astrally.production/1"]
     project: Name
@@ -81,6 +91,7 @@ class Intent(Record):
     rationale: Text
     requirements: dict[Name, Text] = Field(min_length=1)
     references: dict[Name, Text]
+    model_bindings: dict[Name, ModelBinding] = Field(default_factory=dict)
     cast: dict[Name, Actor]
     moving_camera: bool
     width: int = Field(gt=0)
@@ -167,6 +178,21 @@ def contract(root: Path) -> tuple[Intent, str]:
             if len({getattr(a, attr) for a in plan.cast.values()}) != len(plan.cast):
                 raise ValueError("Each character needs a distinct body and rig")
     pins = {k: sha256(local(root, v)) for k, v in plan.references.items()}
+    if plan.model_bindings:
+        if plan.method != "3d":
+            raise ValueError("Model bindings require 3D production")
+        origins = {}
+        grounded = set()
+        for binding in plan.model_bindings.values():
+            if binding.reference not in pins:
+                raise ValueError(f"Unknown model reference: {binding.reference}")
+            digest = pins[binding.reference]
+            if origins.setdefault(digest, binding.origin) != binding.origin:
+                raise ValueError("Conflicting provenance for the same model reference")
+            if binding.origin != "generated":
+                grounded.add(binding.object)
+        if any(b.object not in grounded for b in plan.model_bindings.values()):
+            raise ValueError("Generated views alone cannot establish a model binding")
     return plan, fingerprint([sha256(path), pins])
 
 

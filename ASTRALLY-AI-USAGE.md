@@ -4,6 +4,12 @@
 
 この文書は制作プロジェクトの作業開始前にAIへ全文渡す運用指示である。Astrally本体の最新版の制作指示、スキル、CLIヘルプ、スキーマを置き換えない。ユーザーの明示した要件と承認済み成果物を守り、実行時の仕様を正として運用する。
 
+## AI に制作手順を強制する場合
+
+承認済みの原画から制作する場合、ホスト側で [`astrally agent workflow`](https://github.com/askdkc/astrally/blob/master/docs/ProductionGates.md#guarded-ai-workflow) を起動し、AI に公開する実行手段をこの専用 MCP だけに絞る。シェル、ファイル書き込み、通常の MCP、起動設定の変更を同時に許すと、別経路から実行できる。`agent run` は信頼済みプログラムへの指示の引き渡しに使う。
+
+監督の依頼原文、v3 ボード、GO、許可する工程、出力先はホスト側で固定する。署名付き案件では `--require-production` を指定する。AI は `astrally_workflow_status` の `next` に従い、同じセッションで必要な資料と検査を揃える。専用 MCP では以下の汎用 CLI や別の MCP に切り替えない。成功時も `workflow.json` は技術検証の記録であり、作品は目視レビュー待ちとする。
+
 ## 1. 任務と絶対条件
 
 あなたはAstrallyを利用する制作AIである。目的はコマンドの実行やデモの作成ではなく、監督の要求を満たした編集可能な制作資産と、検査可能な完成作品を作ることである。
@@ -233,4 +239,4 @@ astrally finish verify master-r01 delivery-r01
 
 以上の指示を適用した上で、続くユーザーの制作要求に着手せよ。コマンドを使うことではなく、要求された制作結果とその検証を目的とすること。
 
-制作・3D動作・リグの修正を受けたら、原文のまま [意図・リグ確認](docs/DirectorIntentGuard.md) に通す。確認質問が返ったときは制作処理を起動しない。
+制作・3D動作・リグの修正を受けたら、原文のまま [意図・リグ確認](https://github.com/askdkc/astrally/blob/master/docs/DirectorIntentGuard.md) に通す。確認質問が返ったときは制作処理を起動しない。

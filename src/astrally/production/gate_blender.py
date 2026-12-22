@@ -9,6 +9,8 @@ from pathlib import Path
 import bpy
 import numpy as np
 
+from astrally.production import model_guard
+
 PLACEHOLDER = re.compile(
     r"(?:^|[._ -])(placeholder|proxy|dummy|blockout|standin)(?:$|[._ -])", re.I
 )
@@ -192,6 +194,9 @@ def inspect(job):
     first = {}
     camera_poses = set()
     contacts = set()
+    required = {actor["body"] for actor in cast.values()}
+    required.update(item["object"] for item in plan["model_bindings"].values())
+    geometry = {}
     for tick in range(count):
         scene.frame_set(scene.frame_start + tick)
         graph = bpy.context.evaluated_depsgraph_get()
@@ -208,16 +213,23 @@ def inspect(job):
                 and obj.name not in visible
             ):
                 raise ValueError(f"{obj.name}: render-only mesh needs inspection")
-        solids = set()
+        solids = {}
         if stage == 10 and not scene.camera:
             raise ValueError("Missing active camera")
         for name, obj in visible.items():
             if obj.type != "MESH":
                 continue
             points = vertices(obj)
-            if not flat(points):
-                solids.add(name)
-                if stage == 10 and in_view(scene, graph, points):
+            faces = model_guard.triangles(obj, points)
+            surface = faces.reshape(-1, 3)
+            if not flat(points) and not flat(surface):
+                row = model_guard.measure(faces)
+                if problem := model_guard.failure(row):
+                    if name in required:
+                        raise ValueError(f"{name}: {problem} at frame {scene.frame_current}")
+                    continue
+                solids[name] = row
+                if stage == 10 and in_view(scene, graph, surface):
                     on_screen.add(name)
             elif any(
                 slot.material and images(slot.material.node_tree) for slot in obj.material_slots
@@ -225,10 +237,24 @@ def inspect(job):
                 raise ValueError(f"{name}: textured plane or flattened image in 3D production")
         if not solids:
             raise ValueError("Missing visible 3D geometry")
+        if missing := required - solids.keys():
+            raise ValueError(
+                f"Missing visible 3D model at frame {scene.frame_current}: {sorted(missing)}"
+            )
+        # Retain the weakest measurement per protected mesh over the clock.
+        # Cast-free legacy scenes still need actual volume on every frame.
+        for label in sorted(required) or ["scene"]:
+            owner = (
+                label if required else min(solids, key=lambda k: min(model_guard.minima(solids[k])))
+            )
+            row = solids[owner]
+            if label not in geometry or min(model_guard.minima(row)) < min(
+                model_guard.minima(geometry[label])
+            ):
+                geometry[label] = dict(row, object=owner, frame=scene.frame_current, frames=tick)
+            geometry[label]["frames"] += 1
         for name, actor in cast.items():
             body = actor["body"]
-            if body not in solids:
-                raise ValueError(f"{name}: missing visible volumetric character")
             if stage < 9:
                 continue
             body_points = vertices(visible[body])
@@ -267,11 +293,12 @@ def inspect(job):
             raise ValueError("Missing evaluated contact or articulated motion")
         if dynamics != {name for name, a in cast.items() if a["hair_dynamics"]}:
             raise ValueError("Required hair remains static")
-    if stage == 10 and (not on_screen or any(a["body"] not in on_screen for a in cast.values())):
+    if stage == 10 and (not on_screen or not required.issubset(on_screen)):
         raise ValueError("Required 3D geometry is outside the camera frustum")
     if stage == 10 and plan["moving_camera"] and len(camera_poses) < 2:
         raise ValueError("Expected camera travel or rotation, not image scaling")
     return dict(
+        model_geometry=geometry,
         frames=count,
         first_frame=scene.frame_start,
         contacts=sorted(contacts),

@@ -12,6 +12,7 @@ from astrally.docs import japanimation
 from astrally.docs.production import agent_context, production_root
 from astrally.docs.scene import scene_skills
 from astrally.harness.intent import OPERATIONS, assess
+from astrally.project_instructions import ensure_project
 
 
 def dispatch(args: argparse.Namespace) -> int:
@@ -47,6 +48,7 @@ def dispatch(args: argparse.Namespace) -> int:
                     "Signed cel production cannot launch arbitrary agent programs. "
                     "Use the typed exposure sheet and production prepare gates."
                 )
+        ensure_project(root or Path.cwd())
         payload = {
             "agent_context": agent_context(),
             "task": disposition["task"],
@@ -67,8 +69,11 @@ def dispatch(args: argparse.Namespace) -> int:
 
 
 def register(commands: argparse._SubParsersAction) -> None:
+    from astrally.workflow_mcp import register as register_workflow
+
     agent = commands.add_parser("agent", help="Hand all production skills to an agent")
     actions = agent.add_subparsers(dest="action", required=True)
+    register_workflow(actions)
     context = actions.add_parser(
         "context", help="Print production instructions, SOUL, skills and prompts as JSON"
     )
@@ -76,7 +81,7 @@ def register(commands: argparse._SubParsersAction) -> None:
     preflight = actions.add_parser(
         "preflight", help="Check a verbatim request without starting an agent"
     )
-    run = actions.add_parser("run", help="Start an explicit agent only after request preflight")
+    run = actions.add_parser("run", help="Hand off to a trusted program without workflow isolation")
     for parser in (preflight, run):
         parser.add_argument(
             "--task", required=True, help="The director's verbatim request, not a rewrite"

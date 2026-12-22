@@ -22,6 +22,7 @@ from astrally.blender_bridge.runner import run_blender_script
 from astrally.direct import shorts_workflow
 from astrally.model import compile_model
 from astrally.movie.project import Name, Record, Text, read_json, sha256
+from astrally.production import model_guard
 from astrally.production.color_quality import recommendations
 from astrally.surface import game_mesh as game_checks
 
@@ -278,6 +279,7 @@ def split_plan(source: PixelSource) -> dict:
 def plan(recipe: Creation) -> dict:
     report = {
         "finish": "Blender",
+        "model_guard": model_guard.plan(recipe.parts),
         "color_quality": recommendations(),
         "parts": {name: _part_plan(part) for name, part in recipe.parts.items()},
     }
@@ -452,6 +454,7 @@ def assemble(
                 )
                 if sha256(draft) != digest:
                     raise ValueError("Draft changed during Blender MCP inspection")
+            proof = model_guard.verify(recipe.parts, saved, digest)
             game = game_checks.verify(recipe.parts, saved, digest)
             if sha256(draft) != digest:
                 raise ValueError("Draft changed during geometry verification")
@@ -464,6 +467,7 @@ def assemble(
         sha256=digest,
         solids=stats,
         reopened=saved,
+        model_guard={**model_guard.plan(recipe.parts), **proof},
         **game,
         mcp=mcp,
         elapsed_s=time.perf_counter() - start,

@@ -719,6 +719,21 @@ def main() -> int:
         parser.print_help()
         return 1
 
+    # MCP and agent commands initialize their explicit project after preflight.
+    if args.command in {
+        "build", "variants", "model", "create-3d", "board", "world", "direct", "finish",
+        "surface", "costume", "faces", "face-workflow", "master", "detail", "eyes",
+        "hand", "manga", "humanoit", "tooncrafter", "face-actor", "face-avatar", "face-train",
+        "motion", "director", "music", "upscale", "threadfit-contact",
+    }:
+        from astrally.project_instructions import ensure_project
+
+        try:
+            ensure_project(Path.cwd())
+        except (ValueError, OSError) as exc:
+            print(f"astrally: {exc}", file=sys.stderr)
+            return 2
+
     from astrally.blender_bridge.first_use import interactive
 
     token = interactive.set(not (args.json or args.quiet))

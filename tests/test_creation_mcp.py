@@ -39,7 +39,9 @@ def test_character_inventory_via_real_stdio():
     recipe = creation.Creation(
         version="astrally.creation/1", parts={"face": dict(kind="face", authoring="humanoit")}
     )
-    report = asyncio.run(creation_mcp.check_recipe(recipe, creation.plan(recipe)))
+    plan = creation.plan(recipe)
+    assert plan["model_guard"]["required_parts"] == ["face"]
+    report = asyncio.run(creation_mcp.check_recipe(recipe, plan))
     assert report["tools"] == ["astrally_check", "astrally_face_inventory"]
     assert report["character"]["preflight"]["result"]["ok"]
     assert report["character"]["inventory"]["heads"]
@@ -180,4 +182,8 @@ def test_staging_calls_both_servers(tmp_path):
     bridge = result["mcp"]["blender"]
     assert bridge["closed"] and bridge["objects"] == 2
     assert result["sha256"] == creation.sha256(output)
+    assert result["model_guard"]["source_sha256"] == result["sha256"]
+    assert result["model_guard"]["status"] == "proved"
+    assert result["model_guard"]["required_parts"] == ["panel"]
+    assert len(result["reopened"]["model_geometry"]["panel"]["separation_ppm"]) == 9
     assert result["visual_review"] == "pending"
