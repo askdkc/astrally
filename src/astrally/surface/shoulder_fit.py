@@ -13,11 +13,14 @@ from astrally.movie.project import read_json, sha256
 
 
 def run(args):
+    from astrally.master.cli import pinned_body
+
     try:
         source = args.scene.resolve(strict=True)
         asset = read_json(args.asset)
         if asset["version"] != "astrally.master/1" or asset["source_sha256"] != sha256(source):
             raise ValueError("body must match the pinned Astrally master descriptor")
+        asset = pinned_body(args.asset, source)
         body = asset["body"]
         if not isinstance(body, list) or not body or args.body not in body:
             raise ValueError("--body must select the torso mesh declared in the pinned body")

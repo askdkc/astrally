@@ -15,8 +15,8 @@
 
 **アニメキャラクターの3Dモデリング基礎**
 
-- 検索　アニメキャラクター生成 アニメキャラ生成 フル3Dアバター VTuber 設定指示書 キャラクター設定 全身8方向 8方向 斜め後ろ 3Dキャラクター 3Dモデリング 人物モデリング ターンアラウンド キャラモデリング modeling modelling turnaround
-- 作画　人物ごとに正面・斜め前のマスターを審査し、全身8方向と素体・髪・目・鼻・口の計13枚以上を載せた設定指示書を本制作前にそろえる。顔の拡大図と正面・両横・背面の4面図を確認し、不足分は生成して審査する。映像の抜粋は観察用に分ける。
+- 検索　アニメキャラクター生成 アニメキャラ生成 フル3Dアバター VTuber 設定指示書 キャラクター設定 キャラ資料パック キャラ作り キャラクター作り キャラデザ 設定資料 キャラ設定 頭部8方向 表情集 全身8方向 8方向 斜め後ろ 3Dキャラクター 3Dモデリング 人物モデリング ターンアラウンド キャラモデリング modeling modelling turnaround settei anime-character character-reference character-making character-creation character-design character-pack character-sheet reference-pack head-studies
+- 作画　人物ごとに正面・斜め前のマスターを審査し、全身8方向と素体・髪・目・鼻・口の計13枚以上に、頭部8方向と表情12種以上を含む資料を添える。全8シートのうち01〜06を制作モデルの着手前に確定する。正面一覧や映像の抜粋は観察用に分ける。
 - 撮影　制作AIに人物ID、プロジェクトのルート、原画と承認状況、作業指示全文（character_prompt）を渡し、全14工程を実行させる。設定画の独立審査後に、全身の比率、頭の断面、瞳と横顔、髪、衣装と質感の順で立体を確認する。全方向の照合を経て骨と表情を作り、リグ承認後に振り向きを試す。
 - 再検査　C++から再生成したGLBを開き直し、全方向で顔の同一性、毛束の裏、衣装の左右差、足裏と床を再確認する。初期照合は各画像90%以上、最終照合は全画像でRGBA差分0画素。目視と承認を別に記録する。成果物と検証記録はプロジェクトの3d_dataに人物別・版別に保存する。
 - 技法　[model-sheet](techniques.md#model-sheet) [head-sections](techniques.md#head-sections) [eye-profile](techniques.md#eye-profile) [hair-sections](techniques.md#hair-sections) [costume-light](techniques.md#costume-light) [character-rig](techniques.md#character-rig) [turn-test](techniques.md#turn-test)
@@ -26,7 +26,7 @@
 **顔と髪の編集用テンプレート**
 
 - 検索　顔テンプレート 顔モデル 顔リグ 髪型 母音 顔の造形 3Dモデリング 髪のカーブ
-- 作画　承認画と髪なしの輪郭、左右45度の遠い目、横顔の鼻先と口元を比べる。眉とまぶたの間隔を決める。
+- 作画　人物別の資料パック02〜04を開き、承認画と髪なしの輪郭、左右45度の遠い目、横顔の鼻先と口元を比べる。正面一覧から形を選ばない。
 - 撮影　astrally faces list --approved で選び、faces derive で個体を一度だけ保存する。髪型A・Bと髪なしを同じカメラで比較する。Blenderの編集元はPythonで顔をmm単位で調整し、髪を1本ずつカーブで生成する。肌を含む全材質をマテリアルノードで作り、テクスチャ画像は0枚とする。
 - 再検査　未承認の候補はデザイン検討専用とする。造形・照合・リグの承認後に瞬き・笑顔・振り向きをCyclesで実レンダリングする。両目の閉じ、母音、髪と衣装の接触を確認する。
 - 技法　[lids](techniques.md#lids) [mouth](techniques.md#mouth)
@@ -180,8 +180,8 @@
 - 検索　手渡 受け渡し 握手 指先 つかむ 掴む 持つ
 - 作画　渡す手と受ける手の支えが重なる区間を置き、親指と他指が離れる順を決める。
 - 撮影　小物を基準に奥指、物、手前指を分け、双方の落ち影を切り替える。
-- 再検査　物が瞬間移動すれば両手を外して物の弧を確認。指の消失はマットを直す。
-- 技法　[hands](techniques.md#hands) [tap](techniques.md#tap) [matte](techniques.md#matte)
+- 再検査　物が飛んだら両手を外して物の弧を確認。指が隠れる場合は奥行きと前後関係を確認してからマットを調べる。
+- 技法　[hands](techniques.md#hands) [tap](techniques.md#tap) [matte](techniques.md#matte) [part-motion](techniques.md#part-motion)
 
 ### door
 
@@ -257,21 +257,21 @@
 
 **物理世界で芝居を確かめてから原画を描く**
 
-- 検索　物理世界 世界主導 世界モデル 物理シミュレーション 世界状態 world-first JEPA 接地拘束 走りながら振り返る
+- 検索　物理世界 世界主導 世界モデル 物理シミュレーション 世界状態 接地イベント world-first JEPA 接地拘束 走りながら振り返る
 - 作画　設定画の承認後、脚本の意図に沿って重心、支持足、首、毛束と衣服を動かす。カメラを選び、投影を基にAstraが表情と線を描く。誇張する点と理由を記録する。
-- 撮影　astrally direct world world.json NEW_TAKE --guides で毎コマの状態を確認。カメラの変更には --reuse を使う。人物別の混合打ちと世界の時刻を分け、合成時に world を照合する。
+- 撮影　astrally direct world world.json NEW_TAKE --guides で毎コマの状態を確認。カメラの変更には --reuse を使う。支持開始に landing ID を付け、人物別の混合打ちと世界の時刻を分け、合成時に world を照合する。
 - 再検査　接地のずれは骨格と拘束、毛束の消失はIDと作画、影のずれは光と代理形状を先に調べる。該当工程を直し、同じ時刻と全区間で再確認する。
-- 技法　[guide](techniques.md#guide) [step](techniques.md#step) [turn](techniques.md#turn) [hair-dynamics](techniques.md#hair-dynamics) [mixed-exposure](techniques.md#mixed-exposure) [register](techniques.md#register)
+- 技法　[guide](techniques.md#guide) [step](techniques.md#step) [turn](techniques.md#turn) [hair-dynamics](techniques.md#hair-dynamics) [mixed-exposure](techniques.md#mixed-exposure) [register](techniques.md#register) [part-motion](techniques.md#part-motion)
 
 ### cel-cg
 
 **2Dセルと不可視プロキシで撮影する**
 
-- 検索　hybrid ハイブリッド 不可視プロキシ 3Dプロキシ 2Dセル 3DCG合成 2コマ打ち 3コマ打ち 接地影 深度 OpenEXR Cycles
+- 検索　hybrid ハイブリッド 不可視プロキシ 3Dプロキシ 2Dセル 3DCG合成 古いマスク 1コマずれ 原画比較 同位相 2コマ打ち 3コマ打ち 接地影 深度 OpenEXR Cycles
 - 作画　承認したアートワークと投影ガイドから人物別に原画と理想形を描く。中割りは透過セルだけに適用し、人物別に1〜3コマ打ちを選ぶ。
-- 撮影　Blenderで人物の代理形状をカメラから隠し、影と反射を残す。毎コマの投影と奥行きを使って astrally direct hybrid hybrid.json NEW_TAKE で合成する。
-- 再検査　同じセルの表示中も足と床の接点、前景の遮蔽、影の向きを追う。顔の回り込みには追加原画、手と道具の交差には専用マスクを用意する。
-- 技法　[guide](techniques.md#guide) [register](techniques.md#register) [book](techniques.md#book) [multi](techniques.md#multi) [palette](techniques.md#palette)
+- 撮影　Blenderで人物の代理形状をカメラから隠し、影と反射を残す。素材を確認して astrally direct hybrid hybrid.json --lock-inputs で固定。毎コマの投影と奥行きを使って astrally direct hybrid hybrid.json NEW_TAKE で合成する。
+- 再検査　同じセルの表示中も足と床の接点、前景の遮蔽、影の向きを追う。direct cut-report の phases で顔・袖・手を同位相でも比較する。顔の回り込みには追加原画、手と道具の交差には専用マスクを用意する。
+- 技法　[guide](techniques.md#guide) [register](techniques.md#register) [book](techniques.md#book) [multi](techniques.md#multi) [palette](techniques.md#palette) [part-motion](techniques.md#part-motion)
 
 ### rife
 
@@ -341,9 +341,9 @@
 
 - 検索　歌唱 歌う 歌い 歌っ マイク ボーカル デュエット
 - 作画　ブレス、子音、伸ばす音、語尾を打ち、視線先と握り直しを声の強弱に合わせる。
-- 撮影　マイクと口の間隔を追い、逆光でも唇と指の線を分ける。
+- 撮影　口元とマイクの間隔、腕の軌道を決め、保持区間は手首に対する柄の位置・角度を固定する。投影後も唇と指の線を分ける。
 - 再検査　口元、把持、照明を順に戻し、声の頂点で読めなくなる部位を特定。
-- 技法　[beat](techniques.md#beat) [mouth](techniques.md#mouth) [hands](techniques.md#hands) [stage](techniques.md#stage)
+- 技法　[beat](techniques.md#beat) [mouth](techniques.md#mouth) [hands](techniques.md#hands) [stage](techniques.md#stage) [part-motion](techniques.md#part-motion)
 
 ### band
 
@@ -499,6 +499,16 @@
 
 ## 天候・水・火・光
 
+### vfx
+
+**光・水・雲と大気のVFX**
+
+- 検索　VFX 特殊効果 レンダリングエフェクト 光 水面 雲 霧 煙 光芒 ブルーム グレア フレア キラキラ 集光 コースティクス ボリューム 大気散乱 粒子
+- 作画　線、目、手、接触点の保護マスクと人物の止めを指定。効果の発生源と前後関係をCGに渡す。
+- 撮影　承認画から該当する効果を拾う。照明と影、水面の反射・屈折と集光、雲の密度と散乱、飛沫を同じ時計で計算し、HDR合成で光のにじみを調整する。Metalの試験は astrally direct sandbox init PROJECT --template vfx を使う。
+- 再検査　処理前後の遮蔽、白飛び、線を比較する。astrally direct check-vfx TAKE60 TAKE120 で60fpsと120fpsの共通時刻と局所的な明滅を調べ、合成を通して再生する。
+- 技法　[rim](techniques.md#rim) [shadow](techniques.md#shadow) [water](techniques.md#water) [air](techniques.md#air) [vapor](techniques.md#vapor) [drift](techniques.md#drift) [matte](techniques.md#matte)
+
 ### rain
 
 **降り始めから本降りへ**
@@ -513,10 +523,10 @@
 
 **水たまりを踏む**
 
-- 検索　水たまり 水溜まり 水跳ね 波紋 濡れた路面
+- 検索　水たまり 水溜まり 水跳ね 波紋 濡れた路面 接地イベント 足音
 - 作画　靴が触れる形から水の押し出し、飛沫の頂点、波紋が広がる順を描く。
-- 撮影　靴底を水面に登録。反射を波で崩し、飛沫を靴の前と後ろへ振り分ける。
-- 再検査　輪が足と一緒に移動したら波源を地面に固定。接地前の飛沫は発生を遅らせる。
+- 撮影　靴底の landing ID を hybrid の water.landings に渡す。同じ世界座標と時刻で反射・波紋・飛沫・足音を合わせ、飛沫を靴の前と後ろへ振り分ける。
+- 再検査　輪が足と一緒に移動したら波源を地面に固定。飛沫や足音が早ければ支持開始と steps.onsets を確認する。
 - 技法　[step](techniques.md#step) [water](techniques.md#water) [rainfx](techniques.md#rainfx)
 
 ### snow

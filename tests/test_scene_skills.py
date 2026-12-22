@@ -69,6 +69,58 @@ def test_single_scene(direction, genre):
     assert catalog()[genre].body in result["applications"][genre]
 
 
+def test_unimate_guide_only_follows_named_shots_and_reaches_agent():
+    shots = {"a": "ＵｎｉＭａｔｅで歩く", "b": "IK rig", "c": "UniMate", "d": "unimated"}
+    report = scene_skills(shots, ["action"])
+    assert report["rigging"]["shots"] == ["a", "b", "c"]
+    assert report["unimate"]["shots"] == ["a", "c"]
+    assert "unimate" not in scene_skills({"s": "animate a rig"})
+    guide = run("docs", "prompts", "unimate")
+    assert guide.returncode == 0, guide.stderr
+    assert "unimate-check" in guide.stdout and "CC BY-NC 4.0" in guide.stdout
+    task = ("--task", "Use UniMate on the robot")
+    assert guide.stdout.strip() in run("docs", "scene", *task).stdout
+    echo = ("--", sys.executable, "-c", "import sys; print(sys.stdin.read())")
+    result = run("agent", "run", *task, *echo)
+    assert result.returncode == 0, result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["scene_skills"]["unimate"]["guide"] == guide.stdout.strip()
+    for name in ("astrally-cg-production", "astrally-3d-engine-routing", "astrally-rigging"):
+        assert "UniMateMotion.md" in payload["agent_context"]["skills"][name]
+
+
+def test_unreal_background_guidance_is_shot_scoped():
+    shots = {
+        "wide": "Unreal Engine background with fog",
+        "live": "ＵＥ５で飛行場を歩く",
+        "cut": "UEの背景で瞬き",
+        "face": "UE5 facial rig",
+        "other": "Blender landscape",
+        "word": "an unrealized city",
+    }
+    result = scene_skills(shots, ["stage"])
+    assert result["unreal_background"]["shots"] == ["wide", "live", "cut"]
+    assert result["rigging"]["shots"] == ["cut", "face"]
+    assert "volume" in result["vfx"]["shots"]["wide"]["candidates"]
+    assert result["shots"] == dict.fromkeys(shots, ["stage"])
+    assert "unreal_background" not in scene_skills({"city": "Blender landscape"})
+
+
+def test_unreal_background_guide_reaches_agent_and_cli():
+    guide = run("docs", "prompts", "unreal-background")
+    assert guide.returncode == 0, guide.stderr
+    assert "Movie Render Queue" in guide.stdout
+    task = ("--task", "Build a UE5 airport walkthrough")
+    assert guide.stdout.strip() in run("docs", "scene", *task).stdout
+    echo = ("--", sys.executable, "-c", "import sys; print(sys.stdin.read())")
+    result = run("agent", "run", *task, *echo)
+    assert result.returncode == 0, result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["scene_skills"]["unreal_background"]["guide"] == guide.stdout.strip()
+    for name in ("astrally-cg-production", "astrally-environment-production"):
+        assert "UnrealBackground.md" in payload["agent_context"]["skills"][name]
+
+
 def test_agent_receives_automatic_selection_and_explicit_override():
     task = "夜の会話"
     echo = ("--", sys.executable, "-c", "import sys; print(sys.stdin.read())")

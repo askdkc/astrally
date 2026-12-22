@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
 
+from astrally.direct import placements
 from astrally.harness.contracts import Positive, Vec
 from astrally.movie.project import Record
 
@@ -168,7 +169,7 @@ def _fish(length, detailed):
     return body
 
 
-def _school_slots(g, s, body, amplitude, period):
+def _school_layout(s, body, amplitude, period):
     """Jitter within cells whose swept envelopes remain disjoint at all times.
 
     Fish share X speed. Phase varies with Y alone, so the relative oscillation
@@ -189,8 +190,7 @@ def _school_slots(g, s, body, amplitude, period):
         dy += 0.11 * s.length_m * max_scale / (1 - 2 * amplitude * gradient)
     clearance = [v * 1.01 for v in (dx, dy, dz)]
     if s.strands:
-        yield from school_cloud(g, s, clearance, gradient)
-        return
+        return clearance, gradient, None
     # Aim for spare cells to avoid lattice artefacts in moderately dense schools.
     room = prod(s.size_m) * tau / 12
     stretch = max(1.0, (room / (2 * s.count * prod(clearance))) ** (1 / 3))
@@ -199,6 +199,13 @@ def _school_slots(g, s, body, amplitude, period):
     ]
     if prod(counts) < s.count:
         raise ValueError("increase school size_m to avoid fish collisions")
+    return clearance, gradient, counts
+
+
+def _school_slots(g, s, clearance, gradient, counts):
+    if s.strands:
+        yield from school_cloud(g, s, clearance, gradient)
+        return
     step = [size / n for size, n in zip(s.size_m, counts, strict=True)]
     jitter = [max(0.0, (d - gap) / 2) for d, gap in zip(step, clearance, strict=True)]
     used = set()
@@ -251,7 +258,10 @@ def school(g, s):
             colors=colors if g.detail else None,
             lod=coarse.geometry() if g.detail else None,
         )
-    for i, (position, phase) in enumerate(_school_slots(g, s, envelope, amplitude, period)):
+    layout = _school_layout(s, envelope, amplitude, period)
+    if placements.place(g, s, names, *layout):
+        return
+    for i, (position, phase) in enumerate(_school_slots(g, s, *layout)):
         g.place(names[i % len(names)], position, scale=g.rng.uniform(0.8, 1.2), phase=phase)
 
 

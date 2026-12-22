@@ -44,7 +44,7 @@ CHECKS = {
 }
 
 
-def worker(root, name, *, timeout=240):
+def worker(root, name, *, timeout=240, extra=()):
     script = Path(__file__).with_name(f"fiber_{name}.py")
     cmd = [
         resolve_blender(),
@@ -56,7 +56,7 @@ def worker(root, name, *, timeout=240):
         "--python-exit-code",
         "31",
         *blender_worker(
-            script, str(root.resolve()), render=name == "inspect_blender", device="metal"
+            script, *extra, str(root.resolve()), render=name == "inspect_blender", device="metal"
         ),
     ]
     with (root / "blender.log").open("xb") as log:
@@ -105,6 +105,13 @@ def verify(out, pin=None, source=None):
         raise ValueError("unsupported fibre evidence")
     if body["kind"] == "panel":
         required = {"job.json", "observed.json", "panel.blend"}
+    elif body["kind"] == "live":
+        required = {"job.json", "session.json", "observed.json", "panel.blend", "preview.png"}
+        contact = read_json(out / "session.json").get("contact")
+        if contact is not None:
+            required.add("contact.npz")
+            if contact["sha256"] != body["artifacts"].get("contact.npz"):
+                raise ValueError("ThreadFit contact digest mismatch")
     elif body["kind"] == "inspection":
         required = {"inspection.json", "exposures.json", "metrics.json", "comparison.png"}
         required.update(
@@ -121,7 +128,7 @@ def verify(out, pin=None, source=None):
         if path.is_symlink() or sha256(path) != body["artifacts"][name]:
             raise ValueError(f"artifact digest mismatch for {name}")
     if source is not None:
-        if body["kind"] == "panel":
+        if body["kind"] in ("panel", "live"):
             job = read_json(out / "job.json")
             current = fiber_panel.compile_panel(source, job["lod"])
             if any(job[k] != current[k] for k in current if k != "trace"):
@@ -240,6 +247,22 @@ def run(args):
             data = fiber_panel.init(args.out, args.material, args.garment, args.piece, args.island)
         elif args.op == "build":
             data = build(args.source, args.out, args.lod, args.projected_widths, args.sourced)
+        elif args.op == "live":
+            from .fiber_session import launch
+
+            data = launch(
+                args.source,
+                args.out,
+                args.recipe,
+                args.lod,
+                args.backend,
+                args.interactive,
+                args.sourced,
+                contact=args.contact,
+                upstream=args.upstream,
+                gap=args.gap,
+                search=args.search,
+            )
         elif args.op == "compare":
             with Image.open(args.before) as a, Image.open(args.after) as b:
                 if a.mode != "RGBA" or b.mode != "RGBA" or max(*a.size, *b.size) > 4096:
@@ -320,6 +343,20 @@ def register(ops):
     tier.add_argument("--lod", choices=fibers.TIERS)
     tier.add_argument("--projected-widths", type=float, nargs="+", help="Panel width per frame, px")
     compile_.add_argument("--sourced", action="store_true", help="Reject artistic master values")
+    live = actions.add_parser("live", help="Deform, abrade and tear a 3D textile in Eevee")
+    live.add_argument("source", type=Path)
+    live.add_argument("out", type=Path)
+    live.add_argument("--recipe", type=Path, help="Timed grip and brush inputs")
+    live.add_argument("--lod", choices=fibers.TIERS, default="mid")
+    live.add_argument("--backend", choices=("numpy", "lispect"), default="numpy")
+    live.add_argument(
+        "--interactive", action="store_true", help="Open a fresh live Blender session"
+    )
+    live.add_argument("--contact", type=Path, help="ThreadFit inner motion and outer grid NPZ")
+    live.add_argument("--upstream", type=Path, help="Local pinned ThreadFit Git checkout")
+    live.add_argument("--gap", type=float, help="Directional clearance in metres (default 0.003)")
+    live.add_argument("--search", type=float, help="Inward search in metres (default 0.03)")
+    live.add_argument("--sourced", action="store_true", help="Reject artistic master values")
     pair = actions.add_parser("compare", help="Compare registered RGBA subject plates")
     pair.add_argument("before", type=Path)
     pair.add_argument("after", type=Path)

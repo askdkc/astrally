@@ -68,6 +68,163 @@ and check that the live GPU tests ran. Compare wall time over the same
 fixed captures, including decode and verification. Separate cold startup
 from repeated reviews.
 
+## Lispect Metal kernels for finishing and silhouettes
+
+Use Apple silicon, Clang, Z3 and a Lispect checkout with integer vector
+lanes, bounded minima and the shared Metal runtime. Run these commands from the Astrally directory.
+
+```sh
+make -C ../lispect bootstrap
+export LISPECT="$PWD/../lispect/target/selfhost/lispect"
+export LISPECT_RUNTIME_DIR="$PWD/../lispect/compiler"
+ASTRALLY_TEST_LISPECT_METAL=1 .venv/bin/python -m pytest -q tests/test_lispect_metal.py
+.venv/bin/astrally finish render CUT.json NEW_MASTER --device metal
+```
+
+The native host cache includes the compiler, runtime header, kernel sources
+and Objective-C++ bridge. Lispect emits the checked Metal host code on a
+cache miss. The compiler checks integer bounds, buffer accesses and reduction
+limits. Tests cover the host-side packing, round-to-even thresholds, EXR
+bytes and scores. When no compiler is configured, the Metal builds prefer
+the active virtual environment's Lispect executable.
+
+For contiguous float32 RGBA frames with 65,536 to 268,435,456 pixels, Metal
+checks the half range, counts RGB excursions and predicts rounded alpha
+in one pass. After saving, Astrally checks the stored RGBA words, including
+alpha, and tests for black and duplicate frames. A positive sample and an
+early difference allow a CPU comparison of the complete stored frame.
+The report field `lispect_metal_frames` counts accelerated master frames.
+The normal MLX device check still applies. Missing Lispect support triggers
+a warning and CPU checks. A failed dispatch or corrupt EXR stops the take.
+CPU remains the default finish device.
+
+For silhouette comparison, matching horizontal runs on consecutive rows
+become exact rectangles. A Lispect minimum over those rectangles gives
+the squared distance to the closest covered pixel. Batches with at least
+4096 queries can skip the local edge search. Smaller batches use the local
+search first. The compressed path supports up to 4096 rectangles, 2²²
+queries, 2²⁸ pairs and dimensions up to 32767. Other masks retain the
+existing search and exact fallback. In `auto`, a parallel ARM CPU loop
+handles compact jobs up to 16 million pairs. Explicit `metal` uses the
+generated GPU loop for eligible batches. The original `cpu` route remains
+available for comparisons. All paths preserve the final reduction order.
+
+Run `.venv/bin/python -B ../lispect/bench/astrally/metal.py` to compare the
+original CPU path, parallel CPU rectangle search and Metal on identical
+inputs, including a three-frame finish and full two-way silhouette scores.
+
+## Lispect acceleration for image review
+
+For images of at least 65,536 pixels, Astrally can use a cached native CPU
+library for RGB block moments, 5×5 line filters and exact contour distances.
+This also speeds up line extraction when Metal handles the fit score.
+Metal selection and strict GPU requests are unchanged. The CPU path keeps
+the original floating-point reduction order and falls back to Pillow and
+NumPy when the native build is unavailable or an input exceeds its limits.
+
+The first eligible call uses Lispect, Z3 and Clang to build the library in
+the private host cache. Set `LISPECT` to select a particular compiler.
+Lispect proves properties of the scalar operations. The C loops, buffer
+handling and final scores are checked separately against the original code.
+
+From a checkout, run the following with Astrally installed and FFmpeg on PATH.
+
+```sh
+python -m pytest -q tests/test_review_pixels.py
+python tools/benchmark_review_pixels.py --device auto
+python tools/benchmark_review_pixels.py --device cpu
+```
+
+The benchmark alternates the original and accelerated paths on the same
+two head scans and two 51-frame clips. It checks the scores, reports and
+PNG hashes. Build or load time is reported separately. With Metal enabled,
+both video runs normally use the same GPU kernel.
+
+## Native CPU paths for projection, motion and paint
+
+The same private cache also builds Lispect libraries. The verified
+functions handle discrete decisions and byte arithmetic. C handles the
+buffer loops and binary64 geometry. Explicit Metal requests stay in effect.
+
+* `mesh_scan` rasterizes projected hand guides and reconstruction surfaces.
+  Hand masks include occluded digits and keep the first face at equal depth.
+  The reconstruction pass keeps the last face at equal depth. The guide
+  outline filter reads the original depth jumps before expanding strokes.
+  Large bilinear mask batches retain the camera projection, signed residuals,
+  border clamping and outside-crop values of the NumPy sampler.
+  The surface pass combines four subpixels per pixel in row order. Texture
+  baking retains NumPy projection, gathers only visible foreground samples
+  and takes a channel median across up to 32 views. Unsupported inputs use
+  the original NumPy operations.
+* `motion_scan` rejects disjoint swept intervals before the ordinary hair and
+  cloth contact test. In precise mode an additional check retains triangles
+  that could collapse during the sweep. It checks the quadratic coefficients
+  of the moving normal for a component safely separated from zero.
+  Surviving faces retain their order. The reference motion path batches
+  joint transforms and local rotation keys when NumPy's dot products match
+  the native reduction order. Screen-space hair guides keep eight ordered
+  bend, stretch and obstacle passes. The solver checks how the interpreter
+  rounds complex products before projecting capsule contacts.
+* `cel_paint` looks up palette entries and blends antialiased ink by pixel,
+  then accumulates counts and temporal color changes by region. OpenCV
+  still determines region ownership. Look boundaries and resets are preserved.
+* `layer_scan` maps 8-bit and 16-bit PNG codes through tables generated by
+  the reference transfer function, blends straight-alpha layers and writes
+  rigid cel history. NumPy keeps the complex rotation so rounding at pixel
+  boundaries stays consistent. Redrawn parts start without history.
+* `placements` generates large fish schools in batches on little-endian
+  CPython. A private copy of the seeded random stream supplies both accepted
+  and rejected draws. The original stream advances only on success.
+  Unsupported layouts and oversize grids use the original generator.
+* `mesh_check` checks large decoded world meshes on CPython with the GIL
+  held. It needs matching Python development headers. The original parser
+  still checks duplicate keys and the original validator diagnoses failures.
+  It also constructs regular lofts and triangle fans in the original order.
+* `score_mix` accumulates stereo reflections in 1,024-sample blocks on the
+  world score clock. Note generation, random draws and release envelopes
+  stay with the original synthesizer.
+
+Run the following from the checkout with the motion dependencies installed.
+The benchmark alternates the reference and native paths and checks their
+outputs. The paint timing includes file I/O. The projection timing starts
+with projected vertices. Each library's build or load is reported separately.
+
+```sh
+python -m pytest -q tests/test_native_workloads.py
+python tools/benchmark_native_workloads.py --rounds 5
+```
+
+The default geometry comes from the bundled mannequin. For a local mesh,
+pass `--rig PATH` with an NPZ containing metre-scale vertices `v`, triangle
+indices `f` and per-vertex joint weights `w`. The benchmark uses the highest
+weight of the first vertex to assign a diagnostic label per triangle.
+
+Set `OLD_PYTHON` and `NEW_PYTHON` to the interpreters for the two Astrally
+installations. Run the script from the same checkout. Use matching dependencies and retain
+the reports. The script checks input and output hashes before reporting a
+ratio. Fresh builds include writing scene data. Their output comparison
+excludes the implementation and revision hashes, which change with the code.
+The in-memory blend and the full PNG read and dissolve have separate timings.
+
+```sh
+python -m pytest -q tests/test_native_passes.py
+"$OLD_PYTHON" tools/benchmark_native_passes.py --rounds 5 > before.json
+"$NEW_PYTHON" tools/benchmark_native_passes.py --rounds 5 --baseline before.json > after.json
+```
+
+Use a separate report for geometry, hair and score mixing. Each workload
+warms the process once before timing. The benchmark checks the generated
+meshes, all Solstice JSON files, surface pixels and coverage, the eight-view
+atlas PNG and UVs, every simulated hair position and the stereo samples.
+The Solstice export includes a batched JSON write in addition to native
+ring construction. The timings exclude output hashing and process startup.
+
+```sh
+python -m pytest -q tests/test_native_geometry.py
+"$OLD_PYTHON" tools/benchmark_native_geometry.py > geometry-before.json
+"$NEW_PYTHON" tools/benchmark_native_geometry.py --baseline geometry-before.json > geometry-after.json
+```
+
 ## Optional Apple MLX
 
 Install the MLX extra in the Python environment used to launch Astrally on an

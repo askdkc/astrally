@@ -11,7 +11,7 @@ from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from fibers import textile  # noqa: E402
+from fibers import position, textile, uv_grid  # noqa: E402
 from materials_blender import make_material  # noqa: E402
 
 
@@ -21,28 +21,6 @@ def write_attribute(data, name, values, kind="FLOAT", domain="POINT"):
         "vector" if kind == "FLOAT_VECTOR" else "value",
         np.ascontiguousarray(values, np.int32 if kind == "INT" else np.float32).ravel(),
     )
-
-
-def uv_grid(shape, factor):
-    h, w = shape[:2]
-    return np.stack(
-        np.meshgrid(
-            np.linspace(0, 1, (w - 1) * factor + 1), np.linspace(0, 1, (h - 1) * factor + 1)
-        ),
-        axis=-1,
-    )
-
-
-def position(grid, uv, triangular):
-    """Independent CPU reference for the fixed lower-left to upper-right diagonal."""
-    extent = np.array([grid.shape[1] - 1, grid.shape[0] - 1])
-    xy = uv * extent
-    cell = np.minimum(xy.astype(int), extent - 1)
-    i, j = cell[..., 0], cell[..., 1]
-    a, b, c, d = grid[j, i], grid[j, i + 1], grid[j + 1, i + 1], grid[j + 1, i]
-    u, v = (xy - cell)[..., 0:1], (xy - cell)[..., 1:2]
-    diag = np.minimum(u, v) if triangular else u * v
-    return a + (b - a) * u + (d - a) * v + (a - b + c - d) * diag
 
 
 def object_for(name, data, visible=True):
@@ -205,7 +183,7 @@ def make_cloth(sim, uv, job):
     collision.distance_min = collision.self_distance_min = job["properties"]["thickness_mm"] * 0.001
 
 
-def setup(job):
+def setup(job, *, live=False):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
@@ -221,8 +199,9 @@ def setup(job):
     control.modifiers.new("Fixed pattern diagonal", "TRIANGULATE").quad_method = "FIXED"
     sim_grid = position(grid, sim_uv, True)
     sim = mesh("Simulation", sim_grid, sim_uv, triangles=True)
-    bind(sim, attachment(control, "Input to solver"))
-    make_cloth(sim, sim_uv, job)
+    if not live:
+        bind(sim, attachment(control, "Input to solver"))
+        make_cloth(sim, sim_uv, job)
     refine = 1 if job["lod"] == "far" else panel["render_refine"]
     uv = uv_grid(sim_grid.shape, refine)
     render = mesh("Render", position(sim_grid, uv, True), uv, visible=True)
@@ -232,8 +211,9 @@ def setup(job):
     solid = render.modifiers.new("Inward hem thickness", "SOLIDIFY")
     solid.offset = -1
     solid.thickness = job["properties"]["thickness_mm"] * 0.001
-    for batch in textile(job):
-        add_threads(batch, sim_grid, job, group)
+    if not live:
+        for batch in textile(job):
+            add_threads(batch, sim_grid, job, group)
     # Frame the authored panel in its local basis, including imported vertical panels.
     u = Vector((grid[:, -1] - grid[:, 0]).mean(axis=0)).normalized()
     v = Vector((grid[-1] - grid[0]).mean(axis=0)).normalized()

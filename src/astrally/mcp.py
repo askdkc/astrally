@@ -10,7 +10,7 @@ import sys
 import unicodedata
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field, ValidationError
 
@@ -65,16 +65,32 @@ def context_page(cursor: str, size: int) -> dict:
 
 def guide_lookup(root: Path, name: str, query: str) -> str:
     paths = skill_paths(root)
-    for guide in ("character-modeling", "character-prompt"):
+    paths["event-review"] = root / "docs/EventReview.md"
+    paths["output-review"] = root / "docs/OutputReview.md"
+    paths["anime-character-studio"] = root / "docs/AnimeCharacterStudio.md"
+    paths["humanoit-character"] = root / "docs/HumanoitCharacterWorkflow.md"
+    paths["shot-lighting"] = root / "docs/ShotLighting.md"
+    paths["color-quality"] = root / "docs/ColorQuality.md"
+    paths["3d-creation"] = root / "docs/3D-CREATION-WORKFLOW.md"
+    paths["finishing"] = root / "docs/Finishing.md"
+    paths["tooncrafter"] = root / "docs/ToonCrafter.md"
+    paths["music"] = root / "docs/Music.md"
+    paths["face-creation"] = root / "docs/FaceCreation.md"
+    paths["face-avatar"] = root / "docs/FaceAvatar.md"
+    paths["vfx"] = paths["astrally-cg-production"].parent / "references/vfx.md"
+    for guide in ("character-pack", "character-modeling", "character-prompt", "face-library"):
         paths[guide] = root / japanimation.REFERENCES / f"{guide}.md"
     paths.update({key: root / "docs" / file for key, file in PROMPTS.items()})
     paths.update(instructions=root / "AGENTS.md", soul=root / "SOUL.md")
-    if name:
+    section = japanimation.SHEET_GUIDES.get(name)
+    if section:
+        paths = {name: paths["character-modeling"]}
+    elif name:
         if name not in paths:
             raise ValueError("Unknown guide. Omit name to list guides.")
         paths = {name: paths[name]}
     elif not query:
-        return compact(list(paths))
+        return compact([*paths, *japanimation.SHEET_GUIDES])
 
     def normalize(text: str) -> str:
         return unicodedata.normalize("NFKC", text).casefold()
@@ -86,7 +102,11 @@ def guide_lookup(root: Path, name: str, query: str) -> str:
     for key, path in paths.items():
         if path.resolve() != path:
             raise ValueError(f"Linked guide: {key}")
-        content = path.read_text(encoding="utf-8")
+        content = (
+            japanimation.character_sheet(path.parent, section)
+            if section
+            else path.read_text(encoding="utf-8")
+        )
         if not needle:
             return content
         for number, line in enumerate(content.splitlines(), 1):
@@ -126,7 +146,16 @@ def workflow_lookup(path: Path):
         else:
             matches = ranked(brief)
             if not matches:
-                return {"matches": [], "available": list(cards)}
+                return {
+                    "matches": [],
+                    "available": list(cards),
+                    "next": (
+                        "Search astrally_guide by the observable issue. For anime characters "
+                        "read character-pack. Preserve the brief, approved revision and pending "
+                        "decisions. Identify missing evidence, test a reversible change on a "
+                        "copy when authorized and record the result and remaining uncertainty."
+                    ),
+                }
             selected = astra.select(cards, list(matches)[:2])
         if full:
             return selected
@@ -152,7 +181,29 @@ def check_file(path: Path) -> dict:
     if path.suffix.lower() != ".json":
         raise ValueError("Expected a YAML character or JSON production document")
     data = read_json(path)
+    if "ticks_per_second" in data and "shots" in data:
+        summary = event_summary(path.parent, path.name)
+        return dict(
+            kind="event-plan",
+            **{
+                k: summary[k]
+                for k in (
+                    "plan_sha256",
+                    "total_frames",
+                    "events",
+                    "planned",
+                    "inspected",
+                    "art_approved",
+                )
+            },
+        )
     version = data.get("version")
+    if version == "astrally.music/1":
+        from astrally.music import Cue
+
+        plan = Cue.model_validate(data).plan()
+        request = plan.pop("request")
+        return dict(kind="music", model=request["model"], duration_s=request["duration_s"], **plan)
     if version in ("astrally.character-master/1", "astrally.character-sheet/1"):
         from astrally.production import art
 
@@ -314,7 +365,220 @@ def atlas_summary(root: Path, layout: str, views: int, holdout: list[int], out: 
     return result
 
 
-def create_server(root: Path):
+def event_summary(
+    root,
+    plan,
+    out=None,
+    frames=None,
+    compare=None,
+    sources=None,
+    stills=None,
+    cut=None,
+    offset=0,
+    limit=16,
+    scan_all=False,
+):
+    from astrally.direct import event_review
+
+    path = local(root, plan)
+
+    def directory(name):
+        if name is None:
+            return None
+        folder = project_path(root, name)
+        if not folder.is_dir():
+            raise ValueError(f"Missing project directory: {name}")
+        return folder
+
+    args = argparse.Namespace(
+        plan=path,
+        out=project_path(root, out) if out is not None else None,
+        frames=directory(frames),
+        compare=directory(compare),
+        sources=directory(sources),
+        stills=directory(stills),
+        scan_all=scan_all,
+    )
+
+    def validate(spec):
+        for take in spec.takes.values():
+            local(path.parent, take.report)
+        if cut is not None and not any(s.id == cut for s in spec.shots):
+            raise ValueError("Unknown cut")
+        if args.sources:
+            for key in {seg.source for shot in spec.shots for seg in shot.segments}:
+                project_path(args.sources, key)
+
+    report = event_review.review(args, validate=validate)
+    events = report["events"]
+    matches = [e for e in events if e["cut"] == cut] if cut is not None else events
+    planned = report["planned"]
+    result = dict(
+        plan_sha256=report["plan_sha256"],
+        fps=report["fps"],
+        compare_fps=report["compare_fps"],
+        total_frames=planned["total"],
+        regular=report["regular"]["frames"],
+        planned=planned["frames"],
+        outside_plan=planned["total"] - planned["frames"],
+        inspected=report["inspected"]["frames"] if report["inspected"] else 0,
+        events=len(events),
+        matched=len(matches),
+        items=matches[offset : offset + limit],
+        next_offset=offset + limit if offset + limit < len(matches) else None,
+        clock_comparison=None,
+        review="pending",
+        independent_review="pending",
+        director_approval="pending",
+        art_approved=False,
+    )
+    if report["inspected"]:
+        result.update(source_samples=report["source_samples"], luma_peak=report["luma"]["peak"])
+    if report["clock_comparison"]:
+        check = report["clock_comparison"]
+        bad = check["mismatched"]
+        result.update(
+            compare_luma_peak=report["compare_luma"]["peak"],
+            clock_comparison=dict(
+                pairs=check["pairs"], mismatch_count=len(bad), mismatched=bad[:16], matched=not bad
+            ),
+        )
+    if args.out:
+        folder = args.out.relative_to(root)
+        result.update(report=str(folder / "report.json"), viewer=str(folder / "index.html"))
+    return result
+
+
+def cut_summary(root, checks, out):
+    from astrally.direct import cut_report
+
+    path = local(root, checks)
+
+    def validate(plan):
+        if plan.alignment:
+            raise ValueError("Use the CLI for strict Blender alignment")
+        if plan.assets or plan.pan or plan.playback or plan.phases:
+            raise ValueError("Use the CLI for asset registries, video, playback or phase checks")
+        if plan.blocking:
+            local(path.parent, plan.blocking.report)
+        for masks in plan.occlusion.values():
+            for name in (masks.protected, masks.foreground):
+                project_path(path.parent, name)
+        for key in plan.artwork:
+            for name in (key.artwork, key.previous, key.current):
+                if name:
+                    local(path.parent, name)
+            for part in key.parts.values():
+                for name in (*part.masks.values(), *part.phase_masks.values()):
+                    local(path.parent, name)
+
+    args = argparse.Namespace(
+        checks=path,
+        out=project_path(root, out) if out is not None else None,
+        take=None,
+        reference=None,
+        clip=None,
+        baseline=None,
+        roi=None,
+    )
+    report = cut_report.assess(args, validate=validate)
+    result = {
+        k: report[k]
+        for k in ("cut", "checks_sha256", "frames", "fps", "review", "director_approval")
+    }
+    result.update(art_approved=False, artwork_frames=len(report.get("artwork", [])))
+    if args.out:
+        result["report"] = str(args.out.relative_to(root) / "report.json")
+
+    def brief(rows):
+        return dict(count=len(rows), first=rows[:8])
+
+    if "blocking" in report:
+        block = report["blocking"]
+        tracks = {}
+        for name, row in block["tracks"].items():
+            tracks[name] = {k: v for k, v in row.items() if k != "samples"}
+            for field in ("missing_views", "offscreen"):
+                tracks[name][field] = brief(row[field])
+        pairs = {
+            name: dict(
+                motion_m=p["motion_m"],
+                below_motion_target=p["below_motion_target"],
+                outside_reference=brief(p["outside_reference"]),
+            )
+            for name, p in block["pairs"].items()
+        }
+        result["blocking"] = dict(
+            world_sha256=block["world_sha256"],
+            tracks=tracks,
+            pairs=pairs,
+            depth_order_errors=brief(block["depth_order_errors"]),
+            travel_order_matches=block["travel_order_matches"],
+        )
+    if "occlusion" in report:
+        result["occlusion"] = {
+            name: dict(kind=r["kind"], hits=brief(r["hits"]), absent=brief(r["absent"]))
+            for name, r in report["occlusion"]["regions"].items()
+        }
+    return result
+
+
+def finish_estimate(root, source, out, proxy, checkpoint):
+    from astrally.finish.render import estimate
+
+    target = project_path(root, out)
+    cache = project_path(root, checkpoint) if checkpoint is not None else None
+    result = estimate(local(root, source), target, proxy, cache)
+    for volume in result["uncompressed_bytes"]:
+        for entry in volume["paths"]:
+            entry["path"] = str(Path(entry["path"]).relative_to(root))
+    return result
+
+
+def finish_render(root, source, out, proxy, checkpoint, device):
+    from astrally.finish.render import run
+    from astrally.finish.storage import Assets
+
+    class ProjectAssets(Assets):
+        def __init__(self, recipe, work, reuse):
+            super().__init__(recipe, work, reuse)
+            # A color configuration can reference files outside the recipe.
+            groups = [self.sources.get("grade", [])]
+            for clip in self.sources["clips"]:
+                groups.extend([clip["nodes"], clip.get("proxy_nodes") or []])
+            if any(n["op"] in ("ocio", "lut") for nodes in groups for n in nodes):
+                raise ValueError("Use finish render CLI for external OCIO or LUT dependencies")
+
+        def resolve_input(self, name):
+            if name.startswith("guarded/"):
+                return super().resolve_input(name)
+            return local(self.recipe.parent, name)
+
+    target = project_path(root, out)
+    cache = project_path(root, checkpoint) if checkpoint is not None else None
+    result = run(
+        local(root, source),
+        target,
+        proxy=proxy,
+        checkpoint=cache,
+        backend=device,
+        assets_type=ProjectAssets,
+    )
+    return dict(
+        report=str(target.relative_to(root) / "report.json"),
+        frames=result["frames"],
+        fps=result["fps"],
+        size=result["size"],
+        device=result["device"],
+        checkpoint_hits=result.get("checkpoint_hits", 0),
+        unexpected_count=len(result["unexpected"]),
+        unexpected=result["unexpected"][:16],
+        review=result["review"],
+        art_approved=False,
+    )
+
+
+def create_server(root: Path, *, allow_finish_render: bool = False):
     from mcp.server.fastmcp import FastMCP
     from mcp.types import ToolAnnotations
 
@@ -326,12 +590,16 @@ def create_server(root: Path):
         instructions=(
             "Read the full astrally://agent/context once at production start. If unavailable, "
             "page through astrally_context or run astrally agent context. Keep it out of blind "
-            "review. Inventory cast and artwork first. Use project-relative paths. Only "
-            "astrally_atlas with out saves review files. Preserve source pins and approval gates."
+            "review. Inventory cast and artwork first. Use project-relative paths. "
+            "For anime characters read astrally_guide(name='character-pack') and request "
+            "astrally_japanimation with plan=['model-sheet'] or ['character-modeling']. "
+            "Atlas, event and cut reviews save evidence only with out. "
+            "Preserve source pins and approval gates."
         ),
         log_level="WARNING",
     )
     readonly = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
+    evidence = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False)
     guides = production_root()
     lookup = workflow_lookup(guides / ".agents/skills/astra-workflows/references/workflows.md")
 
@@ -339,6 +607,22 @@ def create_server(root: Path):
     def context() -> str:
         """Complete production handoff for the production agent. Exclude from blind review."""
         return compact(agent_context())
+
+    def register_reference(filename: str, mime_type: str, description: str) -> None:
+        @server.resource(
+            f"astrally://japanimation/{filename}",
+            name=filename,
+            mime_type=mime_type,
+            description=description,
+        )
+        def reference() -> bytes:
+            return local(guides, f"docs/assets/japanimation/{filename}").read_bytes()
+
+    register_reference(
+        "character-production-reference-pack.pdf", "application/pdf", "Eight-sheet specification"
+    )
+    register_reference("shino-turnaround.webp", "image/webp", "Shino body and head layout example")
+    register_reference("shino-expression.webp", "image/webp", "Shino expression and color example")
 
     @server.tool(annotations=readonly, structured_output=False)
     def astrally_context(
@@ -365,13 +649,74 @@ def create_server(root: Path):
     ) -> str:
         """List anime cards with {} or choose search, source or plan (1–16 IDs).
 
-        Use plan=["character-modeling"] for the eight-view 設定指示書 and seven modeling steps.
-        Give the production AI the full character_prompt for each anime character it builds.
+        For character making, use plan=["model-sheet"] for the eight-sheet reference pack,
+        ["face-library"] for head diagnostics or ["character-modeling"] for a build.
+        Give the maker character_pack, template and the full character_prompt for each build.
+        Use astrally_guide names character-sheet-01 through character-sheet-08 for one section.
         """
         cards, documents = japanimation.lookup(
             guides / japanimation.REFERENCES, ids=plan, query=search, source=source
         )
         return compact({**cards, **documents})
+
+    @server.tool(annotations=readonly, structured_output=False)
+    def astrally_intent_preflight(
+        task: Annotated[str, Field(min_length=1, max_length=32000)],
+        operation: Literal[
+            "auto",
+            "diagnose",
+            "line-art",
+            "color",
+            "animation",
+            "movement",
+            "rig",
+            "replace",
+            "production",
+        ] = "auto",
+        target: Annotated[str, Field(max_length=200)] | None = None,
+        prior_task: Annotated[str, Field(max_length=32000)] | None = None,
+    ) -> str:
+        """Check a verbatim director revision before creating or changing anything.
+
+        Forward a clarification question to the director without generating.
+        For inspect_only, explain the evidence without changing the work.
+        Never infer a target or drop a pending line-art approval request.
+        """
+        from astrally.harness.intent import assess
+
+        return compact(assess(task, operation=operation, target=target, prior_task=prior_task))
+
+    @server.tool(annotations=readonly, structured_output=False)
+    def astrally_color_quality(
+        frame: Annotated[str, Field(min_length=1, max_length=256)] | None = None,
+        swatches: Annotated[
+            list[Annotated[str, Field(max_length=7)]], Field(min_length=1, max_length=64)
+        ] | None = None,
+    ) -> str:
+        """Get recommendations, OKLCH for #RRGGBB swatches or counts for a project RGB(A)8 PNG.
+
+        Read astrally_guide with name color-quality for the full CG and cel workflow.
+        No edits or approval.
+        """
+        from astrally.production.color_quality import report
+
+        return compact(report(local(root, frame) if frame is not None else None, swatches))
+
+    @server.tool(annotations=readonly, structured_output=False)
+    def astrally_lighting_plan(
+        brief: Annotated[str, Field(min_length=1, max_length=256)] | None = None,
+    ) -> str:
+        """List lighting patterns or compile a project-relative brief. Never approves art."""
+        from astrally.production.shot_lighting import compile_lighting, pattern_catalog
+
+        if brief is None:
+            return compact(pattern_catalog())
+        path = local(root, brief)
+        with path.open("rb") as stream:
+            payload = stream.read(65537)
+        if len(payload) > 65536:
+            raise ValueError("Use a lighting brief no larger than 64 KiB")
+        return compact(compile_lighting(json.loads(payload.decode("utf-8"))))
 
     @server.tool(annotations=readonly, structured_output=False)
     def astrally_guide(name: str = "", query: Annotated[str, Field(max_length=120)] = "") -> str:
@@ -380,13 +725,220 @@ def create_server(root: Path):
 
     @server.tool(annotations=readonly, structured_output=False)
     def astrally_check(files: Annotated[list[str], Field(min_length=1, max_length=16)]) -> str:
-        """Check character YAML, master/sheet reviews, worlds, boards, locks or creation plans."""
+        """Check character YAML, reviews, worlds, boards, locks, music, creation or event plans."""
         return compact(check_files(root, files))
 
-    @server.tool(
-        annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False),
-        structured_output=False,
-    )
+    @server.tool(annotations=readonly, structured_output=False)
+    def astrally_output_check(image: str, spec: str, review: str | None = None) -> str:
+        """Inspect exact PNG/JPEG bytes and a visual report. Does not grant release.
+
+        Pass project-relative paths. Read guide output-review.
+        """
+        from astrally.production.output_check import (
+            MAX_BYTES,
+            read_bounded,
+            record_bytes,
+            review_still,
+        )
+
+        proof = record_bytes(local(root, review)) if review is not None else None
+        return compact(
+            review_still(
+                read_bounded(local(root, image), MAX_BYTES),
+                record_bytes(local(root, spec)),
+                proof,
+            )
+        )
+
+    @server.tool(annotations=evidence, structured_output=False)
+    async def astrally_review_events(
+        plan: str,
+        out: str | None = None,
+        frames: str | None = None,
+        compare: str | None = None,
+        sources: str | None = None,
+        stills: str | None = None,
+        cut: str | None = None,
+        offset: Annotated[int, Field(ge=0)] = 0,
+        limit: Annotated[int, Field(ge=1, le=32)] = 16,
+        scan_all: bool = False,
+    ) -> str:
+        """Plan retimed cel and edit windows. Omit out for an in-memory event page.
+
+        Set a new out for the viewer and full report. Optional frames, compare, sources and
+        stills are directories. scan_all audits all frames while retaining event-window media.
+        cut and offset filter only the response. Read guide event-review.
+        """
+        return compact(
+            await asyncio.to_thread(
+                event_summary,
+                root,
+                plan,
+                out,
+                frames,
+                compare,
+                sources,
+                stills,
+                cut,
+                offset,
+                limit,
+                scan_all,
+            )
+        )
+
+    @server.tool(annotations=evidence, structured_output=False)
+    async def astrally_cut_report(checks: str, out: str | None = None) -> str:
+        """Measure pinned world blocking and protected mask overlaps from cut checks JSON.
+
+        Set a new out for full evidence or standalone artwork comparisons. Lists show first 8.
+        """
+        return compact(await asyncio.to_thread(cut_summary, root, checks, out))
+
+    @server.tool(annotations=readonly, structured_output=False)
+    async def astrally_finish_estimate(
+        source: str, out: str, proxy: bool = False, checkpoint: str | None = None
+    ) -> str:
+        """Estimate EXR, PCM and optional checkpoint space by volume without writing files."""
+        return compact(
+            await asyncio.to_thread(finish_estimate, root, source, out, proxy, checkpoint)
+        )
+
+    if allow_finish_render:
+
+        @server.tool(annotations=evidence, structured_output=False)
+        async def astrally_finish_render(
+            source: str,
+            out: str,
+            proxy: bool = False,
+            checkpoint: str | None = None,
+            device: Literal["cpu", "metal"] = "cpu",
+        ) -> str:
+            """Render a new finish take. Set checkpoint to retain and recover shot EXRs.
+
+            Use a dedicated cache. Requires local finish extras. External color configurations
+            require the CLI. Unexpected frames require review before delivery.
+            """
+            return compact(
+                await asyncio.to_thread(finish_render, root, source, out, proxy, checkpoint, device)
+            )
+
+    @server.tool(annotations=readonly, structured_output=False)
+    async def astrally_face_inventory() -> str:
+        """Ping the client, inventory pinned character and hair assets and verify with Lispect."""
+        from astrally.face.gate import preflight
+        return compact(await preflight(server.get_context().session))
+
+    @server.tool(annotations=readonly, structured_output=False)
+    async def astrally_face_workflow(
+        humanoit: Literal["portrait", "female-bob"] | None = None,
+    ) -> str:
+        """Plan the mandatory realistic 3D face checks or capture the Humanoit preflight."""
+        from astrally.face.gate import preflight
+        from astrally.face.workflow_policy import plan
+
+        evidence = await preflight(server.get_context().session)
+        if humanoit is None:
+            return compact(plan())
+        from astrally.face.fitting import prepare_humanoit
+        from astrally.face.gate import prove
+
+        fit, _ = await asyncio.to_thread(prepare_humanoit, humanoit)
+        proof = await asyncio.to_thread(prove, True, evidence["inventory"], fitting=fit)
+        return compact(dict(**evidence, humanoit=fit, profile=humanoit, fit_proof=proof))
+
+    @server.tool(annotations=evidence, structured_output=False)
+    async def astrally_master_register(
+        descriptor: str, scene: str, library: str, review: str, signatures: str
+    ) -> str:
+        """Reopen a local Blender master and enforce the signed master workflow before registration."""
+        from astrally.face.gate import preflight
+        from astrally.master.cli import execute
+
+        args = argparse.Namespace(
+            operation="register",
+            descriptor=local(root, descriptor),
+            scene=local(root, scene),
+            review=local(root, review),
+            signatures=local(root, signatures),
+            library=project_path(root, library),
+        )
+        await preflight(server.get_context().session)
+        return compact(await asyncio.to_thread(execute, args))
+
+    @server.tool(annotations=evidence, structured_output=False)
+    async def astrally_face_sample(
+        sample: Literal["female-12"], out: str, audio: str | None = None
+    ) -> str:
+        """Copy a bundled Gaussian actor to a fresh project folder, optionally adding speech."""
+        from astrally.face.gate import preflight
+        from astrally.face.sample import restore
+
+        gate = await preflight(server.get_context().session)
+        result = await asyncio.to_thread(
+            restore, project_path(root, out), gate, local(root, audio) if audio else None
+        )
+        return compact(dict(**result, viewer=str(Path(out) / "viewer.html")))
+
+    @server.tool(annotations=evidence, structured_output=False)
+    async def astrally_face_actor(
+        source: str, out: str, profile: Literal["portrait","female-bob"],
+        device: Literal["cpu","metal"]="metal", audio: str|None=None, credit: str="",
+    ) -> str:
+        """Create a new local speaking actor after MCP and Lispect preflight. Requires ASTRALLY_ACTOR_MODELS."""
+        import os
+        from astrally.face.gate import preflight
+        gate=await preflight(server.get_context().session)
+        directory=os.environ.get("ASTRALLY_ACTOR_MODELS")
+        if not directory:
+            raise ValueError("Set ASTRALLY_ACTOR_MODELS on the MCP server")
+        from astrally.face.actor import build
+        result=await asyncio.to_thread(build,local(root,source),Path(directory),project_path(root,out),
+              local(root,audio) if audio else None,credit,profile=profile,device=device,gate=gate)
+        return compact(dict(**result,viewer=str(Path(out)/'viewer.html')))
+
+    @server.tool(annotations=evidence, structured_output=False)
+    async def astrally_face_refine(
+        actor: str, references: str, out: str,
+        steps: Annotated[int, Field(ge=100,le=3000)]=330
+    ) -> str:
+        """Refit a pinned female-bob actor against the registered uniform views on Metal."""
+        from astrally.face.gate import preflight
+        gate=await preflight(server.get_context().session)
+        from astrally.face.refinement import refine
+        result=await asyncio.to_thread(refine,project_path(root,actor),
+              project_path(root,references),project_path(root,out),gate,steps)
+        return compact(dict(**result,viewer=str(Path(out)/'viewer.html')))
+
+    @server.tool(annotations=readonly, structured_output=False)
+    async def astrally_tooncrafter_status() -> str:
+        """Verify local ToonCrafter weights and report the available inference device."""
+        from astrally.tooncrafter import status
+
+        return compact(await asyncio.to_thread(status))
+
+    @server.tool(annotations=evidence, structured_output=False)
+    async def astrally_tooncrafter(
+        start: str, end: str, prompt: str, out: str, steps: int = 50, seed: int = 123, fps: int = 8
+    ) -> str:
+        """Interpolate two project images to a new 16-frame 512×320 MP4 for review.
+
+        Uses the local ToonCrafter installation. See astrally_guide(name="tooncrafter").
+        """
+        from astrally.tooncrafter import interpolate
+
+        report = await asyncio.to_thread(
+            interpolate,
+            local(root, start),
+            local(root, end),
+            project_path(root, out),
+            prompt=prompt,
+            steps=steps,
+            seed=seed,
+            fps=fps,
+        )
+        return compact({**report, "out": out})
+
+    @server.tool(annotations=evidence, structured_output=False)
     async def astrally_atlas(
         layout: str,
         views: Annotated[int, Field(ge=1, le=128)] = 4,
@@ -464,7 +1016,7 @@ def create_server(root: Path):
 
 def serve(args: argparse.Namespace) -> int:
     try:
-        server = create_server(args.root)
+        server = create_server(args.root, allow_finish_render=args.allow_finish_render)
     except ModuleNotFoundError as exc:
         if exc.name != "mcp":
             raise
@@ -480,4 +1032,9 @@ def serve(args: argparse.Namespace) -> int:
 def register(commands: argparse._SubParsersAction) -> None:
     parser = commands.add_parser("mcp", help="Serve project-scoped Astra tools over stdio")
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="Project directory")
+    parser.add_argument(
+        "--allow-finish-render",
+        action="store_true",
+        help="Expose local finish rendering and checkpoint writes for this session",
+    )
     parser.set_defaults(func=serve)

@@ -81,6 +81,26 @@ def test_edit_and_reopen(tmp_path):
         cli.derive(args)
 
 
+def test_primary_proofs_stay_with_each_character(tmp_path, monkeypatch):
+    from PIL import Image
+
+    from astrally.face.templates import proofs
+
+    images = tmp_path / "images"
+    (images / "J02").mkdir(parents=True)
+    Image.new("RGB", (8, 8)).save(images / "J02/detail.png")
+    plates = {}
+
+    def capture(path, title, label, items, cols, size):
+        plates[path.relative_to(tmp_path).as_posix()] = [p.name for p, _ in items]
+
+    monkeypatch.setattr(proofs, "sheet", capture)
+    proofs.plates(images, tmp_path, {"J02": "Shino"})
+    assert "index.jpg" not in plates
+    assert plates["J02/A.jpg"] == [f"A{i}.png" for i in range(len(proofs.ANGLES))]
+    assert "J02/expressions.jpg" in plates
+
+
 def test_local_evidence():
     evidence = Path(__file__).resolve().parents[1] / "examples/japanimation-faces"
     if not evidence.exists():

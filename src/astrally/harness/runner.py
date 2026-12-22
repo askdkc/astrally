@@ -19,6 +19,7 @@ from PIL import Image
 from pydantic import Field
 
 from astrally.blender_bridge.runner import blender_worker, resolve_blender, verify_metal_traces
+from astrally.direct import mesh_check
 from astrally.movie import media
 from astrally.movie.project import Name, Record, Sha, Text, fingerprint, read_json, sha256
 from astrally.production import board
@@ -92,6 +93,8 @@ def _mesh(path):
         or data["version"] != "astrally.world-mesh/1"
     ):
         raise ValueError("expected a data-only Astrally world mesh")
+    if mesh_check.accepted(data):
+        return
     vs, faces = data["vertices"], data["faces"]
 
     def vec(v, n):
@@ -560,6 +563,19 @@ def _worker(renderer, temp, world, scene, build, jobs, assets, log):
 
 
 def execute(spec, workspace, technical, approval, *, verify=False):
+    if not technical and not verify:
+        from astrally.production.gates import require
+
+        world = read_json(spec)
+        if not world.get("board") or not approval:
+            raise ValueError("production needs a locked Astra board and an explicit user GO file")
+        approval_record = require(
+            spec, 11, method="3d",
+            bindings={(5, "board"): world["board"]["sha256"], (10, "go"): sha256(approval)},
+        )
+        pins = approval_record["files"][10]
+        if pins.get("render_recipe", pins["recipe"]) != sha256(spec):
+            raise ValueError("Unapproved world recipe")
     if not read_json(spec).get("original_video"):
         return _execute_once(spec, workspace, technical, approval, verify=verify)
     from . import repair
@@ -740,6 +756,7 @@ def review(result, assessment_a, assessment_b):
         raise ValueError("each review must assess every current shot against the approved board")
     return {
         "version": "astrally.review-decision/1",
+        "certified": False,
         "status": "accepted" if all(x.verdict == "accept" for x in pair) else "revise",
         "reviews": [x.model_dump() for x in pair],
     }

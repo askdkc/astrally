@@ -1,6 +1,7 @@
 """Exercise the installed SDK over real pipes and check the underlying production results."""
 
 import asyncio
+import base64
 import hashlib
 import json
 import shutil
@@ -11,6 +12,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
+import astrally
 from astrally.docs.astra import read_cards, search
 from astrally.docs.production import agent_context, production_root
 from astrally.mcp import check_files, context_page, fit_summary, guide_lookup, workflow_lookup
@@ -103,6 +105,7 @@ async def check_shot_batch(call, client, lock):
     assert [row["shot"]["id"] for row in batch["shots"]] == ids
     assert not batch["art_approved"]
     assert batch["scene_skills"]["rigging"]["shots"] == ["close"]
+    assert batch["scene_skills"]["color_quality"]["guide"] == "color-quality"
     shared = {k: v for k, v in batch.items() if k not in ("shots", "scene_skills")}
     singles = []
     for row in batch["shots"]:
@@ -122,6 +125,10 @@ async def check_shot_batch(call, client, lock):
 
 async def check_japanimation(call, client):
     tool = "astrally_japanimation"
+    for brief in ("replace head studies", "make an anime character", "キャラ資料パック"):
+        route = json.loads(await call("astrally_plan", brief=brief))
+        assert "model-sheet" in route["settei"]["build"]
+        assert "model-sheet" in json.loads(await call(tool, search=brief))["techniques"]
     assert "character-modeling" in json.loads(await call(tool))["scenes"]
     hits = json.loads(await call(tool, search="全身８方向の設定指示書"))
     assert "character-modeling" in hits["scenes"]
@@ -141,6 +148,28 @@ async def check_japanimation(call, client):
         timeout=20,
     )
     assert sheet == json.loads(cli)
+    assert sheet["character_pack"] == await call("astrally_guide", name="character-pack")
+    guides = json.loads(await call("astrally_guide"))
+    for i in range(1, 9):
+        name = f"character-sheet-{i:02}"
+        assert name in guides
+        page = await call("astrally_guide", name=name)
+        assert page in sheet["template"] and page.startswith(f"## Sheet {i:02}")
+        assert page.count("## Sheet") == 1
+    assert (await client.call_tool("astrally_guide", {"name": "character-sheet-09"})).isError
+    resources = {str(r.uri): r for r in (await client.list_resources()).resources}
+    for filename, mime in (
+        ("character-production-reference-pack.pdf", "application/pdf"),
+        ("shino-turnaround.webp", "image/webp"),
+        ("shino-expression.webp", "image/webp"),
+    ):
+        uri = f"astrally://japanimation/{filename}"
+        assert uri in sheet["character_pack"]
+        assert resources[uri].mimeType == mime
+        item = (await client.read_resource(resources[uri].uri)).contents[0]
+        assert item.mimeType == mime
+        source = production_root() / "docs/assets/japanimation" / filename
+        assert base64.b64decode(item.blob) == source.read_bytes()
     assert sheet["character_prompt"] == await call("astrally_guide", name="character-prompt")
     assert "character_prompt" not in hits
     assert sheet["template"].count("![") == 13
@@ -234,6 +263,177 @@ async def check_atlas(call, client, root):
     assert not (root / "failed").exists()
 
 
+async def check_event_review(call, client, root):
+    from test_event_review import command as event_args
+    from test_event_review import fixture
+
+    from astrally.direct.event_review import command
+
+    src = Path(shutil.copy(ROOT / "examples/skychime-events.json", root))
+    fixture(root)
+    tool = "astrally_review_events"
+    request = dict(plan=src.name, cut="C10")
+    before = set(root.rglob("*"))
+    assert "1673" in await call("astrally_guide", name="event-review")
+    assert "--checkpoint" in await call("astrally_guide", name="finishing")
+    checked = json.loads(await call("astrally_check", files=[src.name]))
+    assert checked["valid"] and checked["results"][0]["kind"] == "event-plan"
+    report = json.loads(await call(tool, **request))
+    assert report["events"] == 66 and report["planned"] == 1469 and report["regular"] == 672
+    assert report["inspected"] == 0 and "viewer" not in report
+    assert report["director_approval"] == "pending" and not report["art_approved"]
+    events = report["items"]
+    assert [e["frame"] for e in events if e["kind"] == "cel_change"] == [1673, 1673]
+    first = json.loads(await call(tool, **request, limit=5))
+    second = json.loads(await call(tool, **request, offset=first["next_offset"]))
+    assert first["items"] + second["items"] == events and second["next_offset"] is None
+    assert set(root.rglob("*")) == before
+    command(event_args(root, "cli-events"))
+    media = dict(plan="plan.json", frames="final", sources="source", compare="fast")
+    result = json.loads(await call(tool, **media, out="mcp-events"))
+    assert result["clock_comparison"]["matched"] and result["inspected"] == 15
+    assert result["compare_luma_peak"]["frame"] == 35
+    assert result["viewer"] == "mcp-events/index.html"
+    assert result["report"] == "mcp-events/report.json"
+    for name in ("report.json", "index.html"):
+        assert sha256(root / "mcp-events" / name) == sha256(root / "cli-events" / name)
+    Image.new("RGB", (32, 18), "red").save(root / "fast/frame-000028.png")
+    mismatch = json.loads(await call(tool, **media, out="changed-events"))["clock_comparison"]
+    assert not mismatch["matched"] and mismatch["mismatched"] == [14]
+    for invalid in (
+        dict(plan="../bad"),
+        dict(out="../bad"),
+        dict(out="mcp-events"),
+        dict(limit=33),
+        dict(cut="absent", out="empty"),
+        dict(frames="final"),
+        dict(stills="/tmp"),
+    ):
+        assert (await client.call_tool(tool, {**request, **invalid})).isError
+    assert not (root / "empty").exists()
+    sub = root / "source/a"
+    sub.rename(root / "real")
+    sub.symlink_to(root / "real", target_is_directory=True)
+    assert (await client.call_tool(tool, {**media, "out": "linked-events"})).isError
+    assert not (root / "linked-events").exists()
+    data = json.loads((root / "plan.json").read_text())
+    data["takes"] = {"a": {"report": "../outside.json", "sha256": "0" * 64}}
+    (root / "bad.json").write_text(json.dumps(data))
+    assert not json.loads(await call("astrally_check", files=["bad.json"]))["valid"]
+    assert (await client.call_tool(tool, dict(plan="bad.json"))).isError
+
+
+async def check_cut_report(call, client, root):
+    from test_japanimation_world import run, shot
+
+    run(root, shot(), "scene")
+    for name in ("eyes", "flare"):
+        (root / name).mkdir()
+        for n in range(10, 17):
+            white = name == "eyes" or n == 14
+            Image.new("L", (16, 16), 255 if white else 0).save(root / name / f"frame-{n:06}.png")
+    plan = dict(
+        cut="turn",
+        fps=60,
+        start=10,
+        endExclusive=17,
+        blocking=dict(
+            report="scene/report.json",
+            sha256=sha256(root / "scene/report.json"),
+            tracks=dict(head=dict(views=dict(front=dict(yaw=0, pitch=0, radius=15)))),
+        ),
+        occlusion=dict(face=dict(protected="eyes", foreground="flare", kind="lens")),
+    )
+    file = root / "checks.json"
+    file.write_text(json.dumps(plan))
+    tool = "astrally_cut_report"
+    before = set(root.rglob("*"))
+    summary = json.loads(await call(tool, checks=file.name))
+    assert set(root.rglob("*")) == before
+    assert summary["blocking"]["tracks"]["head"]["missing_views"]["count"] > 0
+    assert summary["occlusion"]["face"]["hits"]["first"][0]["frame"] == 14
+    saved = json.loads(await call(tool, checks=file.name, out="reviews/turn"))
+    assert saved.pop("report") == "reviews/turn/report.json" and saved == summary
+    assert (root / "reviews/turn/report.json").is_file()
+    (root / "linked-matte").symlink_to(root / "eyes", target_is_directory=True)
+    for bad in ("../escape", "linked-matte", str(root / "eyes")):
+        plan["occlusion"]["face"]["protected"] = bad
+        file.write_text(json.dumps(plan))
+        assert (await client.call_tool(tool, dict(checks=file.name, out="bad-review"))).isError
+        assert not (root / "bad-review").exists()
+
+
+def edit_fixture(root):
+    data = dict(
+        fps="24",
+        size=[32, 18],
+        clips=[
+            dict(
+                id="shot",
+                start=0,
+                end=2,
+                nodes=[dict(id="plate", op="source", source="{frame}.png")],
+            )
+        ],
+    )
+    (root / "edit.json").write_text(json.dumps(data))
+    return dict(source="edit.json", out="render", checkpoint="cache")
+
+
+async def check_estimate(call, client, root):
+    request = edit_fixture(root)
+    tool = "astrally_finish_estimate"
+    before = set(root.rglob("*"))
+    info = json.loads(await call(tool, **request))
+    (volume,) = info["uncompressed_bytes"]
+    assert volume["bytes"] == 6 * 32 * 18 * 8 + 4000 * 6
+    assert [r["path"] for r in volume["paths"]] == ["render", "cache"]
+    assert set(root.rglob("*")) == before
+    for key in ("source", "out", "checkpoint"):
+        assert (await client.call_tool(tool, {**request, key: "../escape"})).isError
+
+
+def test_opt_in_finish_stdio(tmp_path):
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    pytest.importorskip("OpenEXR")
+    pytest.importorskip("opentimelineio")
+    pytest.importorskip("cv2")
+    request = edit_fixture(tmp_path)
+    for frame, color in enumerate(("red", "blue")):
+        Image.new("RGB", (32, 18), color).save(tmp_path / f"{frame}.png")
+    params = StdioServerParameters(
+        command=sys.executable,
+        env={"PYTHONPATH": str(Path(astrally.__file__).resolve().parents[1])},
+        args=["-B", "-m", "astrally.cli", "mcp", "--root", str(tmp_path), "--allow-finish-render"],
+    )
+
+    async def exercise():
+        async with stdio_client(params) as streams, ClientSession(*streams) as client:
+            await client.initialize()
+            tool = "astrally_finish_render"
+            tools = {t.name: t for t in (await client.list_tools()).tools}
+            assert not tools[tool].annotations.readOnlyHint
+            for out, hits in [("first", 0), ("second", 2)]:
+                result = await client.call_tool(tool, dict(request, out=out))
+                assert not result.isError, result.content
+                data = json.loads(result.content[0].text)
+                assert data["checkpoint_hits"] == hits and not data["art_approved"]
+                assert (tmp_path / data["report"]).is_file()
+            assert (await client.call_tool(tool, dict(request, out="first"))).isError
+            file = tmp_path / "edit.json"
+            data = json.loads(file.read_text())
+            (tmp_path / "linked.png").symlink_to(tmp_path / "1.png")
+            for path in ("linked.png", "../1.png", str(tmp_path / "1.png")):
+                data["clips"][0]["nodes"][0]["source"] = path
+                file.write_text(json.dumps(data))
+                assert (await client.call_tool(tool, request)).isError
+                assert not (tmp_path / "render").exists()
+
+    asyncio.run(asyncio.wait_for(exercise(), timeout=30))
+
+
 def test_stdio(tmp_path):
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
@@ -242,6 +442,7 @@ def test_stdio(tmp_path):
     shutil.copy(ROOT / "examples/minimal.yaml", tmp_path)
     params = StdioServerParameters(
         command=sys.executable,
+        env={"PYTHONPATH": str(Path(astrally.__file__).resolve().parents[1])},
         args=["-B", "-m", "astrally.cli", "mcp", "--root", str(tmp_path)],
     )
 
@@ -251,21 +452,57 @@ def test_stdio(tmp_path):
             tools = (await client.list_tools()).tools
             assert {t.name for t in tools} == {
                 "astrally_context",
+                "astrally_face_inventory",
+                "astrally_face_workflow",
+                "astrally_master_register",
+                "astrally_face_sample",
+                "astrally_face_actor",
+                "astrally_face_refine",
                 "astrally_plan",
                 "astrally_japanimation",
+                "astrally_intent_preflight",
+                "astrally_lighting_plan",
+                "astrally_color_quality",
+                "astrally_output_check",
                 "astrally_guide",
                 "astrally_shot",
                 "astrally_fit",
+                "astrally_tooncrafter_status",
+                "astrally_tooncrafter",
                 "astrally_atlas",
+                "astrally_review_events",
+                "astrally_cut_report",
+                "astrally_finish_estimate",
                 "astrally_check",
                 "astrally_world_query",
             }
-            assert {t.name for t in tools if not t.annotations.readOnlyHint} == {"astrally_atlas"}
+            assert {t.name for t in tools if not t.annotations.readOnlyHint} == {
+                "astrally_master_register",
+                "astrally_face_sample",
+                "astrally_face_actor",
+                "astrally_face_refine",
+                "astrally_tooncrafter",
+                "astrally_atlas",
+                "astrally_review_events",
+                "astrally_cut_report",
+            }
             assert all(
                 not t.annotations.destructiveHint and not t.annotations.openWorldHint for t in tools
             )
             resource = (await client.list_resources()).resources[0]
             assert str(resource.uri) == "astrally://agent/context"
+            unsafe = await client.call_tool("astrally_intent_preflight", {
+                "task": "How do those 4 fingers connect?", "operation": "line-art",
+            })
+            assert not unsafe.isError
+            question = json.loads(unsafe.content[0].text)
+            assert question["status"] == "clarification_required" and question["question"]
+            ready = await client.call_tool("astrally_intent_preflight", {
+                "task": "まずは線画を出して確認取れ", "target": "A05 f813",
+            })
+            assert not ready.isError
+            assert json.loads(ready.content[0].text)["operation"] == "line-art"
+
             result = await client.read_resource(resource.uri)
             assert json.loads(result.contents[0].text) == agent_context()
 
@@ -275,9 +512,82 @@ def test_stdio(tmp_path):
                 assert response.structuredContent is None and len(response.content) == 1
                 return response.content[0].text
 
+            (tmp_path / "output-spec.json").write_text(
+                json.dumps(
+                    {
+                        "cut": "A02",
+                        "phase": "crossing",
+                        "producer": "artist",
+                        "stage": "line_art",
+                        "standard": "hand_cel",
+                        "pose_reference": {"id": "pose", "version": "1"},
+                        "production_reference": {"id": "paint", "version": "1"},
+                    }
+                )
+            )
+            output = json.loads(
+                await call(
+                    "astrally_output_check",
+                    image="hero.png",
+                    spec="output-spec.json",
+                )
+            )
+            assert output["status"] == "awaiting_review" and not output["suitable_for_staging"]
+            blocked_path = await client.call_tool(
+                "astrally_output_check",
+                {
+                    "image": "../hero.png",
+                    "spec": "output-spec.json",
+                },
+            )
+            assert blocked_path.isError
             await check_context_pages(call, result.contents[0].text)
             await check_japanimation(call, client)
+            guide = await call("astrally_guide", name="face-creation")
+            assert "face-workflow" in guide and "Lispect" in guide
+            if shutil.which("lispect") and shutil.which("z3"):
+                face_plan = json.loads(await call("astrally_face_workflow"))
+                assert len(face_plan["phases"]) == 10 and len(face_plan["views"]) == 50
+            guide = await call("astrally_guide", name="humanoit-character")
+            assert "Humanoit" in guide and "dialogue-cues" in guide
+
+            patterns = json.loads(await call("astrally_lighting_plan"))
+            assert len(patterns) == 14 and "reflective-prop" in patterns
+            settings = dict(
+                pattern="dialogue-close",
+                narrative_focus="eyes",
+                reference="board-7",
+                targets=["actor.face"],
+                protected=["window"],
+                motivated_by="side window",
+                frame_kind="dialogue",
+                transition="continuous",
+            )
+            (tmp_path / "lighting.json").write_text(json.dumps(settings))
+            result = json.loads(await call("astrally_lighting_plan", brief="lighting.json"))
+            assert result["human_approval"] == "pending"
+            assert "OKLCH" in await call("astrally_guide", name="color-quality")
+            frame = tmp_path / "color.png"
+            Image.new("RGBA", (3, 2), (255, 32, 0, 127)).save(frame)
+            colors = json.loads(
+                await call("astrally_color_quality", frame=frame.name, swatches=["#E9604D"])
+            )
+            assert result["color_quality"] == colors["recommendations"]
+            assert colors["swatches"][0]["oklch"]["L"] == pytest.approx(0.659905)
+            assert colors["frame"]["any_255"] == 6 and colors["frame"]["true_white"] == 0
+            assert colors["human_approval"] == "pending"
+            (tmp_path / "linked.png").symlink_to(frame)
+            for path in ("../color.png", str(frame), "linked.png", "lighting.json"):
+                assert (await client.call_tool("astrally_color_quality", {"frame": path})).isError
+            assert result["lock"] and result["targets"] == ["actor.face"]
+            assert "カット照明" in await call("astrally_guide", name="shot-lighting")
+            for path in ("../lighting.json", str(tmp_path / "lighting.json")):
+                assert (await client.call_tool("astrally_lighting_plan", {"brief": path})).isError
+
             await check_atlas(call, client, tmp_path)
+            await check_event_review(call, client, tmp_path)
+            await check_cut_report(call, client, tmp_path)
+            await check_estimate(call, client, tmp_path)
             assert (await client.call_tool("astrally_context", {"cursor": "invalid"})).isError
 
             from astrally.procedural.compiler import build
@@ -318,11 +628,20 @@ def test_stdio(tmp_path):
             assert summary["route"] == {k: card[k] for k in ("title", "build", "check", "repair")}
             full = await call("astrally_plan", ids=["route"], full=True)
             assert json.loads(full) == {"route": card}
+            plan = json.loads(await call("astrally_plan", brief="UE5 airfield walkthrough"))
+            assert "unreal-background" in plan
+            guide = await call("astrally_guide", name="unreal-background")
+            assert guide == (production_root() / "docs/UnrealBackground.md").read_text()
+            plan = json.loads(await call("astrally_plan", brief="UniMate text-to-motion"))
+            assert "CC BY-NC 4.0" in plan["unimate"]["build"]
+            guide = await call("astrally_guide", name="unimate")
+            assert guide == (production_root() / "docs/UniMateMotion.md").read_text()
             assert (await client.call_tool("astrally_plan", {"ids": ["route", "invalid"]})).isError
             assert (await client.call_tool("astrally_guide", {"name": "../private"})).isError
             skill = "astrally-image-board"
             assert skill in json.loads(await call("astrally_guide"))
             assert await call("astrally_guide", name=skill) == agent_context()["skills"][skill]
+            assert "カメラだけの一周" in await call("astrally_guide", name="anime-character-studio")
             hits = json.loads(await call("astrally_guide", name=skill, query="ａｓｔｒａｌｌｙ"))
             assert hits["matches"][0]["name"] == skill
             assert "astrally" in hits["matches"][0]["excerpt"].lower()
@@ -360,6 +679,7 @@ def test_context_rejects_changed_revision(monkeypatch):
 
 def test_guide_search():
     root = production_root()
+    assert "check-vfx" in guide_lookup(root, "vfx", "")
     hits = json.loads(guide_lookup(root, "", "Blender"))
     assert hits["total"] > 8 and len(hits["matches"]) == 8
     assert len({h["name"] for h in hits["matches"]}) == 8
@@ -395,7 +715,8 @@ def test_workflow_cache_invalidates(tmp_path):
     brief = "Three JS city sign"
     hits = search(read_cards(path), brief)
     assert list(lookup(brief, None, False)) == list(hits)[:2]
-    assert lookup("credit calculator", None, False)["matches"] == []
+    unknown = lookup("credit calculator", None, False)
+    assert unknown["matches"] == [] and "astrally_guide" in unknown["next"]
     path.write_text(path.read_text().replace("station signs", "credit station signs"))
     assert "route" in lookup("credit calculator", None, False)
     path.write_text("")
@@ -410,7 +731,10 @@ def test_batch_scope_and_pins(tmp_path):
         json.dumps(
             {
                 "version": "astrally.creation/1",
-                "parts": {"base": {"kind": "prop"}, "hero": {"kind": "character"}},
+                "parts": {
+                    "base": {"kind": "prop"},
+                    "hero": {"kind": "character", "performance": "unimate"},
+                },
             }
         )
     )
@@ -420,6 +744,7 @@ def test_batch_scope_and_pins(tmp_path):
     world, plan = result["results"]
     assert world["technical_only"] and world["shots"] == 2
     assert plan["parts"]["hero"]["geometry"] == "Blender"
+    assert plan["parts"]["hero"]["performance"]["source"] == "UniMate"
     assert plan["parts"]["base"]["geometry"] == "Sculta"
     (tmp_path / "world/banner.jpg").write_bytes(b"changed")
     (tmp_path / "linked.json").symlink_to(parts)

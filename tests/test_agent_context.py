@@ -32,6 +32,7 @@ def test_agent_receives_every_skill_and_production_prompts() -> None:
     payload = json.loads(run.stdout)
     assert payload["task"] == task
     assert "character_prompt" not in payload
+    assert "character_sheet" not in payload and "character_pack" not in payload
     context = payload["agent_context"]
     credo = "DON'T BE LAZY. QUALITY IS MY SPIRIT."
     assert context["soul"] == (ROOT / "SOUL.md").read_text(encoding="utf-8")
@@ -74,6 +75,11 @@ def test_japanimation_character_agent_receives_full_prompt() -> None:
     assert payload["task"] == task
     prompt = ROOT / ".agents/skills/japanimation-workflow/references/character-prompt.md"
     assert payload["character_prompt"] == prompt.read_text(encoding="utf-8")
+    plan = json.loads(cli("--json", "docs", "japanimation", "--plan", "model-sheet").stdout)
+    assert payload["character_sheet"] == plan["template"]
+    assert payload["character_pack"] == plan["character_pack"]
+    for key in ("instructions", "soul"):
+        assert "character-pack.md" in payload["agent_context"][key]
 
 
 def test_agent_exit_and_missing_resources(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -107,3 +113,56 @@ def test_camera_request_template() -> None:
     assert json.loads(cli("--json", *args).stdout) == {"path": str(path), "content": template}
     assert json.loads(cli("--json", *args, "--path").stdout) == {"path": str(path)}
     assert cli("docs", "prompts", "../unknown").returncode == 2
+
+
+@pytest.mark.parametrize("mode", ["astrally-cg-production", "japanimation-workflow"])
+def test_anime_studio_is_routed_from_both_production_modes(mode):
+    studio = "astrally-anime-character-studio"
+    receiver = "import sys;sys.stdout.buffer.write(sys.stdin.buffer.read())"
+    flags = ["--japanimation-character"] if mode == "japanimation-workflow" else []
+    result = cli("agent", "run", *flags, "--task", "Reconstruct a stylized head", "--",
+                 sys.executable, "-c", receiver)
+    assert result.returncode == 0, result.stderr
+    payload = json.loads(result.stdout)
+    skills = payload["agent_context"]["skills"]
+    assert f"../{studio}/SKILL.md" in skills[mode]
+    assert "docs/AnimeCharacterStudio.md" in skills[studio]
+    guide = ROOT / "docs/AnimeCharacterStudio.md"
+    assert guide.is_file()
+    assert "AnimeCharacterStudio" in (ROOT / "setup.py").read_text(encoding="utf-8")
+    assert not (ROOT / ".agents/skills" / studio / "scripts").exists()
+    if flags:
+        assert payload["character_prompt"]
+
+
+@pytest.mark.parametrize(
+    ("name", "guide"),
+    [
+        ("astrally-blender-anything", "FootageReconstruction.md"),
+        ("astrally-cinematic-landscapes", "CinematicLandscapes.md"),
+    ],
+)
+def test_background_workflows_are_routed_and_bundled(name, guide):
+    result = cli("agent", "context")
+    assert result.returncode == 0, result.stderr
+    skills = json.loads(result.stdout)["skills"]
+    for route in (
+        "astrally-cg-production",
+        "astrally-environment-production",
+        "japanimation-workflow",
+    ):
+        assert f"../{name}/SKILL.md" in skills[route]
+    assert guide in skills[name]
+    listing = cli("docs", "skills", name, "--path")
+    assert listing.returncode == 0, listing.stderr
+    folder = Path(listing.stdout.strip()).parent
+    assert (folder / "LICENSE").is_file()
+    assert (folder / "UPSTREAM.md").is_file()
+    assert (folder.parents[2] / "docs" / guide).is_file()
+
+
+def test_city_starter_builds_an_editable_world(tmp_path):
+    recipe = ROOT / "examples/procedural/cinematic-district.json"
+    result = cli("world", "generate", str(recipe), "--coarse", "--out", str(tmp_path / "district"))
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / "district" / "manifest.json").is_file()

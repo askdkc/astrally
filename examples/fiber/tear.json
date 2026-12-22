@@ -1,0 +1,16 @@
+{
+  "version": "astrally.fabric-live/1",
+  "fps": 60,
+  "frames": 90,
+  "grip_uv": [0.5, 0.25],
+  "grip": [
+    {"frame": 1, "offset_m": [0, 0, 0]},
+    {"frame": 48, "offset_m": [0.0008, -0.001, 0.0025]},
+    {"frame": 90, "offset_m": [0.0005, -0.0007, 0.0018]}
+  ],
+  "brushes": [
+    {"start": 5, "end": 42, "uv": [0.5, 0.55], "radius_uv": 0.26, "abrasion_per_s": 1.2},
+    {"start": 43, "end": 43, "uv": [0.5, 0.55], "radius_uv": 0.16, "cut": true, "axis": "warp"},
+    {"start": 62, "end": 62, "uv": [0.5, 0.55], "radius_uv": 0.09, "cut": true}
+  ]
+}

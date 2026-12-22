@@ -9,11 +9,16 @@ import sys
 import unicodedata
 from pathlib import Path
 
+from astrally.docs.astra import matches_cue
+
 REFERENCES = Path(".agents/skills/japanimation-workflow/references")
+CHARACTER_PLANS = {"character-modeling", "model-sheet", "face-library"}
+SHEET_GUIDES = {f"character-sheet-{i:02}": f"{i:02}" for i in range(1, 9)}
 FIELDS = {
     "scenes": ("検索", "作画", "撮影", "再検査", "技法"),
     "techniques": ("検索", "使う時", "手順", "検査と修正", "出典"),
     "sources": ("該当箇所", "記録"),
+    "shot-prompts": ("必要資料", "生成指示", "目視検査"),
 }
 LINKS = {"技法": "techniques", "出典": "sources"}
 Card = dict[str, str]
@@ -68,7 +73,9 @@ def related(cards: Catalog, field: str, targets: Catalog) -> Catalog:
 
 
 def plan(folder: Path, ids: list[str]) -> dict[str, Catalog]:
-    scenes, techniques, sources = (read_cards(folder, kind) for kind in FIELDS)
+    scenes, techniques, sources = (
+        read_cards(folder, kind) for kind in ("scenes", "techniques", "sources")
+    )
     unknown = set(ids) - scenes.keys() - techniques.keys()
     if unknown:
         raise ValueError(f"不明な場面・技法　{', '.join(sorted(unknown))}")
@@ -135,7 +142,7 @@ def search(folder: Path, query: str | None) -> dict[str, Catalog]:
             for cue in cues:
                 term = normalize(cue)
                 if term.isascii():
-                    matched = term in words
+                    matched = term in words or ("-" in term and matches_cue(term, text))
                 elif term[0].isdigit():
                     matched = re.search(r"(?<![0-9])" + re.escape(term), text) is not None
                 else:
@@ -174,18 +181,37 @@ def render(result: dict[str, Catalog]) -> str:
     return "\n".join(output).strip() or "該当なし。別の検索語か一覧から選んでください。"
 
 
+def character_sheet(folder: Path, number: str | None = None) -> str:
+    """Serve the full form or one numbered section from the same reviewed source."""
+    path = folder / "character-modeling.md"
+    if path.resolve() != path.absolute():
+        raise ValueError(f"Linked character worksheet: {path}")
+    _, _, body = path.read_text(encoding="utf-8").partition("```markdown\n")
+    sheet, closing, _ = body.partition("\n```")
+    sections = list(re.finditer(r"^## Sheet (\d{2})\s.*?(?=^## |\Z)", sheet, re.M | re.S))
+    if not closing or [s[1] for s in sections] != list(SHEET_GUIDES.values()):
+        raise ValueError("キャラクター設定指示書の全８シートを確認してください")
+    if number is None:
+        return sheet.strip()
+    return {s[1]: s[0].strip() for s in sections}[number]
+
+
+def character_pack(folder: Path) -> str:
+    path = folder / "character-pack.md"
+    if path.resolve() != path.absolute():
+        raise ValueError(f"Linked character pack: {path}")
+    pack = path.read_text(encoding="utf-8")
+    if not pack.strip():
+        raise ValueError("Empty character pack guide")
+    return pack
+
+
 def plan_template(folder: Path, ids: list[str]) -> str:
     """Put the character worksheet before any accompanying cut sheet."""
-    character_ids = {"character-modeling", "model-sheet"}
     forms = []
-    if character_ids.intersection(ids):
-        guide = (folder / "character-modeling.md").read_text(encoding="utf-8")
-        _, _, body = guide.partition("```markdown\n")
-        sheet, closing, _ = body.partition("\n```")
-        if not closing or not sheet.strip():
-            raise ValueError("キャラクター設定指示書のひな形がありません")
-        forms.append(sheet.strip())
-    if set(ids) - character_ids:
+    if CHARACTER_PLANS.intersection(ids):
+        forms.append(character_sheet(folder))
+    if set(ids) - CHARACTER_PLANS:
         cut = (folder / "cut.md").read_text(encoding="utf-8")
         forms.append(cut.partition("\n## ")[0].strip())
     return "\n\n".join(forms)
@@ -202,13 +228,32 @@ def character_prompt(folder: Path) -> str:
     return prompt
 
 
+def shot_prompts(folder: Path, ids: list[str]) -> Catalog:
+    """Select only the requested templates, preserving their scene order."""
+    cards = read_cards(folder, "shot-prompts")
+    return {i: cards[i] for i in dict.fromkeys(ids) if i in cards}
+
+
+def render_shot_prompts(cards: Catalog) -> str:
+    rows = []
+    for key, card in cards.items():
+        rows.extend([
+            f"### {key}　{card['title']}",
+            f"- 必要資料　{card['必要資料']}",
+            f"- 生成指示　{card['生成指示']}",
+            f"- 目視検査　{card['目視検査']}",
+            "",
+        ])
+    return "\n".join(rows).rstrip()
+
+
 def lookup(
     folder: Path,
     *,
     ids: list[str] | None = None,
     query: str | None = None,
     source: str | None = None,
-) -> tuple[dict[str, Catalog], dict[str, str]]:
+) -> tuple[dict[str, Catalog], dict[str, str | Catalog]]:
     """Return cards and the documents to hand to the production agent."""
     if sum(value is not None for value in (ids, query, source)) > 1:
         raise ValueError("Choose only one of plan, search or source")
@@ -216,7 +261,12 @@ def lookup(
         return from_source(folder, source), {}
     if ids is not None:
         cards = plan(folder, ids)
-        documents = {"template": plan_template(folder, ids)}
+        documents: dict[str, str | Catalog] = {"template": plan_template(folder, ids)}
+        if CHARACTER_PLANS.intersection(ids):
+            documents["character_pack"] = character_pack(folder)
+        selected_prompts = shot_prompts(folder, list(cards["scenes"]))
+        if selected_prompts:
+            documents["shot_prompts"] = selected_prompts
         if "character-modeling" in cards["scenes"]:
             documents["character_prompt"] = character_prompt(folder)
         return cards, documents
@@ -227,6 +277,24 @@ def show(args: argparse.Namespace) -> int:
     from astrally.docs.production import production_root
 
     try:
+        if getattr(args, "muse_track", None) is not None:
+            from astrally.production.muse_tracking import track
+            video_path, seeds_path = args.muse_track
+            seeds = json.loads(seeds_path.read_text(encoding="utf-8"))
+            print(json.dumps(track(video_path, seeds), ensure_ascii=False))
+            return 0
+        if getattr(args, "muse_motion", None) is not None:
+            from astrally.production.muse_motion import review
+            spec_path, observations_path = args.muse_motion
+            spec = json.loads(spec_path.read_text(encoding="utf-8"))
+            observations = json.loads(observations_path.read_text(encoding="utf-8"))
+            print(json.dumps(review(spec, observations), ensure_ascii=False, indent=2))
+            return 0
+        if getattr(args,"director_brief",None) is not None:
+            from astrally.production.director_packet import compile_packet
+            packet=compile_packet(json.loads(args.director_brief.read_text(encoding="utf-8")))
+            print(json.dumps(packet,ensure_ascii=False,indent=2))
+            return 0
         cards, documents = lookup(
             production_root() / REFERENCES, ids=args.plan, query=args.search, source=args.source
         )
@@ -235,12 +303,18 @@ def show(args: argparse.Namespace) -> int:
         else:
             if "template" in documents:
                 print(documents["template"], end="\n\n")
+            if "character_pack" in documents:
+                print(documents["character_pack"], end="\n\n")
             print(render(cards))
+            found_prompts = documents.get("shot_prompts")
+            if isinstance(found_prompts, dict):
+                print("\n## 動画生成プロンプトと目視検査\n")
+                print(render_shot_prompts(found_prompts))
             if "character_prompt" in documents:
                 print("\n## キャラクター生成AIへの作業指示（全文）\n")
                 print(documents["character_prompt"])
         return 0
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, ZeroDivisionError) as exc:
         error = json.dumps({"error": str(exc)}, ensure_ascii=False) if args.json else str(exc)
         print(error, file=sys.stderr)
         return 2
@@ -249,6 +323,13 @@ def show(args: argparse.Namespace) -> int:
 def register(commands: argparse._SubParsersAction) -> None:
     parser = commands.add_parser("japanimation", help="Browse anime scenes and techniques")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--muse-track", type=Path, nargs=2, metavar=("VIDEO", "SEEDS_JSON"),
+                      help="Track seeded landmarks on actual local video PTS")
+    mode.add_argument("--muse-motion", type=Path, nargs=2,
+                      metavar=("SPEC_JSON", "OBSERVATIONS_JSON"),
+                      help="Audit guide-bound Muse motion and prepare scoped repair briefs")
+    mode.add_argument("--director-brief", type=Path, metavar="BRIEF_JSON",
+                      help="Compile one locked directing brief into separate creation handoffs")
     mode.add_argument("--search", help="Find scene cues in a Japanese cut description or ID")
     mode.add_argument("--source", help="Trace a source ID, title or topic to methods and scenes")
     mode.add_argument("--plan", nargs="+", metavar="ID", help="Combine scene and technique IDs")

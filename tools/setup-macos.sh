@@ -82,7 +82,7 @@ else
         uv venv --allow-existing --relocatable --python .venv/bin/python .venv
     fi
 fi
-uv pip install --python .venv/bin/python -e '.[mcp,mlx,motion]'
+uv pip install --python .venv/bin/python -e '.[mcp,mlx,motion,materialx,face-train]'
 export PATH="$PWD/.venv/bin:$PATH"
 cargo build --locked --release --manifest-path build/sculta/Cargo.toml \
     --target-dir build/sculta/target --bin sculta

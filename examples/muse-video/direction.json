@@ -1,0 +1,43 @@
+{
+  "version": "astrally.muse-direction/1",
+  "reference_revision": "workshop-layout-v1",
+  "transfer_stage": "observe",
+  "references": [
+    {"kind": "Image", "asset": "ball.png", "role": "the one red rubber ball with a white scuff"},
+    {"kind": "Audio", "asset": "room.wav", "role": "the quiet workshop ambience"},
+    {"kind": "Image", "asset": "shop.png", "role": "the oak bench and concrete floor"}
+  ],
+  "protect": ["ball design", "left window light", "screen direction", "room tone"],
+  "shots": {
+    "wide": {
+      "intent": "Build anticipation as the ball approaches the edge.",
+      "camera": "Locked wide view across the bench.",
+      "light": "Soft daylight from the left.",
+      "references": [
+        {"kind": "Video", "asset": "roll-blocking.mp4", "role": "camera, positions and timing of the roll"}
+      ],
+      "beats": [
+        {"frame": 0, "action": "The red ball rolls right across the bench.", "check": "Scuff rotates with the ball.", "sound": "A soft rumble on wood."},
+        {"frame": 108, "action": "It rolls off the end and drops.", "check": "The ball is still dropping at the cut."}
+      ],
+      "change": ["release timing"]
+    },
+    "close": {
+      "intent": "Let the hollow bounce interrupt the quiet.",
+      "camera": "Cut to floor height on the same side of the bench.",
+      "light": "The shadow falls right.",
+      "join_check": "Match downward and rightward travel, scuff rotation and room tone across 119–120.",
+      "continue_previous": true,
+      "beats": [
+        {"frame": 0, "action": "The ball continues down and right.", "check": "Only one ball crosses the frame."},
+        {"frame": 3, "kind": "contact", "action": "It hits the concrete and rebounds.", "sound": "One hollow thump.", "check": "First thump coincides with contact."},
+        {"frame": 108, "kind": "hold", "action": "The ball rests against the bench leg.", "check": "Hold the final pose for twelve frames."}
+      ],
+      "change": ["rebound height"]
+    }
+  },
+  "audio": [
+    {"stem": "ambience", "path": "room.wav", "start": 0, "end": 240},
+    {"stem": "fx", "path": "thump.wav", "start": 123, "end": 135}
+  ]
+}

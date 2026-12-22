@@ -17,11 +17,17 @@ Triple = Annotated[list[FiniteFloat], Field(min_length=3, max_length=3)]
 Face = Annotated[list[int], Field(min_length=3, max_length=3)]
 
 
+class InkGuide(Record):
+    path: Text
+    sha256: Sha
+
+
 class Drawing(Record):
     frame: Frame
     parts: Text
     sha256: Sha
     absent: list[Name] = Field(default_factory=list)
+    ink_guide: InkGuide | None = None
     # Stable curve ID -> ordered, corresponding registration points in this drawing.
     contours: dict[Name, list[Point]] = Field(default_factory=dict)
 

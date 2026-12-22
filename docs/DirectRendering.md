@@ -141,6 +141,79 @@ The example `rig.json` illustrates the `astrally.ozz/1` input.
   exclude CPU pose sampling, compilation and export. Follow the shot clock,
   comparison and independent review rules before advancing.
 
+## VFX
+
+Start each CG Movie or JAPANIMATION shot with the
+[VFX checklist](../.agents/skills/astrally-cg-production/references/vfx.md).
+`astrally docs scene --task "雲間から差す光と水面の飛沫"` suggests passes.
+The same per-shot suggestions travel in `scene_skills.vfx` with agent, board,
+world and movie handoffs. Confirm them against the art even when no cue matched.
+Keep approved projects and delivery fps unchanged.
+
+### Shallow water and atmosphere on Metal
+
+After reviewing the generated sources, run a matched pair on Apple silicon.
+The default project covers one second at 640 × 360. Use new directories.
+
+```sh
+astrally direct sandbox init shots/coast --template vfx
+# Review scene.cpp, scene.metal, passes.mm, host.mm and job.json before running.
+astrally direct sandbox run shots/coast takes/coast60 --trust-source
+# In shots/coast/job.json double fps, start and count to 120, 0 and 120.
+astrally direct sandbox run shots/coast takes/coast120 --trust-source
+astrally direct check-vfx takes/coast60 takes/coast120
+```
+
+Use the constants in `scene.cpp` to compare individual effects at the same time.
+Set gains to zero to isolate a layer. Keep the sun above the horizon and in
+front of the camera. The C++ clock evaluates waves, wind and droplets from
+absolute time so a seek can reproduce the same frame. The Metal passes use
+
+- **Light and air** — an analytic sky, a moving 3D noise field, cloud ray
+  marching, fog with shafts and cloud shadows. `smoke` defaults to zero.
+- **Water and particles** — filtered wave normals, Fresnel reflection, sun
+  glints, refraction to a shallow bed and an estimate of caustic intensity
+  from the area of a refracted beam. Ballistic droplets generate expanding
+  rings at their computed impact points. Water uses four samples per pixel.
+- **Camera** — source visibility for glare, a lens ghost, a linear RGBA16F
+  bright pass, MPS bloom, exposure and tone mapping to an 8-bit preview.
+
+This fixed-camera background study has no plate input or scene depth from
+other assets. Match the production camera, geometry and light before use.
+Use the shared world for interacting surfaces, fluid simulation, GI and
+material scattering. Keep linear EXRs for HDR finishing. For existing
+renders and cels, use [finish render](Finishing.md#編集と撮影) with depth,
+light and protection masks. Check `bloom`, `rays`, `flare`, `fog`, `focus`,
+`motion` and `grade` separately and avoid applying the same effect twice.
+
+### Inspect temporal consistency
+
+Compare a single cut before shutter processing. Use at least three frames
+at 60 fps. For sandbox pairs the job limit allows five seconds at 120 fps.
+For longer cuts use continuous PNG exports. Keep the seed, camera, sources,
+size, sigma and interval fixed. The checker validates the sandbox source and
+frame hashes. For Blender or finished shots use the following command.
+
+```sh
+astrally direct check-vfx frames60 frames120 --png
+```
+
+Supply contiguous 8-bit RGB or RGBA `frame-NNNNNN.png` sequences, with
+twice the start and count at 120 fps. PNG mode records sequence fingerprints.
+Verify source identity and native rates separately. Compare opaque images
+for the luma check. Do not interpolate or duplicate frames to create a pair.
+
+The command compares RGBA at every common timestamp and reports the 60 fps
+indices of mismatches. For each rate, it also measures the absolute difference
+between each interior frame's luma and the midpoint of its two neighbors.
+It reports the highest 16 × 16 tile mean in 8-bit codes, its top-left pixel
+and absolute frame, and any repeated luma frames. This includes odd 120 fps
+frames. Motion and intentional flashes can raise this value. Inspect the
+indicated patch and both neighbors, then play the complete cut at each rate.
+Use `--max-pulse N` with a limit chosen for the shot to flag all frames
+over that limit. Common-time mismatches or exceeded limits return exit code 1.
+Without a limit the luma readings are diagnostic. Review remains pending.
+
 ## Ocean wave template
 
 Use the ocean template for a procedural open sea on Apple silicon.
@@ -350,8 +423,18 @@ twelve samples per pixel have different meanings for the two integrators.
 [shore.metal](../src/astrally/direct/shore.metal) at runtime and executes it
 directly on the local device. The first kernel computes camera rays, one
 reflected ray, directional waves with a Schlick Fresnel term, weathered
-stone intersections, layered mist and cutout vegetation. Linear RGBA16Float
-highlights go through MPSImageGaussianBlur. The final kernel composites
+stone intersections, layered mist and cutout vegetation. At both four and
+twelve rays per pixel, each row and column of the subpixel grid gets one
+sample. The pattern stays centred and fixed across frames to reduce shimmer
+in reflections. Rendering a frame in isolation uses the same rays.
+
+Waterline shading evaluates the same eroded rock field at Z=0 as the
+camera and reflection rays. Contact fades near the vertical limits of
+each slab. A deeply submerged rock leaves the opaque water unchanged.
+Rocks above the surface can still appear in reflections.
+
+Linear RGBA16Float highlights go through MPSImageGaussianBlur.
+The final kernel composites
 bloom, converts to sRGB and writes to a shared RGBA8 texture for PPM readback.
 The executable takes no scene-supplied shader through the public CLI.
 
@@ -380,3 +463,60 @@ The second command requires real Metal/MPS access. It exercises the
 installed CLI, actual Cycles and MSL renders, and a native-only seek with
 Blender deliberately unavailable. Automated tests leave the visual choice
 to an explicit review of rendered evidence.
+
+See [event review](EventReview.md) for retimed cel changes, coverage gaps and independent playback checks at two frame rates.
+
+## Multi-view artwork alignment
+
+For pinned Blender scene, camera, pose and opaque-part comparisons without
+screen-space fitting, see [原画と3Dの複数視点照合](CutAlignment.md).
+
+### Reusable unarmed reference motion
+
+`direct reference-motion` stages editable humanoid tracks from authored still-pose references.
+The stock clips are `weight-shift` (transfer weight with both feet down),
+`lower-and-rise` (lower the body, pause, and rise), and `low-settle`
+(ease into a low stance and hold the end pose in the authored take).
+They are neutral animation blocking, not reconstructed motion capture or a prop action.
+Each profile solves the legs to the bind stance at 120 key samples per second.
+The 60 fps default affects output only, not key time or contact positions.
+
+```sh
+astrally direct reference-motion shots/lower --profile lower-and-rise
+# Inspect the generated native sources before running.
+astrally direct sandbox run shots/lower takes/lower --trust-source
+```
+
+With no target flags the project includes an 18-joint diagnostic mannequin.
+For your own humanoid, supply all three of the existing bind mesh, a fresh
+unanimated ozz rig with weights matching its vertices, and a JSON object mapping
+semantic roles to target joint indices:
+
+```sh
+astrally direct reference-motion shots/human --profile low-settle --fps 60 \
+  --mesh model/mesh.json --rig model/bind-rig.json --joint-map model/joint-map.json
+```
+
+Use the generated mannequin's `joint-map.json` as the schema example.
+The target must be upright, Z-up, facing −Y, in metres, and have the specified
+direct parent chains and an ankle above the sole. An incompatible map or
+unreachable stance fails rather than stretching the limb. Extra unmapped
+joints keep their bind locals. This does not skin an unweighted model or
+replace existing animation. The result stores the original target mesh and
+validated editable `rig.json` plus `reference-motion.json` with their SHA-256
+and contact-check data. Use a fresh output directory for every take.
+
+C++ ozz samples the tracks; Metal skins and renders the target mesh.
+The contact check is skeletal ankle position, not boot-mesh contact, balance,
+hand support, collision against clothing or props, or live motion fidelity.
+Reference-motion projects hold the endpoint when their timeline is extended; other ozz templates keep their original looping behavior.
+
+`ground-transition` is a single empty-handed floorwork take rather than a
+collection of separate actions: weight transfer, lowering, hand support,
+and extension of both legs into a one-hand plank. A rear step establishes
+a split stance before the hand lowers. After the palm is placed the front
+foot can move back while the rear toe remains fixed, then the rear foot can
+adjust after the other foot lands. The side-biased
+review view shows the contact change. Wrist support is a skeletal constraint,
+not full hand-mesh collision or cloth contact. Timing is authored between the
+still references, not measured.

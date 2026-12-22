@@ -3,7 +3,7 @@
 import numpy as np
 
 
-def locate(first, second, basis, controls):
+def locate(first, second, basis, controls, guide=None):
     import cv2
 
     rgba, owners = first
@@ -12,6 +12,15 @@ def locate(first, second, basis, controls):
     corners = cv2.goodFeaturesToTrack(
         a, 1200, 0.003, 7, mask=(rgba[:, :, 3] > 128).astype(np.uint8)
     )
+    if guide is not None:
+        # Keep existing tracks. Only seed additional searches in uncovered ink.
+        mask = (rgba[:, :, 3] > 128).astype(np.uint8)
+        if corners is not None:
+            for x0, y0 in np.rint(corners[:, 0]).astype(int):
+                cv2.circle(mask, (int(x0), int(y0)), 7, 0, -1)
+        extra = cv2.goodFeaturesToTrack(guide, 400, 0.003, 7, mask=mask)
+        if extra is not None:
+            corners = extra if corners is None else np.concatenate([corners, extra])
     if corners is None:
         return None
     points = corners[:, 0, :]
@@ -81,7 +90,8 @@ def silhouette(first, second, basis, controls):
 
 def bind(domain, first, second, controls):
     args = first.textures["all"], second.textures["all"], (first.bind, second.bind), controls
-    matches = [x for x in (locate(*args), silhouette(*args)) if x is not None]
+    tracked = locate(*args, guide=getattr(first, "ink_guide", None))
+    matches = [x for x in (tracked, silhouette(*args)) if x is not None]
     if not matches:
         return
     start, end, joints = [np.concatenate(v) for v in zip(*matches, strict=True)]

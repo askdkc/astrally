@@ -17,8 +17,9 @@ from pydantic import Field, FiniteFloat
 
 from astrally.movie.project import Name, Record, Text, fingerprint, read_json, sha256
 
+from . import part_motion as parts
 from .backends import Data, save
-from .patches import Patch, grasp, validate_patches
+from .patches import Grip, Patch, grasp, validate_patches
 from .pose import Frame, Positive, Track, sample, validate_curve
 from .smooth import read_edit
 from .timeline import MOTION_HZ, Timeline
@@ -79,6 +80,7 @@ class Contact(Record):
     start: Frame
     end: int = Field(alias="endExclusive")
     tolerance_m: Positive
+    landing: Name | None = None
 
 
 class Accent(Record):
@@ -118,6 +120,7 @@ class World(Record):
     gravity: list[FiniteFloat] = Field(default=[0.0, -9.81, 0.0], min_length=3, max_length=3)
     wind: list[FiniteFloat] = Field(default=[0.0, 0.0, 0.0], min_length=3, max_length=3)
     camera: Camera
+    part_motion: parts.PartMotion | None = None
 
 
 def _validate(scene: World) -> None:
@@ -154,6 +157,8 @@ def _validate(scene: World) -> None:
         if str(int(cue)) != cue or not scene.start <= int(cue) < scene.end:
             raise ValueError(f"Invalid event frame: {cue}")
     validate_patches(scene)
+    parts.validate(scene)
+    landings = set()
     for contact in scene.contacts:
         if (
             not scene.start <= contact.start < contact.end <= scene.end
@@ -161,6 +166,21 @@ def _validate(scene: World) -> None:
             or {contact.joint, contact.target} - scene.nodes.keys()
         ):
             raise ValueError(f"Invalid contact: {contact.joint} / {contact.target}")
+        if contact.landing:
+            owners = [k for k, actor in scene.characters.items() if contact.joint in actor.joints]
+            if len(owners) != 1 or contact.landing in landings:
+                raise ValueError(f"Expected a unique landing ID and character: {contact.landing}")
+            if any(
+                other is not contact
+                and other.joint == contact.joint
+                and (
+                    other.start <= contact.start < other.end
+                    or (other.end == contact.start and other.target == contact.target)
+                )
+                for other in scene.contacts
+            ):
+                raise ValueError(f"Continuous or overlapping support at landing {contact.landing}")
+            landings.add(contact.landing)
     for name, actor in scene.characters.items():
         joints = set(actor.joints)
         if (
@@ -296,6 +316,23 @@ def _stage(scene: World) -> list[Data]:
     return rows
 
 
+def _landings(scene: World, rows: list[Data]) -> Data:
+    """Capture the checked joint once, before subsampling or applying drawing offsets."""
+    events = {}
+    for pair in scene.contacts:
+        if pair.landing:
+            node = rows[pair.start - scene.start]["nodes"][pair.joint]
+            events[pair.landing] = dict(
+                character=next(k for k, a in scene.characters.items() if pair.joint in a.joints),
+                joint=pair.joint,
+                target=pair.target,
+                frame=pair.start,
+                fps=scene.fps,
+                position_m=[axis[3] for axis in node],
+            )
+    return events
+
+
 def _registration(row: Data, source: Data, key: str) -> list[float]:
     """Translate a held cel so the exposed drawing's support stays on its mark."""
     now = row["characters"][key]
@@ -321,7 +358,7 @@ def _registration(row: Data, source: Data, key: str) -> list[float]:
     return offset.tolist() if offset is not None else [0.0, 0.0]
 
 
-def _draw(folder: Path, scene: World, row: Data, surfaces: Data) -> None:
+def _draw(folder: Path, scene: World, row: Data, surfaces: Data, hands=None, index=0) -> None:
     canvas = Image.new("RGBA", (scene.size[0], scene.size[1]))
     pen = ImageDraw.Draw(canvas)
     width = max(1, round(scene.size[0] / 960))
@@ -342,17 +379,24 @@ def _draw(folder: Path, scene: World, row: Data, surfaces: Data) -> None:
             pen.ellipse(
                 (x - width * 2, y - width * 2, x + width * 2, y + width * 2), fill="#eaf4ff"
             )
+    if scene.part_motion:
+        parts.draw(pen, scene.part_motion, row["part_motion"], width)
+    if hands:
+        from astrally.hand.world import project_guides
+
+        project_guides(canvas, hands, row, index)
     canvas.save(folder / f"frame-{row['frame']:06d}.png", compress_level=1)
 
 
 def _compose(
     scene: World, rows: list[Data], work: Path, args: argparse.Namespace, inputs: dict[Path, str]
-) -> Data:
+) -> tuple[Data, Data | None]:
     matrices = []
     for row in rows:
         camera, matrix = _view(scene, row["frame"])
         matrices.append(matrix)
         row.update(camera=camera, projection=matrix.tolist(), characters={})
+    audit = parts.evaluate(scene, rows, project) if scene.part_motion else None
     surfaces: Data = {}
     actors: Data = {}
     for key, actor in scene.characters.items():
@@ -410,18 +454,26 @@ def _compose(
             )
             source = rows[exposures[i] - scene.start]
             row["characters"][key]["registration_px"] = _registration(row, source, key)
+    bindings = getattr(args, "hand_guide", None)
+    if bindings and not args.guides:
+        raise ValueError("--hand-guide requires --guides")
     if args.guides:
         folder = work / "guides"
         folder.mkdir()
         stride = MOTION_HZ // args.output_fps if args.output_fps else 1
-        for row in rows[::stride]:
-            _draw(folder, scene, row, surfaces)
+        hands = {}
+        if bindings:
+            from astrally.hand.world import bind_guides
+
+            hands = bind_guides(bindings, scene, len(rows[::stride]), inputs)
+        for index, row in enumerate(rows[::stride]):
+            _draw(folder, scene, row, surfaces, hands, index)
             src = folder / f"frame-{row['frame']:06d}.png"
             dest = folder / f"frame-{row['frame'] // stride:06d}.png"
             if src != dest:
                 src.rename(dest)
             row["guide_sha256"] = sha256(dest)
-    return actors
+    return actors, audit
 
 
 def compile_scene(scene: World, clock: Timeline) -> None:
@@ -430,7 +482,7 @@ def compile_scene(scene: World, clock: Timeline) -> None:
     for node in scene.nodes.values():
         clock.tracks([*node.position, node.yaw, node.rotation])
     scene.events = {str(clock.tick(int(n))): event for n, event in scene.events.items()}
-    spans = list(scene.contacts)
+    spans: list[Contact | Grip | Accent | parts.Interval] = list(scene.contacts)
     spans.extend(p.grip for p in scene.patches if p.grip)
     for actor in scene.characters.values():
         if actor.cadence:
@@ -440,12 +492,15 @@ def compile_scene(scene: World, clock: Timeline) -> None:
         spans.extend(actor.accents)
         if actor.surface:
             actor.surface.substeps = 2
+    if scene.part_motion:
+        spans.extend(scene.part_motion.holds.values())
+        spans.extend(scene.part_motion.gaps.values())
     for span in spans:
         span.start, span.end = clock.tick(span.start), clock.tick(span.end)
     scene.start, scene.end, scene.fps = clock.tick(scene.start), clock.tick(scene.end), MOTION_HZ
 
 
-def _deliver(rows, actors, work, timeline):
+def _deliver(rows: list[Data], actors: Data, work: Path, timeline: Timeline) -> list[Data]:
     result = []
     for i in range(0, len(rows), timeline.stride):
         row = rows[i]
@@ -486,6 +541,10 @@ def command(args: argparse.Namespace) -> Data:
     ):
         raise ValueError("World needs a single shot with matching cast and fps")
     recipe = scene.model_dump(by_alias=True)
+    if not scene.part_motion:
+        recipe.pop("part_motion")
+        if getattr(args, "require_parts", False) or getattr(args, "camera_only_from", None):
+            raise ValueError("Declare part_motion for a protected shot")
     timeline = None
     if args.output_fps:
         timeline = Timeline(scene.fps, args.output_fps, scene.start, scene.end)
@@ -494,7 +553,17 @@ def command(args: argparse.Namespace) -> Data:
     with TemporaryDirectory(dir=args.out.parent) as temp:
         work = Path(temp)
         rows = _stage(scene)
-        actors = _compose(scene, rows, work, args, inputs)
+        landings = _landings(scene, rows)
+        actors, audit = _compose(scene, rows, work, args, inputs)
+        if audit is not None:
+            audit["pose_sha256"] = fingerprint([r["nodes"] for r in rows])
+            if prior := getattr(args, "camera_only_from", None):
+                path = prior / "report.json"
+                inputs[path] = sha256(path)
+                parts.compare_camera_take(
+                    read_json(path), recipe, audit, timeline.info() if timeline else None
+                )
+                audit["camera_only_from_sha256"] = inputs[path]
         if timeline:
             rows = _deliver(rows, actors, work, timeline)
         if any(p.is_symlink() or sha256(p) != digest for p, digest in inputs.items()):
@@ -513,6 +582,7 @@ def command(args: argparse.Namespace) -> Data:
             ),
             size=scene.size,
             review="pending",
+            **({"part_motion": audit} if audit else {}),
             reused=[k for k, v in actors.items() if v.get("surface", {}).get("reused")],
             seconds=perf_counter() - begin,
         )
@@ -521,6 +591,8 @@ def command(args: argparse.Namespace) -> Data:
             dict(
                 **summary,
                 frames=rows,
+                landings=landings,
+                landings_sha256=fingerprint(landings),
                 characters=actors,
                 edit=edit,
                 recipe=recipe,

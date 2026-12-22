@@ -15,6 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
+from astrally.direct import motion_scan
 from astrally.movie.project import read_json, sha256
 
 from . import groom_ir
@@ -363,6 +364,12 @@ def candidates(h, h0, c, c0, tri, anchors, cell_size, detect=contact):
 
 
 def _best(p, p0, c, c0, tri, found, thick, detect=contact):
+    # Read the current triangle positions after each preceding impulse.
+    # Precise detection retains faces that could collapse during the sweep.
+    if detect is contact or detect is continuous_contact:
+        found = motion_scan.survivors(
+            p, p0, c, c0, tri, found, thick, precise=detect is continuous_contact
+        )
     best = None
     for k in found:
         face = tri[k]

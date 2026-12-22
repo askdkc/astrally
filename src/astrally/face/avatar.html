@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Face study · Astrally</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101419;color:#e9eeef;font:15px system-ui,sans-serif;--accent:#90dfcc;--line:#303942}
+main{max-width:1060px;margin:auto;padding:4vh 24px}
+header,footer,nav,.row,label{display:flex;align-items:center;justify-content:space-between;gap:10px}
+header{padding:0 0 20px;border-bottom:1px solid var(--line)}
+h1{font-size:23px;letter-spacing:-.6px;font-weight:550;margin:4px 0}
+small,footer,output{font:12px ui-monospace,monospace;color:#abbac4}
+small{text-transform:uppercase;letter-spacing:2px;color:var(--accent)}
+article{display:grid;grid-template-columns:minmax(0,1fr) 302px;gap:38px;padding:28px 0}
+canvas{display:block;width:100%;aspect-ratio:1;border-radius:12px;background:radial-gradient(circle,#384451,#1b222a);touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}nav{margin:16px 0 6px}nav input{flex:1;min-width:0}
+button{background:#222b33;border:1px solid #36434c;color:inherit;font:inherit;padding:8px 12px;border-radius:7px;cursor:pointer}
+button:hover,button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
+#play{background:var(--accent);color:#101419;font-weight:600;min-width:78px}
+input{accent-color:var(--accent);cursor:pointer;margin:0}
+label{display:grid;grid-template-columns:86px 1fr 38px;margin:15px 0;font-size:14px}
+label input{min-width:0;width:100%}output{text-align:right}
+section{border-top:1px solid var(--line);padding:20px 0 8px;margin-top:18px}
+footer{border-top:1px solid var(--line);padding:18px 0;flex-wrap:wrap}
+#err{color:#ffbd88}#vowels{margin:18px 0 0;gap:6px}#vowels button{flex:1}
+@media(max-width:760px){article{grid-template-columns:1fr;gap:18px}main{padding:20px 16px}header{gap:4px}h1{font-size:20px}}
+</style></head><body>
+<main>
+<header><div><small>Astrally</small><h1>Face study</h1></div><button id="depth" aria-pressed="false">Depth view</button></header>
+<div id="err" role="alert"></div>
+<article>
+<div><canvas width="960" height="960" aria-label="3D portrait. Drag to turn the head."></canvas>
+<nav><button id="play">Play</button><input aria-label="Frame" id="frame" type="range" min="0" value="0"><output id="time"></output></nav>
+<div class="row"><output id="clip"></output><output id="pose"></output></div>
+</div>
+<aside>
+<div class="row"><small>Orientation</small><button id="reset">Reset</button></div>
+<div id="angles"></div>
+<section><small>Expression</small><div id="expression"></div></section>
+<section><small>Vowels</small><div id="vowels" class="row"></div></section>
+</aside>
+</article>
+<footer><span id="meta"></span><span>Single view · Inferred depth · Diagnostic only</span></footer>
+</main>
+<script type="application/json" id="avatar">__AVATAR__</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const {info, model, track} = JSON.parse($("avatar").textContent);
+const canvas = document.querySelector("canvas");
+const gl = canvas.getContext("webgl2", {alpha:true, antialias:false});
+const vertex = `#version 300 es
+layout(location=0) in vec3 xyz;
+layout(location=1) in vec4 rgba;
+uniform vec3 mouth;
+uniform vec4 eye;
+uniform vec2 angles, smile;
+uniform float jaw, roundness, blink, diameter, mid, span;
+uniform int layer;
+uniform bool depthView;
+out vec4 tint;
+void main(){
+  vec3 p = xyz / 8192.;
+  tint = rgba;
+  if(layer < 2){
+    float x = p.x-mouth.x, y = p.y-mouth.y;
+    float u = x/(.5*mouth.z);
+    float radius = 1.-smoothstep(.06,min(.45,.44*mouth.z+.09),abs(y));
+    float corner = mix(smile.y,smile.x,smoothstep(-.5,.5,u));
+    float pull = corner*u*u*exp(1.-u*u)*radius;
+    float purse = roundness*exp(-.42*u*u)*radius;
+    p.x += .11*sign(u)*pull*mouth.z - x*.57*purse;
+    p.y -= .085*pull;
+    p.z += .075*purse;
+    if(layer == 1){
+      // Separate the lip rims. The jaw carries the chin with it.
+      float gap = mix(max(0.,1.-u*u),sqrt(max(0.,1.-1.32*u*u)),roundness);
+      float lower = step(0.,y);
+      float chin = smoothstep(.01,.32,y)*(1.-smoothstep(.38,.95,y))*
+                   (1.-smoothstep(.28,.96,abs(x)));
+      float lip = gap*(1.-smoothstep(.03,.43,abs(y)));
+      p.y += jaw*min(.30,mouth.z*.44)*(lip*(lower-.19) + .36*chin);
+      p.z -= jaw*.07*chin;
+    }
+  } else {
+    // The leading edge of the upper lid follows an arc over the fixed eye.
+    vec2 uv = (p.xy-eye.xy)/(eye.zw*vec2(.59,.68));
+    float seam = .22-.39*uv.x*uv.x;
+    float rim = sqrt(max(0.,1.-uv.x*uv.x));
+    float top = mix(-rim,seam,blink);
+    float bottom = mix(rim,seam,blink);
+    if(blink <= 0. || (uv.y > top && uv.y < bottom)) tint.a = 0.;
+    if(blink > .04 && blink < .96 && abs(uv.y-top) < .065) tint.rgb *= vec3(.29,.2,.2);
+  }
+  p.y -= mid;
+  p.z -= .53;
+  vec2 s=sin(angles), c=cos(angles);
+  p.xz = mat2(c.x,-s.x,s.x,c.x)*p.xz;
+  p.yz = mat2(c.y,-s.y,s.y,c.y)*p.yz;
+  if(depthView) tint.rgb = mix(vec3(.04,.12,.22),vec3(.53,1.,.83),clamp(p.z+.44,0.,1.));
+  gl_Position = vec4(p.xy*vec2(2.,-2.)/span,-p.z*.4,1.);
+  gl_PointSize = diameter;
+}`;
+const fragment = `#version 300 es
+precision highp float;
+in vec4 tint;
+out vec4 color;
+void main(){
+  vec2 d = gl_PointCoord-.5;
+  float a = tint.a * min(1., 1.48*exp(-19.*dot(d,d)));
+  color = vec4(tint.rgb*a,a);
+}`;
+
+function renderer(){
+  if(!gl) throw Error("Enable WebGL 2 to inspect this avatar.");
+  const program = gl.createProgram();
+  function compile(type, source){
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader,source);
+    gl.compileShader(shader);
+    if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
+    gl.attachShader(program,shader);
+  }
+  compile(gl.VERTEX_SHADER,vertex);
+  compile(gl.FRAGMENT_SHADER,fragment);
+  gl.linkProgram(program);
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+  gl.useProgram(program);
+  const loc = name => gl.getUniformLocation(program,name);
+  const raw = Uint8Array.from(atob(model.splats), c=>c.charCodeAt(0));
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER,raw,gl.STATIC_DRAW);
+  gl.vertexAttribPointer(0,3,gl.SHORT,false,10,0);
+  gl.vertexAttribPointer(1,4,gl.UNSIGNED_BYTE,true,10,6);
+  gl.enableVertexAttribArray(0);
+  gl.enableVertexAttribArray(1);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+  gl.uniform3fv(loc("mouth"),model.mouth);
+  gl.uniform1f(loc("mid"),model.mid);
+  gl.uniform1f(loc("span"),model.span);
+  gl.uniform1f(loc("diameter"),4.25*canvas.width*model.step/model.span);
+  return function(p){
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform2f(loc("angles"),p.yaw*Math.PI/180,p.pitch*Math.PI/180);
+    gl.uniform2f(loc("smile"),p.smileL,p.smileR);
+    gl.uniform1f(loc("jaw"),p.jaw);
+    gl.uniform1f(loc("roundness"),p.round);
+    gl.uniform1i(loc("depthView"),$("depth").getAttribute("aria-pressed")==="true");
+    // Back to front at the restricted frontal angles.
+    let offset=0;
+    for(const [i,key] of ["interior","surface","lid0","lid1"].entries()){
+      gl.uniform1i(loc("layer"),i);
+      if(i>=2){
+        gl.uniform4fv(loc("eye"),model.eyes[i-2]);
+        gl.uniform1f(loc("blink"),i===2?p.blinkR:p.blinkL);
+      }
+      gl.drawArrays(gl.POINTS,offset,model.counts[key]);
+      offset+=model.counts[key];
+    }
+  };
+}
+
+const controls = {};
+const vowels = {a:[1,0,0],i:[.21,0,.68],u:[.22,.93,0],e:[.49,0,.51],o:[.76,.94,0],closed:[0,0,0]};
+function vowelPose(v){
+  const [jaw,round,smile]=vowels[v];
+  return {jaw,round,smileL:smile,smileR:smile};
+}
+function sample(f){
+  if(track.kind==="capture"){
+    if(f>=track.rows.length) return {};
+    const [blinkL,blinkR,smileL,smileR,jaw,pucker,funnel] = track.rows[f];
+    return {blinkL,blinkR,smileL,smileR,jaw,round:Math.max(pucker,funnel)};
+  }
+  if(track.kind==="vowels"){
+    const cue=track.intervals.find(c=>f>=c.start && f<c.endExclusive);
+    const v=cue?.vowel || "closed";
+    return {...vowelPose(v),v};
+  }
+  const t=f/30;
+  const blink=Math.max(0,1-Math.min(Math.abs(t-1.25),Math.abs(t-6.4))/.16);
+  const smile=Math.max(0,1-Math.abs(t-2)/1.1);
+  const v="aiueo"[Math.floor((t-3)/.6)] || "closed";
+  const pose=vowelPose(v);
+  const ease=Math.min(1,Math.abs(Math.sin((t-3)*Math.PI/.6))*2.4);
+  return {yaw:12*Math.sin(t*Math.PI/4),pitch:4*Math.sin(t*Math.PI/2),
+    blinkL:blink,blinkR:blink,smileL:pose.smileL*ease+smile,smileR:pose.smileR*ease+smile,
+    jaw:pose.jaw*ease,round:pose.round*ease,v};
+}
+
+function start(){
+  const draw=renderer();
+  const voice=track.audio ? new Audio("data:audio/wav;base64,"+track.audio) : null;
+  if(voice) voice.loop=true;
+  let playing=false, origin=0, request;
+  function pause(){
+    playing=false;
+    voice?.pause();
+    cancelAnimationFrame(request);
+    $("play").textContent="Play";
+  }
+  function render(p){
+    const state={};
+    for(const [name,slider] of Object.entries(controls)){
+      if(p) slider.value=p[name]??0;
+      state[name]=Number(slider.value);
+      slider.nextElementSibling.value=state[name].toFixed(slider.step==="1"?0:2);
+    }
+    $("pose").value=p?.v?.toUpperCase() || "";
+    draw(state);
+  }
+  function slider(key,title,limit){
+    const label=document.createElement("label");
+    const input=document.createElement("input");
+    input.type="range"; input.id=key;
+    input.min=limit?-limit:0; input.max=limit||1; input.step=limit?1:.01;
+    input.oninput=()=>{pause();render()};
+    label.append(title,input,document.createElement("output"));
+    $(limit?"angles":"expression").append(label);
+    controls[key]=input;
+  }
+  slider("yaw","Turn",18); slider("pitch","Tilt",12);
+  slider("blinkL","Blink L"); slider("blinkR","Blink R");
+  controls.blinkL.disabled=!model.counts.lid1;
+  controls.blinkR.disabled=!model.counts.lid0;
+  slider("smileL","Smile L"); slider("smileR","Smile R");
+  slider("jaw","Jaw open"); slider("round","Round lips");
+  for(const [i,v] of [..."aiueo"].entries()){
+    const button=document.createElement("button");
+    button.textContent="あいうえお"[i];
+    button.onclick=()=>{pause();render({...vowelPose(v),v})};
+    $("vowels").append(button);
+  }
+  $("frame").max=track.frames-1;
+  function seek(f){
+    $("frame").value=f;
+    $("time").value=(f/track.fps).toFixed(2)+" s";
+    render(sample(f));
+  }
+  $("frame").oninput=()=>{pause();seek(+$("frame").value)};
+  function tick(now){
+    const seconds=voice ? voice.currentTime : (now-origin)/1000;
+    const f=Math.max(0,Math.floor(seconds*track.fps))%track.frames;
+    if(f!==+$("frame").value) seek(f);
+    request=requestAnimationFrame(tick);
+  }
+  $("play").onclick=()=>{
+    if(playing) return pause();
+    playing=true;
+    $("play").textContent="Pause";
+    seek(+$("frame").value);
+    origin=performance.now()-Number($("frame").value)*1000/track.fps;
+    if(voice){
+      voice.currentTime=Number($("frame").value)/track.fps;
+      voice.play().catch(e=>{
+        if(e.name!=="AbortError"){pause();$("err").textContent=e.message}
+      });
+    }
+    request=requestAnimationFrame(tick);
+  };
+  $("reset").onclick=()=>{pause();$("frame").value=0;$("time").value="0.00 s";render({})};
+  $("depth").onclick=()=>{
+    $("depth").setAttribute("aria-pressed",$("depth").getAttribute("aria-pressed")!=="true");
+    render();
+  };
+  let drag;
+  canvas.onpointerdown=e=>{
+    pause();
+    drag={x:e.clientX,y:e.clientY,yaw:+controls.yaw.value,pitch:+controls.pitch.value};
+    canvas.setPointerCapture(e.pointerId);
+  };
+  canvas.onpointermove=e=>{
+    if(!canvas.hasPointerCapture(e.pointerId)) return;
+    controls.yaw.value=drag.yaw+(e.clientX-drag.x)*.5;
+    controls.pitch.value=drag.pitch+(e.clientY-drag.y)*.5;
+    render();
+  };
+  $("clip").value=({study:"Rig study",vowels:"Vowel cues",capture:"Face capture"})[track.kind]+
+    " · "+track.fps+" fps"+(voice?" · WAV":"");
+  $("meta").textContent=info.points.toLocaleString()+" splats · "+info.source_sha256.slice(0,10);
+  seek(0);
+}
+try{start()}catch(error){$("err").textContent=error.message;throw error}
+</script></body></html>

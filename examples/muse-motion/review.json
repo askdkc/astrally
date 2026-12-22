@@ -1,0 +1,27 @@
+{
+  "version": "astrally.muse-motion/1",
+  "shot": "SYNTHETIC",
+  "reference_revision": "example-1",
+  "story_intent": "A soft line of dialogue in a breeze",
+  "protect": ["head and expression outside speaking mouth", "camera", "compositing", "costume", "dialogue and music"],
+  "end_pts": "1",
+  "max_gap": "1/20",
+  "cut_ordinals": [],
+  "checks": [
+    {
+      "kind": "hair",
+      "feature": "hair.rear.01",
+      "ordinals": [0, 23],
+      "marks": {"root": "root", "mid": "mid", "tip": "tip"},
+      "expect_motion": true,
+      "motion_source": "Storyboard specifies side wind"
+    },
+    {
+      "kind": "mouth",
+      "feature": "mouth.speaker.01",
+      "ordinals": [0, 23],
+      "marks": {"upper": "upper", "lower": "lower", "left": "left", "right": "right"},
+      "guide": {"kind": "manual", "reference": "Synthetic acted timing guide", "open_onsets": ["1/4", "5/8"]}
+    }
+  ]
+}

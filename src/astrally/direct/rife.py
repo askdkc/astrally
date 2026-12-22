@@ -55,9 +55,15 @@ def _png(path: Path, size: tuple[int, int] | None = None) -> Image.Image:
     if path.is_symlink() or not path.is_file():
         raise ValueError(f"Missing or linked PNG: {path}")
     with path.open("rb") as stream:
-        if stream.read(25)[24:] != b"\x08":
-            raise ValueError(f"Expected an 8-bit PNG: {path}")
-    with Image.open(path, formats=["PNG"]) as im:
+        return _decode_png(stream, path, size)
+
+
+def _decode_png(stream, path: Path, size: tuple[int, int] | None = None) -> Image.Image:
+    """Validate the same stream of PNG bytes that Pillow will decode."""
+    if stream.read(25)[24:] != b"\x08":
+        raise ValueError(f"Expected an 8-bit PNG: {path}")
+    stream.seek(0)
+    with Image.open(stream, formats=["PNG"]) as im:
         if im.mode not in ("RGB", "RGBA") or "transparency" in im.info or im.n_frames != 1:
             raise ValueError(f"Expected a single RGB or RGBA PNG: {path}")
         if size and im.size != size:

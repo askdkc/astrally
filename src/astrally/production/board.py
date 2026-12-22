@@ -282,6 +282,10 @@ def render(lock: Path, shot: str, recipe_path: Path, out: Path) -> dict:
     state = checked(lock)
     fit = require_fit(state, lock.parent, recipe_path)
     require_character_art(state.board)
+    from .gates import guard_work
+
+    guard_work(lock, recipe_path, out, stage=5, bindings={(5, "board"): sha256(lock)},
+               method="3d")
     result = producer.render(recipe_path, out, backend=None)
     job = read_json(out / "job.json")
     if Recipe.model_validate(job["recipe"]) != recipe:

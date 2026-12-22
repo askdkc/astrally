@@ -1,0 +1,12 @@
+{
+  "version": "astrally.music/1",
+  "model": "audiocpp-ace-step",
+  "prompt": "Instrumental chamber score, 90 BPM, felt piano playing a flowing three-note motif, a warm bowed cello answers in a lower register. Intimate live performance, gentle sustained harmony, no vocals.",
+  "seed": 174,
+  "frames": 192,
+  "fps": 24,
+  "rate": 48000,
+  "extra_seconds": 8,
+  "fade_in_frames": 1,
+  "fade_out_frames": 24
+}

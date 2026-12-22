@@ -50,6 +50,20 @@ shot beside the first of the next. Carry a gesture, silhouette, sound or directi
 of travel across the join. A deliberate rupture can work too. Say what the audience
 should feel at that instant. If two shots say the same thing, try losing one.
 
+## Keep the character recognizable
+
+Choose the features that make this person recognizable with their back
+turned, in profile and halfway through a smile. Give another artist the
+[character reference pack](.agents/skills/japanimation-workflow/references/character-pack.md).
+Can they find where the fringe breaks, how the collar sits behind the neck
+and what the cheeks do when the eyes close? If they have to guess, identify
+the missing view or action and resolve it with the design team.
+
+Carry the same choices into the rig and the performance. Watch the face
+return to neutral after speech and the hair settle after a turn. Keep what
+belongs to this particular person in their own revision. Share a technique
+with other productions only after testing where it works and where it fails.
+
 ## Show the movement
 
 Study a permitted [reference clip](docs/ReferenceVideo.md) in motion. Save the

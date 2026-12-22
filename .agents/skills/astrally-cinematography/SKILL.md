@@ -5,6 +5,10 @@ description: Astrally の撮影設計。シーンジャンル別にカメラワ�
 
 # カットごとに撮影を設計する
 
+[色と光の推奨品質設定](../../../docs/ColorQuality.md)で、OKLCH の場面色と光源色を照合する。
+照明比較は露出と表示変換を固定し、表示変換の比較は同じシーンリニア EXR から行う。
+納品映像を復号して肌・瞳・細い色線と意図した黒のつながりを確認する。
+
 1. 演出指示から「いつ、何を初めて見せ、何を見続けてもらうか」を一文にする。承認済みの原画、画風、カメラ、尺、音、誇張、守る部位を固定する。新作や改訂では企画前から[映像レビュー](../astrally-cinematic-review/SKILL.md)と[CG 制作](../astrally-cg-production/SKILL.md)を適用する。
 2. 制作指示に `scene_skills` があれば、`essence` と `shots` の当該 ID が指す `applications` を使う。`rigging.shots` に対象があれば、同梱の `rigging.guide` で動作を検査する。単独の依頼は `task` を見る。別のカットに移るたびに選び直す。なければ `astrally docs scene --task "夜の会話"` で取得する。CLI がない時は[研究のエッセンス](references/essence.md)と[該当ジャンルの応用](references/scenes.md)を読む。
 3. 自動選択は日英の語句による候補。否定、比喩、別カットの指示を除き、合わなければ `astrally docs scene --genre dialogue --genre night` のように明示する。複合シーンでは芝居の目的を主にし、夜景などの条件を重ねる。矛盾する演出を折衷しない。未指定の芸術判断は監督に残す。

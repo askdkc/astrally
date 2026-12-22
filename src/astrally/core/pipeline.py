@@ -115,6 +115,9 @@ class BuildPipeline:
             return result
 
         try:
+            from astrally.production.gates import guard_work
+
+            guard_work(source, Path(output_dir), stage=5, method="3d")
             if not BUILD_SCRIPT.is_file():
                 raise BuildError(f"Build script not found: {BUILD_SCRIPT}")
             base_mesh = base_mesh or DEFAULT_BASE

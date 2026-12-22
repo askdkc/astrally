@@ -159,6 +159,15 @@ def _prepare(master, faces, rows, clock, size, root, pins, renderer):
         row = rows[tick]
         bind, _ = cage(master, row, rest, clock.source)
         textures, source, names, parts = _textures(root, master, drawing, pins, size, ids)
+        guide = None
+        if drawing.ink_guide:
+            if not body:
+                raise ValueError("Ink tracking requires registered body geometry")
+            link = drawing.ink_guide
+            with Image.open(pins.check(root / link.path, link.sha256)) as im:
+                if im.mode != "L" or im.size != tuple(size) or getattr(im, "is_animated", False):
+                    raise ValueError("Expected a registered grayscale ink guide")
+                guide = np.asarray(im)
         canvas = renderer.draw(bind, bind, textures)
         # Reopen all charts together. Keep the approved alpha, including subpixel ink.
         a, b = np.asarray(canvas), np.asarray(source)
@@ -195,6 +204,7 @@ def _prepare(master, faces, rows, clock, size, root, pins, renderer):
         keys.append(
             SimpleNamespace(
                 domain=domain,
+                ink_guide=guide,
                 derived=derived,
                 repairs=repairs,
                 parts=parts,

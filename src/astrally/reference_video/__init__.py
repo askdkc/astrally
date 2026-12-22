@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from fractions import Fraction
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
+
+from PIL import Image
 
 from . import media, review
 from .timeline import estimate
@@ -22,7 +26,13 @@ def _sha256(path: Path) -> str:
 
 
 def analyze(
-    path: Path, output: Path, *, threshold: float = 0.30, cuts: list[Fraction] | None = None
+    path: Path,
+    output: Path,
+    *,
+    threshold: float = 0.30,
+    cuts: list[Fraction] | None = None,
+    require_cfr: bool = False,
+    on_frame: Callable[[int, Image.Image], None] | None = None,
 ) -> dict[str, Any]:
     """Analyze one clip. Supply cut seconds to override estimation, or [] for one shot."""
     if output.exists() or output.is_symlink():
@@ -30,6 +40,12 @@ def analyze(
     source = media.local_input(path)
     digest = _sha256(path)
     measured, timeline = media.probe(source)
+    if require_cfr:
+        # A frame-number edit cannot represent variable or shortened final exposures.
+        step = timeline.pts[1] - timeline.pts[0]
+        if any(t != timeline.pts[0] + i * step for i, t in enumerate(timeline.pts)):
+            raise ValueError("A constant presentation rate is required for a frame edit")
+        measured["edit_fps"] = str(1 / (step * timeline.tick))
     index = measured["video"]["index"]
     segmentation: dict[str, Any]
     if cuts is None:
@@ -49,7 +65,6 @@ def analyze(
         }
 
     tracks = measured["audio_streams"]
-    measured["audio"] = media.audio_levels(source, tracks[0]["index"]) if tracks else None
     shots = timeline.shots(boundaries)
     report = {
         "schema": "astrally.reference_video.v1",
@@ -63,7 +78,22 @@ def analyze(
     with TemporaryDirectory(dir=output.parent) as stage:
         folder = Path(stage) / "review"
         folder.mkdir()
-        media.extract(source, index, folder, samples)
+        if on_frame is None:
+            measured["audio"] = media.audio_levels(source, tracks[0]["index"]) if tracks else None
+            media.extract(source, index, folder, samples)
+        else:
+            # Share the all-frame decode with the stills pass while FFmpeg measures audio.
+            (folder / "stills").mkdir()
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                audio = (
+                    pool.submit(media.audio_levels, source, tracks[0]["index"]) if tracks else None
+                )
+                indices = range(measured["decoded_frames"])
+                for i, image in enumerate(media.stream_rgb(source, index, indices)):
+                    on_frame(i, image)
+                    if i in samples:
+                        image.save(folder / samples[i], compress_level=1)
+                measured["audio"] = audio.result() if audio else None
         if _sha256(path) != digest:
             raise ValueError("Source changed during analysis")
         report["storyboards"] = review.storyboard(folder, report)

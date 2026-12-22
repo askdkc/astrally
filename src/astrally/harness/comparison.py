@@ -13,6 +13,7 @@ from typing import Any
 import numpy as np
 from PIL import Image, ImageChops
 
+from astrally.direct import review_pixels
 from astrally.movie.project import sha256
 from astrally.reference_video.media import extract, local_input, probe, stream_rgb
 from astrally.scripts.compute import available, dispatch
@@ -56,6 +57,10 @@ def similarity(a: Image.Image, b: Image.Image, *, device: str = "auto") -> float
             return similarity_from_moments(sums)
     elif device not in ("cpu", "auto"):
         raise ValueError("Expected auto, cpu or metal")
+
+    sums = review_pixels.moments(a, b)
+    if sums is not None:
+        return similarity_from_moments(sums)
 
     def blocks(image):
         pixels = np.asarray(image.convert("RGB"), dtype=np.float64)

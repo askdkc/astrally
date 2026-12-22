@@ -1,0 +1,16 @@
+{
+  "version": "astrally.master-fit/1",
+  "master": {
+    "id": "gym-fitness-hands",
+    "revision": "1.0.0",
+    "pin": "4651cc6b64e5a7fd35b3a80478ca2e9aa3a550062d5f0098a632d90fb8a94708"
+  },
+  "values": {
+    "shoulder_width": 0.018,
+    "core_width": 0.012,
+    "hip_width": 0.008,
+    "thigh_depth": 0.022,
+    "calf_depth": 0.018
+  },
+  "reference": null
+}

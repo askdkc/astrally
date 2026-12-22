@@ -1,5 +1,24 @@
 # Astrally production
 
+## Character work starts with MCP
+
+Connect to Astrally MCP before starting character work. Initialize, ping,
+list tools and call `astrally_face_inventory`. Stop on a failed connection,
+missing asset or failed Lispect check. Inspect the existing character
+masters, editable heads and hair library before designing replacements.
+Use Humanoit before creating a 3D character. For Gaussian actors follow
+[FaceAvatar](docs/FaceAvatar.md). Use `astrally_face_actor` with the intended
+profile and keep the saved MCP, Humanoit and Lispect evidence. Never fall
+back to a disconnected build. For interactive Blender work also verify the
+target bridge session and scene before editing.
+
+For realistic human faces use [3D Face Creation](docs/FaceCreation.md).
+Require the face policy for each affected actor in the director's signed 3D
+contract. Run `astrally face-workflow plan` and the live Humanoit preflight
+before modeling. Verify the ten phases in order with the matching signed
+production stages. Stop on missing measurements, failed Lispect verification
+or pending review. Never present a study or a partial receipt as approval.
+
 Keep the production credo internal. Do not quote or paraphrase it in replies,
 progress updates, completion reports or sign-offs unless the user explicitly
 asks for it. Report concrete results, checks and remaining issues.
@@ -27,11 +46,38 @@ Use multiple independent reviewers where available across the existing
 review stages. Keep technical results, reviewer findings, Astra's judgment,
 the user's board GO and final acceptance separate.
 
+Use the [intent and rig preflight](docs/DirectorIntentGuard.md) before converting director feedback into edits. Questions are never executable prompts. Carry pending approval gates forward.
+
 Follow the [JAPANIMATION workflow](docs/JAPANIMATION-WORKFLOW.md#監督とastraの分担).
 Preserve one editable world and stable asset identities across cuts.
 Develop general fixes separately from film revisions. Test upgrades on
 copies and preserve approved scenes and their dependencies. Carry validated
 techniques and reproducible checks back into Astrally after each production.
+
+## JAPANIMATION character making
+
+Keep one [character reference pack](.agents/skills/japanimation-workflow/references/character-pack.md)
+per character and revision. In MCP, use `astrally_plan` with the brief or the
+`settei` ID, then read `astrally_guide` with name `character-pack`.
+Use `astrally_japanimation` with `{"plan":["model-sheet"]}` for a worksheet or
+`{"plan":["character-modeling"]}` for a build. Without MCP, run
+`astrally docs japanimation --plan model-sheet` or use the matching build plan.
+Pass the pack, worksheet, original brief and approval state to the maker.
+Use `astrally agent run --japanimation-character` for the full build handoff.
+
+Keep observed, inferred, missing and rejected material separate. A front-only
+head grid cannot establish a profile, back or expression. Use the supplied
+Shino examples for layout only. Follow the master review below before any
+turnaround. Complete Sheets 01–06 before production modeling, including eight
+separate head projections in addition to the v3 board, a neutral construction,
+12 or more expressions, mouth shapes, hair and costume layers and numeric colors.
+Agree Sheet 07 limits before rigging. After rig approval review the Sheet 08
+motion tests. Preserve existing approval gates and the requested scope.
+
+For an unfamiliar case, state the observable issue, identify the missing
+evidence and test a reversible change on a copy. Keep unresolved choices
+with the director. Record verified findings, limits and reproducible checks
+in the shared guidance and tests so CLI and MCP callers can reuse them.
 
 ## Zero-based repair after three consecutive misses
 
@@ -63,6 +109,9 @@ and the [3D creation workflow](docs/3D-CREATION-WORKFLOW.md).
 Plan each component with `astrally create-3d parts.json --plan`. Keep reviewed
 characters, deforming surfaces, rigs and shot work in Blender. Stage measured
 solids together with `astrally --json create-3d parts.json -o stage-01.blend`.
+For the Rust Blender MCP workflow, pass `--require-mcp` on both commands.
+Check `mcp.astrally` on the plan and both `mcp.astrally` and `mcp.blender`
+on the saved stage. Stop on failure. Preserve an explicit local-only choice.
 Inspect the reopened revision and complete all production reviews.
 
 ## Sculta modeling
@@ -128,6 +177,21 @@ Use the
 [JAPANIMATION WORKFLOW skill](.agents/skills/japanimation-workflow/SKILL.md)
 and its [production workflow](docs/JAPANIMATION-WORKFLOW.md).
 
+### No distortion of finished artwork
+
+Never fake motion by warping finished pixels or UVs, or by sliding, rotating
+or reprojecting a masked copy over details still present in its source.
+This includes backgrounds, water, reflections, hair, faces and title cards.
+Feathered masks, smaller offsets, depth separation and blur do not fix it.
+Use independent artwork with the revealed area drawn in, or animate the
+actual geometry. Keep fixed details registered through the entire shot.
+For raster cel work use the [guarded finish](docs/JAPANIMATION-WORKFLOW.md#作画セルの強制検査原画を歪ませない).
+Use the [signed cel inventory and motion checks](docs/ProductionGates.md#cel-motion-and-authority)
+for production. Do not substitute an unsigned study, a generic sequence or
+a self-reported clean plate for the measured Lispect evidence.
+Inspect all shots sharing the method, including the composite at playback
+speed. If the guard rejects a shot, repair its source before rendering.
+
 ## Highest priority — artwork comes first
 
 For every new production or design revision, first inventory the cast and all
@@ -186,6 +250,14 @@ Track foreground, subject and background through the complete timed preview.
 Check parallax, occlusion, newly exposed edges, focus, lighting and contact.
 Inspect the landing and adjacent cuts. Repair and replay any visible failure
 before advancing. Stills alone cannot establish motion continuity.
+
+For new moving-camera shots with characters or held props, use the
+[3D part motion workflow](docs/PartMotion.md). Define separate head, expression,
+arm, hand and prop motion before projection. In direct world, declare
+`part_motion` and use `--require-parts`. For a camera-only revision check against
+the prior take with `--camera-only-from`. Compare the actual composite with the
+per-frame projections. Keep approved drawings fixed while diagnosing motion.
+Preserve equivalent checks in existing Blender and custom pipelines.
 
 ## Mandatory original-video comparison after every step
 

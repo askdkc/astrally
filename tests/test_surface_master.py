@@ -158,3 +158,18 @@ def test_master_reaches_editable_graph(tmp_path):
     assert result["result_sha256"] == sha256(out / "materials.blend")
     assert result["master"]["basis"]["roughness"] == "artistic"
     assert materials.recipe(expected.blender_record(expected.id))["parameters"]["roughness"] == 0.41
+
+
+def test_validate_openpbr_definitions_before_export(tmp_path, monkeypatch):
+    pytest.importorskip("MaterialX")
+    for row in catalog.templates("material"):
+        mat = master.template(row["id"])
+        mat.check(tmp_path)
+        report = master.export_mtlx(mat, tmp_path / (mat.id + ".mtlx"))
+        assert report["materialx"]["validated"]
+        assert report["materialx"]["nodedef"].startswith("ND_open_pbr_surface")
+    monkeypatch.setitem(master.OPTICS, "roughness", "wrong_roughness")
+    target = tmp_path / "invalid.mtlx"
+    with pytest.raises(ValueError, match="MaterialX|OpenPBR"):
+        master.export_mtlx(master.template("steel"), target)
+    assert not target.exists()

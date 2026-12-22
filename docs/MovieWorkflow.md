@@ -50,6 +50,11 @@ astrally agent run --task "$(cat camera-brief.md)" -- PROGRAM ARG
 
 ### 制作への引き継ぎ
 
+- **CG MovieのVFX**　カットごとに `scene_skills.vfx.shots` の候補を承認画と照合し、
+  [VFX確認票](../.agents/skills/astrally-cg-production/references/vfx.md)に適用箇所と省いた理由を記録します。
+  光源と影、水面の反射・屈折、雲・霧・煙、飛沫を同じ世界と時計で計算し、撮影前後を比較します。
+  [ネイティブ60・120fpsの時間検査](DirectRendering.md#vfx)では照明と反射の追従、明滅、残像を確認します。
+  納品fpsは監督の指定を維持します。
 - [アートワーク](ImageBoard.md#required-artwork)を確認し、各絵の演出と残す細部を `direction` と `preserve` に記録します。
   [カメラの検証](WorldHarness.md#camera-motion-and-depth)では、手前・主役・奥の目印をカットの全区間で追います。
 - 元映像の途中から再現する場合は、対象区間を切り出して承認を受け、先頭がフレーム0になるように固定します。
@@ -187,7 +192,7 @@ After a change, review the new take and replay the assembled transition.
 
 An [authored shot](AuthoredShots.md) can be produced with `astrally direct render` using native Metal or Blender before editorial import. Verify its silent H.264 movie, match the project clock and use the existing `import` source once approved. The `native` type below remains the C++ lake worker.
 
-Start with a finished PCM master. Plan cuts in frames, give each shot a source and direction, then approve the exact takes that belong in the cut. Run from the checkout with its Python environment active. The existing avatar CLI stays separate.
+Start with a finished PCM master. To compose a new track, [audition music with local Mirli](Music.md) before the first plan locks the master. Plan cuts in frames, give each shot a source and direction, then approve the exact takes that belong in the cut. Run from the checkout with its Python environment active. The existing avatar CLI stays separate.
 
 ```sh
 source .venv/bin/activate
@@ -248,6 +253,10 @@ ffmpeg -nostdin -v error -xerror -n -i "$CUT" -map 0:v -map 0:a -c:v libx264 -pr
 ```
 
 ## Rehearse and release
+
+Follow [strict production and release](ProductionGates.md) for new releases.
+Pin the project at stage 10, the rehearsed MOV at stage 12 and the completed
+playback form at stage 13. Release and verification require the signed chain.
 
 Set the top-level `"profile": "release"` on a working copy of the project. Pick the review requirements before accepting the shots. The profile alone preserves existing takes. A revised direction, control image or source scene changes that shot's candidate token. Only a change to render inputs or the renderer requires new pixels.
 

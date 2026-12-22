@@ -1,9 +1,131 @@
 # 彩色・撮影・本編集・納品
 
+配色の繰り返しには [彩色キャッシュと参照点](Manga.md) を利用できる。
+実映像での [処理時間と画質の検証](research/ProductionFootage.md) には、描画、合成、音声、出力、再検証を含めた。
+その後の [Lispect・Metal の実測](research/MetalPipeline.md) で同じ作品を再計測した。
+[色検査を含む全編の比較](research/MirrorCourtColor.md) では、入力と復号後を分けて調べた。
+
+## RGB8 の色検査と可逆書き出し
+
+```sh
+astrally --json finish render edit.json work/master --color-quality metal > source-colors.json
+astrally --json finish encode work/master work/review --profile h264 --profile h264-rgb --device metal
+astrally --json finish verify work/master work/review --quality --color-quality metal > decoded-colors.json
+```
+
+- `--color-quality cpu` は Lispect の CPU 経路を使い、利用できない場合に NumPy で数える。
+  `metal` は Lispect 生成の Metal カーネルを要求する。合成や圧縮前の変換に使う
+  `--device` とは個別に選べる。
+- `render` は素材の読込時に RGB8 / RGBA8 PNG を調べる。出力は
+  `color_quality.frames`。各行の `shot`、`frame`、`node` はカット、素材番号、入力ノードを表す。
+  同一カット内で同じ素材番号を繰り返すときは最初の登録を使う。
+  以前のテイクを再利用するときも入力の色を再検査する。EXR や16ビット素材を
+  8ビットに切り詰めて検査することはない。
+- `verify` は `profiles.<形式>.color_quality.frames` に各出力フレームの結果を記録する。
+  標準 H.264 では検証用の RGBA64LE と別に RGBA8 を直接デコードする。
+  `h264-rgb` では可逆照合中のバイト列をそのまま使う。10・12・16ビットの形式を
+  含む場合は `--quality` で別に検査する。
+- `visible` はアルファが0以外の画素数。`true_black` は RGB がすべて0、
+  `true_white` はすべて255、`any_255` は少なくとも1成分が255の可視画素数。
+  `any_255_fraction` の分母は可視画素数で、可視画素がないときは `null`。
+  これらの値は意図的な光や黒ベタも数える。色を自動補正せず、承認状態も変えない。
+
+`h264-rgb` は色票、セル、字幕などの8ビット表示値を厳密に照合するための MKV。
+不透明な表示用マスターを最も近い RGB8 に量子化し、libx264rgb で色差の間引きなしに
+可逆圧縮する。音声は24ビット PCM。復号時は全フレームの RGBA8 ハッシュと PCM を検査する。
+Metal 出力では `display8_sha256` を CPU で再計算する。`--quality` は RGB8 の各成分を
+257倍して16ビット表示用マスターとの差を測るため、8ビットで完全一致しても量子化誤差が残る。
+透過や16ビットすべてを残す必要があれば FFV1 を選ぶ。VideoToolbox には渡せない。
+プレーヤーの対応とファイル容量を確認してから共有すること。
+
+## 実映像の高速処理と圧縮画質の確認
+
+通常の CLI では、OpenEXR が並列処理に対応し、プロセス側で未設定のときに、
+最大12スレッドで圧縮と展開を行う。Python ライブラリからの呼び出しでは
+アプリ側の設定を維持する。等速の単一 PNG 素材では次の画像を先読みする。
+CPU で新規に作成・再読込したカットのうち、合成後も画素が同じ部分は EXR を
+独立したファイルに複製し、ハッシュを照合する。件数は `straight_copies` に記録する。
+フェード、画面の重なり、グレード、字幕焼き込みには通常の合成経路を使う。
+
+Lispect の配布用ラッパーとビルドツリーを自動判別し、対応するヘッダーを探索する。
+明示指定した `LISPECT_RUNTIME_DIR` を優先する。出力時は非負の half 値で 0 から 1 までの
+15,361通りを表引きし、RGB には表示変換、アルファには線形変換を適用する。
+負のゼロはゼロとして扱い、範囲外や非有限値は拒否する。通常出力は Lispect が
+使えない環境でも NumPy 経路で実行できる。
+
+```sh
+astrally finish render edit.json work/master
+astrally finish encode work/master work/review --profile h264 --profile h264-444
+astrally --json finish verify work/master work/review --quality
+# Apple silicon での色変換と、12 ビット RGB の比較用出力
+astrally finish encode work/master work/rgb12 --profile hevc-rgb12 --device metal
+astrally --json finish verify work/master work/rgb12 --quality
+```
+
+標準の `h264` は従来の 8 ビット 4:2:0。細い色線の確認用に追加した `h264-444` は
+libx264 の 10 ビット 4:4:4、CRF 10、veryfast を使う。対応するソフトウェアデコーダーが
+必要で、ファイル容量が増える場合がある。VideoToolbox には渡せない。
+
+`encode --device metal` は EXR の half RGBA を読み、Lispect 生成のカーネルで
+範囲と不透明度を確認してから、Metal で計算した RGBA64LE を FFmpeg に渡す。
+明示指定時は GPU が使えなければ停止する。標準の `--device cpu` は従来どおり。
+新規の Metal 出力には圧縮前の全フレームのハッシュ列をまとめた
+`display_sha256` が入る。`verify` で CPU 側の再計算結果と照合する。
+映像圧縮をハードウェアに任せる指定は、別の `--videotoolbox`。
+エンコード時は EXR の読込と変換を最大3枚ずつ進め、時系列順に書き込む。
+
+`hevc-rgb12` は不透明な RGB 素材向け。12 ビットのフルレンジ GBR に変換した後、
+libx265 の lossless モードで符号化し、PCM 24 ビットの音声と MKV に格納する。
+16 ビットから12 ビットへの量子化で小さな差が生じる。16 ビット RGBA の完全一致が
+必要な場合は FFV1 を使う。12 ビット対応の libx265 と再生ソフトが必要で、
+VideoToolbox は利用できない。通常の確認用 MP4 より容量と処理時間が増える。
+
+`--quality` は Lispect とリトルエンディアンの環境で使用する。通常の検証をすべて行い、
+デコードした全フレームを、ハッシュを再照合した非圧縮の表示用マスターと比較する。
+両方を RGBA64LE とし、RGB の各成分を 65535 で正規化する。
+
+- `rgb_mse` は全 RGB 成分の平均二乗誤差。`rgb_psnr_db` はこの値から算出し、完全一致時は
+  `null`。`worst_frame` は誤差最大のフレーム番号で、先頭は0。
+- `peak_rgb_error_16bit` は全フレームの RGB 成分で最大の絶対誤差。0〜65535 の値で表す。
+- `temporal_mse` は、隣接フレーム間の変化量がマスターからどれだけずれたかを表す
+  平均二乗誤差。カット点を含み、1フレームのときは `null`。`worst_change_end` は
+  誤差が最大の組の後ろのフレーム。動きの自然さや知覚上のちらつきは再生して確認する。
+
+追加計測ではマスターを再読込するため時間がかかる。通常の速度比較と分けること。
+画質の数値は承認状態を変えない。
+
 `astrally finish` は既存のワールドから取り出した連番、原画、色指定、音声を読み、
 工程ごとに新しいディレクトリへ保存する。原画、ワールド、シミュレーション、従来の
 `direct` や `movie` の納品条件には変更を加えない。カットの承認状態は引き継がない。
 技術検査後も `review` は `pending` のまま。
+
+## Lispectで原画を切り抜く
+
+`astrally finish crop` は sRGB の8/16ビット画像を読み、切り抜きとアルファを16ビットPNGで保存する。Lispectの共有ライブラリ対応版、Z3、Cコンパイラ、OpenCVが必要。コンパイラは `LISPECT` またはPATHから選ぶ。セルフホスト版の場合は `LISPECT_RUNTIME_DIR` に対応する `lispect.h` のあるディレクトリを指定できる。検証またはビルドが失敗したら出力を止める。
+
+```sh
+astrally finish crop art.png detail --rect 540 570 335 370 --size 1340 1480
+astrally finish crop art.png layer --contour paths.json --samples 16
+astrally finish crop art.png shot --contour paths.json --size 1920 1080 \
+  --transform 1 0 48.5 0 1 22.25 --plate before.png --remove-mask old.png \
+  --guard 4 --clean background.png
+```
+
+- `--rect` は左上X、Y、幅、高さ。整数範囲では拡大フィルターが隣のセルを読まない。`--transform` は原画から出力への2行3列の行列。座標は左上の画素中心が (0,0)。`--size` は出力の幅と高さ。
+- 既存のRGBA、グレースケールの `--mask`、または `--contour` のいずれかを使う。下記の例は時計回り。閉曲線が入れ子になった領域は偶奇で抜く。輪郭は出力座標で水平区間を積分し、縦は `--samples` で1、2、4、8、16回標本化する。
+- `refine` は省略可能。0始まりの頂点番号で先頭と末尾を含む区間を指定する。線の内外の明るさの変化を、時計回りで内側が明るければ `falling`、外側が明るければ `rising`、両方探す場合は `either` とする。`radius` は探索半径（1〜32画素）、`smooth` は移動量の平滑化幅（0.1〜12標本）。変更したい線に沿って点を密に置く。区間の端点は固定する。映像では原画上で一度だけ決めて、保存した `contour.json` を各フレームで使う。
+- `--inset` は汚染された縁の色を内側の色に置き換える距離（0〜8画素）。シルエットを縮めない。`--softness` は出力上の光学的なぼけの幅（標準偏差、0〜8画素）。元の絵にない細部は復元しない。
+- `--plate` は出力サイズのRGB背景。`--remove-mask` は移動前の対象を覆う別マスク。残像を覆うために `--guard` で消去範囲を広げる。`--clean` は同じ位置の背景のみの画像。省略時は各フレームの周辺色から推定するため、見えていなかった背景は要確認。
+
+```json
+{"paths":[[[10,10],[20,10],[30,10],[40,10],[50,10],[50,50],[10,50]]],
+ "refine":[{"path":0,"first":0,"last":4,"radius":4,"edge":"falling","smooth":1.2}]}
+```
+
+新規出力先の `crop.png` はストレートアルファの切り抜き、`alpha.png` は被覆率。`--plate` 指定時は `composite.png` も保存する。`report.json` に入力、実行したLispectソースとCブリッジのハッシュ、出力の検証情報を記録する。Lispectは座標変換、フィルターの参照範囲、被覆率、8タップの重み付き和と範囲制限、線形光での合成を担当する。Cが配列を走査し、PythonとOpenCVが入出力、輪郭探索、色空間変換、背景の推定などを担当する。証明対象はカーネルに明記した性質に限る。
+
+[3Dで位置合わせしたセル](PartMotion.md)には `--world TAKE --cel NAME --frame N` を使う。
+登録済みの原画とマスクを照合し、共通カメラで決めた位置・回転・等方倍率を適用する。
 
 ## 最初の動作確認
 
@@ -26,6 +148,42 @@ python -m pytest -q tests/test_finish.py tests/test_finish_contacts.py
 検査用の円、格子、移動する縦線、フレーム番号、字幕と同期用の短音を使う。
 各レートで位置を計算する。画面は320×180。実作品の画質や人物の動作を判定する素材には使わない。
 `check.png` は各カットの確認画像。生成した `paint.json` と `edit.json` を個別に編集できる。
+
+## マスターの画素検査
+
+`finish render` は EXR を読み戻して照合した後に、各フレームの画素数を記録する。
+`outside_sdr` は丸める前の RGB のいずれかが 0 未満または 1 超の画素を一度だけ数える。
+`transparent` は EXR と照合済みの半精度のアルファが 1 未満の画素を数える。
+例えば 1 をわずかに超えた赤が保存時に 1 に丸められても、色域外の記録は残る。
+
+連続した RGBA32F と RGBA16F の集計には Lispect の共有ライブラリを使用できる。
+`LISPECT` でコンパイラを指定するか、PATH または仮想環境の bin に配置する。
+単体版をソースツリーの外に移した場合は `LISPECT_RUNTIME_DIR` に
+`lispect.h` のあるディレクトリを指定する。Cargo 版はヘッダーを内蔵している。
+
+初回は Z3 で検証し、Clang で共有ライブラリをビルドする。以降は既存のキャッシュを使う。
+色域と透明度を最大8スレッドで集計する。黒判定は保存した RGB に正の値が見つかった時点で終了する。
+正の値がなければゼロを探す。全成分が負なら黒と判定しない。
+重複判定は保存した RGBA の最初の不一致で終了し、正負のゼロを同じ値として扱う。
+これらは EXR の有限値検査と読み戻し照合を終えた画像に適用する。
+共有ライブラリが利用できない場合は従来の C++ 集計と NumPy に戻る。
+
+```sh
+export LISPECT="$(cd ../lispect && pwd)/target/selfhost/lispect"
+python tools/benchmark_finish_counts.py
+python -m pytest -q tests/test_finish_counts.py
+```
+
+ベンチマークは合成画像のフル HD と 4K、EXR 入出力を含むフル HD 3 フレームで、
+予熱後に各方式を順番を変えて6回ずつ測る。集計値と、マスター3枚、`mix.wav`、
+`frames.json` の SHA-256 が一致しなければ停止する。初回ビルドを含む読み込み時間は
+`kernel_load_ms` に分けて記録する。`previous_cpp` が従来の同梱版、`lispect` が新しい共有版。
+黒判定と重複判定は、先頭・中央・末尾で判定できる場合と、最後まで一致する場合を分けて測る。
+先頭の判定時間から全フレームの処理時間は推定できない。
+
+`src/astrally/direct/finish_counts.lisp` の定理は有限値の分類、集計の加算、
+半精度の符号付きゼロの扱いを検査する。
+配列の読み出し、スレッドの実行、Python との接続、機械語は形式証明の範囲外で、実行結果を別途比較する。
 
 ## 色台本と領域
 
@@ -161,6 +319,15 @@ OTIOには時間を確定したEXR連番を編集点で分けて載せ、個別�
 
 ## マスターと納品検査
 
+[制作工程の署名と検証](ProductionGates.md)に従う。試写用の候補は次のコマンドで作る。
+
+```sh
+astrally finish encode take-b candidate --profile prores-hq --profile ffv1 --profile h264
+```
+
+工程12でマスターと候補の両方の `report.json` を指定し、工程13で実際に確認した映像を承認する。
+納品時は候補と同じ形式を指定する。承認済みのファイルをそのまま複製する。
+
 ```sh
 astrally finish deliver take-b files --profile prores-hq --profile ffv1 --profile h264
 astrally finish verify take-b files
@@ -221,3 +388,30 @@ Metalは法線拘束を計算し、候補探索、連続判定、摩擦はホス
 [IPC](https://ipc-sim.github.io/) と [C-IPC](https://ipc-sim.github.io/C-IPC/) は
 厚み、摩擦、異なる次元の接触を検討する際に参照した。今回の実装は既存の位置拘束法を拡張したもので、
 IPCの障壁エネルギー最小化や全形状の非交差保証は含まない。
+
+## Estimate storage and resume shot composites
+
+```sh
+astrally finish render edit.json takes/one --checkpoint work/cache --estimate
+astrally finish render edit.json takes/one --checkpoint work/cache
+```
+
+The estimate groups raw half-float RGBA shot and master frames, optional
+cache copies and 24-bit stereo PCM by filesystem. It makes no writes.
+Compression, metadata, duplicate source exposures, existing cache entries
+and delivery formats can change the actual peak. Check free space again
+before encoding.
+
+Use a dedicated cache directory separate from the take. An interrupted
+render can repeat the second command while the output directory is absent.
+After a completed take choose a fresh output path. The cache stores decoded
+and verified shot EXRs with receipts keyed by input content, frame, node
+settings, device, proxy mode and dimensions. A missing or damaged entry is
+rebuilt. Shared shot inputs can hit the same entry. Master composition,
+grading, titles and audio run again. This cache does not resume simulations
+or delete old takes.
+
+See [event review](EventReview.md) for comparing source cels and final edit
+samples. To reproduce the scheduling benchmark, export the trusted pre-change
+`src/astrally/finish/timeline.py` to a separate file and run
+`python tools/benchmark_edit_schedule.py /path/to/baseline.py`.

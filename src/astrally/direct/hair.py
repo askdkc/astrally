@@ -6,6 +6,7 @@ import math
 from collections.abc import Iterator
 from itertools import pairwise
 
+from . import motion_scan
 from .backends import Data
 from .cel_mesh import _cross
 from .pose import Clump, Rig, Segment, sample, ticks, unit
@@ -110,8 +111,6 @@ class Guide:
         # Vector second differences preserve the signed rest bend in the head frame.
         # Multipliers accumulate across projections, then reset at the next substep.
         curvature = [c * self.rot for c in self.curvature]
-        bends = [0j] * len(curvature)
-        stretches = [0.0] * len(self.lengths)
         self.obstacles = [
             (
                 _attachment(pose, c.bone, c.center),
@@ -125,6 +124,27 @@ class Guide:
             for i, (a, b) in enumerate(pairwise(guide.pos)):
                 radius = max(guide.lock.half_widths[i : i + 2])
                 self.obstacles.append((a, b, radius, guide.lock.id))
+        native = motion_scan.project_guide(
+            p,
+            curvature,
+            self.lengths,
+            self.bend,
+            self.stretch,
+            lock.half_widths,
+            self.obstacles,
+            self.rot,
+        )
+        if native is None:
+            self._project(p, curvature)
+        else:
+            p = native
+        self.vel = [(a - b) / dt for a, b in zip(p, old, strict=True)]
+        self.pos = p
+
+    def _project(self, p, curvature):
+        lock = self.lock
+        bends = [0j] * len(curvature)
+        stretches = [0.0] * len(self.lengths)
         for _ in range(8):
             for i, rest in enumerate(curvature):
                 error = p[i] - 2 * p[i + 1] + p[i + 2] - rest
@@ -152,8 +172,6 @@ class Guide:
                     limit = radius + lock.half_widths[i]
                     if abs(d) < limit:
                         p[i] = center + (d / abs(d) if d else self.rot) * limit
-        self.vel = [(a - b) / dt for a, b in zip(p, old, strict=True)]
-        self.pos = p
 
     def measure(self, pose: dict[str, Segment]) -> Data:
         lock = self.lock

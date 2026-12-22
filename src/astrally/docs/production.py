@@ -7,7 +7,13 @@ import json
 import sys
 from pathlib import Path
 
-PROMPTS = {"walkthrough": "PhotorealWalkthrough.md", "camera": "CameraRequest.md"}
+PROMPTS = {
+    "walkthrough": "PhotorealWalkthrough.md",
+    "unreal-background": "UnrealBackground.md",
+    "unimate": "UniMateMotion.md",
+    "camera": "CameraRequest.md",
+    "face": "PortraitTurntablePrompt.md",
+}
 
 
 def production_root() -> Path:
@@ -120,7 +126,7 @@ def export_sakuga(args: argparse.Namespace) -> int:
 
 
 def register(commands: argparse._SubParsersAction) -> None:
-    from astrally.docs import astra, japanimation, scene
+    from astrally.docs import astra, color_quality, gait, japanimation, scene, studio
 
     export = commands.add_parser(
         "sakuga", help="Copy Sakuga tools and study guides into a new directory"
@@ -128,8 +134,11 @@ def register(commands: argparse._SubParsersAction) -> None:
     export.add_argument("output", type=Path)
     export.set_defaults(func=export_sakuga)
     astra.register(commands)
+    color_quality.register(commands)
+    gait.register(commands)
     japanimation.register(commands)
     scene.register(commands)
+    studio.register(commands)
     skills = commands.add_parser("skills", help="List production skills or read one by name")
     skills.add_argument("name", nargs="?")
     prompts = commands.add_parser("prompts", help="Read Japanese production prompts")
@@ -138,7 +147,7 @@ def register(commands: argparse._SubParsersAction) -> None:
         nargs="?",
         choices=PROMPTS,
         default="walkthrough",
-        help="Walkthrough prompts (default) or a Blender camera request template",
+        help="Walkthrough (default), Unreal background, UniMate motion, camera or portrait",
     )
     for command in (skills, prompts):
         command.add_argument("--path", action="store_true", help="Print file paths only")

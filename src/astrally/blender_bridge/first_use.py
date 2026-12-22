@@ -10,6 +10,19 @@ from pathlib import Path
 interactive = ContextVar("astrally_interactive", default=False)
 
 
+def preference_file() -> Path:
+    root = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    return root / "astrally" / "blender-mcp"
+
+
+def preference() -> str | None:
+    try:
+        value = preference_file().read_text(encoding="utf-8").strip()
+        return value if value in ("installed", "skip") else None
+    except FileNotFoundError:
+        return None
+
+
 def ask_before_blender() -> None:
     """Defer until Blender is needed. Never launch installers or send MCP requests."""
     if not interactive.get():
@@ -18,10 +31,9 @@ def ask_before_blender() -> None:
     if not (sys.stdin and sys.stdin.isatty() and sys.stderr and sys.stderr.isatty()):
         return
 
-    root = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
-    choice = root / "astrally" / "blender-mcp"
+    choice = preference_file()
     try:
-        if choice.read_text(encoding="utf-8").strip() in ("installed", "skip"):
+        if preference():
             return
     except (OSError, UnicodeError):
         pass

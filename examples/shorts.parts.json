@@ -1,0 +1,19 @@
+{
+  "version": "astrally.creation/1",
+  "parts": {
+    "shutter": {"kind": "mechanical"},
+    "lamp": {"kind": "prop"},
+    "dust": {"kind": "fx"},
+    "camera": {"kind": "shot"}
+  },
+  "shorts": {
+    "fps": 24, "rate": 48000, "frames": 192,
+    "lite": [960, 540], "high": [1920, 1080],
+    "hybrid": true, "loop": true, "cel_hold": 2,
+    "cues": {
+      "open": {"sample": 0, "part": "shutter", "protect": "Clearance at the hinge"},
+      "flash": {"sample": 144000, "part": "lamp", "protect": "Rim silhouette across the look change"},
+      "settle": {"sample": 383999, "part": "dust", "protect": "Backlit dust behind the closing shutter"}
+    }
+  }
+}

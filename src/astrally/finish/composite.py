@@ -2,13 +2,11 @@
 
 from typing import Literal
 
-import cv2
 import numpy as np
 from pydantic import Field, FiniteFloat
 
+from astrally.direct import layer_scan
 from astrally.movie.project import Name, Record, Text
-
-from .paint import matte
 
 
 class Node(Record):
@@ -57,7 +55,7 @@ def display(p):
     return np.where(p <= 0.0031308, p * 12.92, 1.055 * p ** (1 / 2.4) - 0.055)
 
 
-def read(path):
+def read(path, *, observe=None):
     if path.suffix.lower() == ".exr":
         import OpenEXR
 
@@ -68,6 +66,8 @@ def read(path):
                 + [c["A"].pixels if "A" in c else np.ones_like(c["R"].pixels)],
                 -1,
             ).astype("f")
+    import cv2
+
     src = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
     if (
         src is None
@@ -76,10 +76,26 @@ def read(path):
         or src.dtype not in (np.uint8, np.uint16)
     ):
         raise ValueError(f"Expected RGB(A) PNG or linear EXR: {path}")
+    if observe is not None:
+        observe(path, src)
+    native = layer_scan.decode(src)
+    if native is not None:
+        return native
     rgba = cv2.cvtColor(src, cv2.COLOR_BGRA2RGBA if src.shape[2] == 4 else cv2.COLOR_BGR2RGBA)
     p = rgba.astype("f") / np.iinfo(src.dtype).max
     p[..., :3] = linear(p[..., :3])
     return p
+
+
+def read_packed_half(path):
+    """Fast path for our own interleaved half masters. Preserve other EXR formats."""
+    import OpenEXR
+
+    with OpenEXR.File(str(path)) as im:
+        channel = im.channels().get("RGBA")
+        if channel is not None and channel.pixels.dtype == np.float16:
+            return channel.pixels
+    return None
 
 
 def save_exr(path, rgba):
@@ -87,13 +103,18 @@ def save_exr(path, rgba):
 
     if not np.isfinite(rgba).all() or np.abs(rgba).max() > 65504:
         raise ValueError("Unrepresentable half float")
-    planes = {k: np.ascontiguousarray(rgba[..., i], dtype="e") for i, k in enumerate("RGBA")}
-    OpenEXR.File({}, planes).write(str(path))
-    if not np.array_equal(read(path), rgba.astype("e")):
+    half = np.ascontiguousarray(rgba, dtype="e")
+    OpenEXR.File({}, {"RGBA": half}).write(str(path))
+    saved = read_packed_half(path)
+    if saved is None or not np.array_equal(saved.view("H"), half.view("H")):
         raise ValueError("EXR channel verification failed")
+    return half
 
 
 def blend(a, b, weight, *, over=False):
+    native = layer_scan.blend(a, b, weight, over)
+    if native is not None:
+        return native
     wa, wb = a[..., 3:], b[..., 3:] * weight
     wa = wa * (1 - wb if over else 1 - weight)
     alpha = wa + wb
@@ -104,6 +125,8 @@ def blend(a, b, weight, *, over=False):
 
 
 def blur(p, sigma, backend):
+    import cv2
+
     radius = int(np.ceil(sigma * 3))
     kernel = cv2.getGaussianKernel(radius * 2 + 1, sigma, cv2.CV_32F).ravel()
     if backend == "cpu":
@@ -137,8 +160,9 @@ def processor(node, path, assets):
         else:
             transform = ocio.FileTransform(src=str(path), interpolation=ocio.INTERP_LINEAR)
             proc = ocio.Config.CreateRaw().getProcessor(transform)
-        deps = [assets.digest(assets.path(p)) for p in proc.getProcessorMetadata().getFiles()]
-        assets.processors[key] = proc.getDefaultCPUProcessor(), deps
+        paths = [assets.path(p) for p in proc.getProcessorMetadata().getFiles()]
+        deps = [assets.digest(p) for p in paths]
+        assets.processors[key] = proc.getDefaultCPUProcessor(), deps, paths
     return assets.processors[key]
 
 
@@ -150,6 +174,10 @@ def field(path, shape, channels):
 
 
 def effect(node, p, paths, assets, frame, backend):
+    import cv2
+
+    from .paint import matte
+
     op = node.op
     rgb, alpha = p[..., :3], p[..., 3:]
     h, w = shape = p.shape[:2]
@@ -240,7 +268,7 @@ def effect(node, p, paths, assets, frame, backend):
     )
 
 
-def graph(nodes, assets, frame, size, proxy, backend, initial=None):
+def graph(nodes, assets, frame, size, proxy, backend, initial=None, *, pending=None, loader=None):
     values = {} if initial is None else {"edit": initial}
     for n in nodes:
         paths = {
@@ -256,7 +284,8 @@ def graph(nodes, assets, frame, size, proxy, backend, initial=None):
         if n.id in values:
             raise ValueError(f"Duplicate node {n.id}")
         if n.op == "source":
-            v = read(paths["source"])
+            path = paths["source"]
+            v = pending[1].result() if pending and pending[0] == path else (loader or read)(path)
         elif n.op == "over":
             v = blend(values[n.base], values[n.layer], 1, over=True)
         else:

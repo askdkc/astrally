@@ -58,13 +58,11 @@ def sheet(out, title, label, items, cols, size):
 
 
 def plates(root, out, assets):
-    for key, title in [("A0", "Head studies"), ("common", "Geometry"), ("B0", "Alternate hair")]:
-        slug = {"A0": "index", "common": "common", "B0": "alternate"}[key]
-        label = (
-            "Matched skin and irises   /   Hair hidden"
-            if key == "common"
-            else "JAPANIMATION     /     Studio Head     /     85 mm"
-        )
+    # Cross-character grids are diagnostics. Keep primary views with each character.
+    for key, slug, title, label in [
+        ("common", "common", "Geometry", "Matched skin and irises   /   Hair hidden"),
+        ("B0", "alternate", "Alternate hair", "JAPANIMATION     /     Studio Head     /     85 mm"),
+    ]:
         items = [(root / id_ / (key + ".png"), id_ + "    " + name) for id_, name in assets.items()]
         sheet(out / (slug + ".jpg"), title, label, items, 5, 320)
     for id_, name in assets.items():

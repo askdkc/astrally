@@ -1,6 +1,54 @@
 # Workflows from Astra cases
 
-The steps and tests below are local adaptations. Linked posts are credited via the [pinned collection](sources.md). Their claims are unverified. Each recipe link goes to the curator’s interpretation.
+The steps and tests below are local adaptations. Sources include the [pinned collection](sources.md) and directly supplied examples. Their claims are unverified. Each recipe link goes to the curator’s interpretation.
+
+## settei
+
+**Build or repair one JAPANIMATION character reference pack**
+
+Cues · settei anime-character character-reference character-making character-creation character-design character-sheet character-pack model-sheet reference-pack head-studies expression-sheet turnaround VTuber キャラ資料パック キャラ作り キャラクター作り キャラデザ 設定資料 キャラクター設定 キャラ設定 設定画 設定指示書 頭部8方向 全身8方向 表情集 アニメキャラクター生成
+
+**Use** Start from the requested deliverable, the current character ID and the exact approved revision. Identify which views are observed, inferred, missing or rejected.
+
+**Build** Read astrally_guide(name="character-pack"). Request astrally_japanimation(plan=["model-sheet"]) for the eight-sheet worksheet or plan=["character-modeling"] for a production build. Review distinct front and three-quarter designs before projecting any turnaround.
+
+**Check** Can another artist reproduce the profile, back and smile? Match eight full-body and eight head views separately, compare expressions to neutral and trace hair, costume and palette through the turn. Check joint limits and playback after the relevant approvals.
+
+**Repair** Keep missing views open. Resolve registration and version conflicts before changing form. Return a rejected master to design, repair projection errors on the shared model and recheck every affected view. Preserve the director's pending decisions.
+
+- [Character pack](../../japanimation-workflow/references/character-pack.md) · [modeling demonstration](https://x.com/manaimovie/status/2132791365281120381) — The eight sheets come from the supplied specification. The demonstration covers the modeling sequence.
+
+## unimate
+
+**Try UniMate motion on an approved character, animal or articulated object**
+
+Cues · text-to-motion text-to-animation skeletal-motion rig_preprocess UniML3D テキストからモーション 骨格モーション生成
+
+**Use** Generate action candidates after artwork, model, fit and rig approval. Keep the Blender rig and its existing actions editable.
+
+**Build** Read astrally_guide(name="unimate") or `astrally docs prompts unimate`. Check rights first (released weights are CC BY-NC 4.0). Export a single rig on a copy, review joint labels and facing, then sample a short action in a fresh directory.
+
+**Check** Run `astrally unimate-check` on the samples and canonical GLB. Compare protected poses, root travel, ground contacts and turns on a reopened Blender copy at shot cadence.
+
+**Repair** For reversed travel or swapped limbs, correct facing or labels and rebuild from the same export. For sliding, check scale, timing and root transforms before changing contact keys. Keep acceptance pending.
+
+- [UniMate](https://github.com/Friedrich-M/UniMate) · [Custom rigs](https://github.com/Friedrich-M/UniMate/tree/main/data_process/rig_preprocess) · [Model card](https://huggingface.co/Linzhan/UniMate)
+
+## unreal-background
+
+**Build a realistic Unreal Engine background that keeps moving off camera**
+
+Cues · Unreal-Engine Unreal-environment Unreal-city Unreal-walkthrough UE UE5 UE-background UE-walkthrough photoreal-background realistic-background autonomous-background computed-background airfield アンリアルエンジン 実写調背景 動き続ける背景 飛行場
+
+**Use** Consider Unreal Engine for an editable location with activity visible from multiple cameras or a walkthrough. Honor the requested engine, approved style and production gates.
+
+**Build** Read astrally_guide(name="unreal-background") or run `astrally docs prompts unreal-background`. Build near, middle and distant geometry at scale. Drive Blueprint actors, lights and sound from one world clock. Use the same level for the walkthrough and Sequencer.
+
+**Check** Follow one vehicle behind an occluder and across a cut. Compare its position, reflections and sound after playback, direct seek and reload. Inspect individual meshes at the closest approach and compare the Movie Render Queue preview with the matched live camera.
+
+**Repair** If a vehicle restarts, trace the time origin and visibility-dependent updates. If a silhouette breaks, replace the shared blockout and inspect every instance from both directions. Repeat the move on the saved revision.
+
+- [@YuukiM0rita](https://x.com/YuukiM0rita/status/2133548265010278548) — The author describes an autonomous airfield, a render with sound and a UE walkthrough, and flags rough individual assets. The implementation above is Astrally’s proposal.
 
 ## archive
 
@@ -77,11 +125,11 @@ Cues · painting painted ink scroll illustration landscape world parallax panora
 
 **Prove the lighting effect independently**
 
-Cues · lighting bounce relight shadows shader reflections GI illumination WebGL Afterlight 光源 反射 間接光 照明 ライティング
+Cues · lighting bounce relight shadows shader reflections GI illumination WebGL Afterlight OKLCH true-black 光源 反射 間接光 照明 ライティング 影色 色管理 純黒
 
 **Use** Choose this when indirect light or surface response is the point of the scene. Choose a patch in shadow, a colored neighbor and a neutral control within the approved set.
 
-**Build** Lock the camera, exposure, seed and material. Save direct light alone, then add indirect diffuse, specular and grading separately. Compare the same region with the colored neighbor visible to light and with a neutral material in its place.
+**Build** Lock the camera, exposure, seed and material. Save direct light alone, then add indirect diffuse, specular and grading separately. Compare the same region with the colored neighbor visible to light and with a neutral material in its place. In Astrally use `astrally docs color-quality` to compare OKLCH light and shadow swatches. Keep light transport scene-linear.
 
 **Check** Move the key or block the light path. Check that color transfer follows the geometry, dark contacts stay attached and highlights move with view. Measure interactive frame time separately from the image comparison.
 
@@ -234,6 +282,22 @@ Cues · dash noise motion-only temporal perception optical pattern 錯視 残像
 **Repair** If a still reveals the figure, equalize sampling near its boundary. If motion loses it, tune track lifetime and relative velocity independently. If encoding introduces a halo, inspect the encoded blocks before changing the art.
 
 - [@Elizaveta_ai](https://x.com/Elizaveta_ai/status/2131841074440118479) · [recipe](https://github.com/flowith-ai/awesome-gpt-6.3-astra/blob/52562efa62984ae97dfba7bb0278827cbffe75e1/skills/gpt-6-3-astra-cases/recipes/elizaveta-ai-118479.md) — A post shared by this account describes a pause-dependent illusion. Creator and construction are unknown.
+
+## music
+
+**Create a local instrumental or song with Mirli (Soundbox)**
+
+Cues · Mirli Soundbox ACE-Step BGM compose songwriting instrumental lyrics music-generation music-creation 作曲 楽曲制作 音楽生成 劇伴 歌詞
+
+**Use** Audition original music before locking the movie master. Keep approved recordings and existing projects intact.
+
+**Build** Read astrally_guide(name="music"). Set the prompt, optional lyrics, seed and full edit clock in cue.json. Run `astrally music plan cue.json` offline. Check `astrally music status` for an installed local model, then run `astrally music render cue.json -o music/take-01` in a fresh directory.
+
+**Check** Compare source.wav with music.wav. Listen for abrupt cuts, check the sample count against the edit, and review dialogue balance and beat timing before selecting a take.
+
+**Repair** Give a short take more time with extra_seconds or revise the ending and fades. Compare in a new directory and keep the chosen mix separate from alternative takes.
+
+- [Mirli render API](https://github.com/mirli-ai/soundbox/blob/v0.10.0/docs/API-GENERATE.md) — Mirli generates the source WAV. Astrally prepares the edit copy.
 
 ## sync
 

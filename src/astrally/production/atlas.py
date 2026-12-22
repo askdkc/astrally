@@ -5,6 +5,8 @@ import math
 import numpy as np
 from PIL import Image
 
+from astrally.direct import mesh_scan
+
 from .volume import _visible, foreground
 
 
@@ -87,15 +89,21 @@ def bake(path, mesh, subject, panels, root, recipe, triangles, normals):
         def interpolate(values, weights=weights, ids=ids):
             return np.einsum("ij,ijk->ik", weights, values[ids])
 
-        n = interpolate(normals)
-        n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+        if settings.lights:
+            n = interpolate(normals)
+            n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
         votes = np.full((len(views), len(ids), 3), np.nan, np.float32)
         for vote, (proj, owner, mask, rgb, shade, glow, light) in zip(votes, views, strict=True):
-            u, v = np.floor(interpolate(proj) * 2).astype(int).T
-            inside = (u >= 0) & (v >= 0) & (u < owner.shape[1]) & (v < owner.shape[0])
-            u, v = u.clip(0, owner.shape[1] - 1), v.clip(0, owner.shape[0] - 1)
-            observed = inside & (owner[v, u] == face) & mask[v // 2, u // 2]
-            sample = (v[observed] // 2, u[observed] // 2)
+            projected = interpolate(proj)
+            visible = mesh_scan.visible_samples(projected, face, owner, mask)
+            if visible is not None:
+                observed, sample = visible
+            else:
+                u, v = np.floor(projected * 2).astype(int).T
+                inside = (u >= 0) & (v >= 0) & (u < owner.shape[1]) & (v < owner.shape[0])
+                u, v = u.clip(0, owner.shape[1] - 1), v.clip(0, owner.shape[0] - 1)
+                observed = inside & (owner[v, u] == face) & mask[v // 2, u // 2]
+                sample = (v[observed] // 2, u[observed] // 2)
             pigment = linear(rgb[sample])
             if glow is not None:
                 pigment -= linear(glow[sample])
@@ -113,7 +121,10 @@ def bake(path, mesh, subject, panels, root, recipe, triangles, normals):
         unseen = ~np.isfinite(votes[:, :, 0]).any(axis=0)
         missing += int(unseen.sum())
         votes[0, unseen] = interpolate(colors)[unseen]
-        base = np.nanmedian(votes, axis=0).clip(0, 1)
+        base = mesh_scan.median(votes)
+        if base is None:
+            base = np.nanmedian(votes, axis=0)
+        base = base.clip(0, 1)
         srgb = np.where(base <= 0.0031308, 12.92 * base, 1.055 * base ** (1 / 2.4) - 0.055)
         pixels[y[valid], x[valid]] = np.rint(255 * srgb).astype(np.uint8)
     Image.fromarray(pixels).save(path)

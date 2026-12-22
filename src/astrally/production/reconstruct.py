@@ -326,7 +326,10 @@ def _assembly(out, lock, setup, results, pin, state):
 
 
 def reconstruct(lock: Path, recipe: Path | None, out: Path):
+    from .gates import guard_work
+
     state = checked(lock)
+    guard_work(lock, out, stage=5, bindings={(5, "board"): sha256(lock)}, method="3d")
     out = out.absolute()
     if out.is_symlink():
         raise ValueError("Linked reconstruction output")

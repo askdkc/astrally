@@ -41,6 +41,7 @@ def load_maps(path):
         "height_mm",
         "normal_strength",
         "normal_y",
+        "lit_reference",
     }:
         raise ValueError("use astrally.surface-maps/1 with version, maps and optional controls")
     maps = raw.get("maps")
@@ -56,7 +57,12 @@ def load_maps(path):
         raise ValueError("normal_y must be opengl or directx")
     validated = {}
     pixels = 0
-    for kind, ref in maps.items():
+    inputs = dict(maps)
+    if "lit_reference" in raw:
+        if "base_color" not in maps:
+            raise ValueError("a lit reference needs a separate clean base_color")
+        inputs["lit_reference"] = raw["lit_reference"]
+    for kind, ref in inputs.items():
         if not isinstance(ref, dict) or set(ref) != {"file", "sha256"}:
             raise ValueError(f"texture {kind} needs file and sha256")
         p = catalog.resolve_path(path.parent, ref["file"], ref["sha256"]).resolve()
@@ -66,7 +72,8 @@ def load_maps(path):
                 raise ValueError(f"{kind}: expected a still PNG, JPEG or TIFF")
             if src.width < 4 or src.height < 4 or max(src.size) > 8192:
                 raise ValueError(f"{kind}: unusable map dimensions")
-            pixels += src.width * src.height
+            if kind != "lit_reference":
+                pixels += src.width * src.height
             if pixels > MAX_PIXELS:
                 raise ValueError("texture set exceeds total pixel budget")
             if kind == "normal" and src.mode not in ("RGB", "RGBA"):
@@ -76,10 +83,17 @@ def load_maps(path):
         validated[kind] = {
             "path": str(p),
             "sha256": ref["sha256"],
-            "intent": MAPS[kind],
+            "intent": MAPS.get(kind, "reference"),
             "size": dim,
         }
-    return {"maps": validated, "height_mm": height, "normal_strength": normal, "normal_y": normal_y}
+    checked = dict(maps=validated, height_mm=height, normal_strength=normal, normal_y=normal_y)
+    if lit := validated.pop("lit_reference", None):
+        if lit["size"] != validated["base_color"]["size"]:
+            raise ValueError("lit reference and base_color need matching dimensions")
+        if any(ref["sha256"] == lit["sha256"] for ref in validated.values()):
+            raise ValueError("do not bind the lit reference as a surface map")
+        checked["lit_reference"] = lit
+    return checked
 
 
 def apply(scene, obj, slot, matid, maps, out, uv, span, *, render=False, samples=24):
@@ -89,6 +103,7 @@ def apply(scene, obj, slot, matid, maps, out, uv, span, *, render=False, samples
         raise ValueError("an explicit object and UV layer name are required")
     if not 0 <= slot <= 255 or not 4 <= samples <= 128:
         raise ValueError("invalid mesh slot or sample budget")
+    maps_sha = sha256(maps)
     checked = load_maps(maps)
     recipe = materials.recipe(catalog.get(matid), uv_span=span, uv_map=uv)
     if "thread_mask" in checked["maps"] and recipe["parameters"]["weave"] != "brocade":
@@ -101,7 +116,7 @@ def apply(scene, obj, slot, matid, maps, out, uv, span, *, render=False, samples
         "object": obj,
         "slot": slot,
         "recipe": recipe,
-        "texture_set_sha256": sha256(maps),
+        "texture_set_sha256": maps_sha,
         "textures": checked,
         "render": render,
         "samples": samples,
@@ -124,11 +139,18 @@ def apply(scene, obj, slot, matid, maps, out, uv, span, *, render=False, samples
         proc = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, timeout=150)
     if proc.returncode:
         raise RuntimeError(f"texture material failed; see {out / 'blender.log'}")
-    if sha256(scene) != source_sha or any(
-        sha256(Path(e["path"])) != e["sha256"] for e in checked["maps"].values()
+    sources = list(checked["maps"].values())
+    if "lit_reference" in checked:
+        sources.append(checked["lit_reference"])
+    if (
+        sha256(scene) != source_sha
+        or sha256(maps) != maps_sha
+        or any(sha256(Path(e["path"])) != e["sha256"] for e in sources)
     ):
         raise RuntimeError("source scene or textures changed during the build")
     data = read_json(out / "manifest.json")
+    if "lit_reference" in checked:
+        data["lit_reference_sha256"] = checked["lit_reference"]["sha256"]
     data["blend_sha256"] = sha256(out / "textured.blend")
     if render:
         if not data["devices"]:

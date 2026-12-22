@@ -201,8 +201,21 @@ class Upscaler:
                 values = values[:, :, None]
 
         output.parent.mkdir(parents=True, exist_ok=True)
+        plain_rgb = not (profile or alpha or grey)
+        resize_backend = "none" if result.shape[:2] == target[::-1] else "pillow"
+        if (
+            plain_rgb
+            and target[0] * target[1] >= 262144
+            and result.shape[:2] == (2 * target[1], 2 * target[0])
+        ):
+            from astrally.direct.manga import half_rgb
+
+            reduced = half_rgb(result)
+            if reduced is not None:
+                result = reduced
+                resize_backend = "lispect"
         with tempfile.NamedTemporaryFile(dir=output.parent) as file:
-            if not (profile or alpha or grey) and result.shape[:2] == target[::-1]:
+            if plain_rgb and result.shape[:2] == target[::-1]:
                 write_rgb(file, result)
             else:
                 final = _resize(result, target, grey)
@@ -210,7 +223,10 @@ class Upscaler:
                     opacity = mask.resize(target, Image.Resampling.BICUBIC)
                     final = Image.merge("La" if grey else "RGBa", (*final.split(), opacity))
                     final = final.convert("LA" if grey else "RGBA")
-                final.save(file, format="PNG", compress_level=1, icc_profile=profile)
+                if plain_rgb and final.mode == "RGB" and target[0] * target[1] >= 262144:
+                    write_rgb(file, np.asarray(final))
+                else:
+                    final.save(file, format="PNG", compress_level=1, icc_profile=profile)
             file.flush()
             with Image.open(file.name) as check:
                 if check.size != target:
@@ -225,6 +241,7 @@ class Upscaler:
             "passes": passes,
             "pass_devices": devices,
             "orientation": orientation,
+            "final_resize": resize_backend,
             "native_detail": False,
             "inference_ms": round(inference * 1000, 3),
             "total_ms": round((perf_counter() - start) * 1000, 3),

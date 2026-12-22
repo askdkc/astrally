@@ -1,17 +1,26 @@
 include pyproject.toml
 recursive-include src/astrally *.py *.pyi
-recursive-include src/astrally/direct *.html *.mm *.metal *.cpp
+recursive-include src/astrally/direct *.html *.mm *.metal *.cpp *.c *.lisp
 recursive-include src/astrally/production *.html *.cpp CMakeLists.txt
 recursive-include src/astrally/scripts *.py *.m *.metal
 recursive-include tests *.py *.smt2
 recursive-include examples *.yaml
 recursive-include src/astrally/face/templates/data *.blend *.json
+include src/astrally/face/avatar.html
+include src/astrally/face/landmarks.m
+include src/astrally/face/splat.cpp
+include src/astrally/face/splat.html
+include src/astrally/face/performance.js
+include src/astrally/face/humanoit.mjs
+recursive-include src/astrally/face/data *.npz
+include src/astrally/face/actor.metal
+include src/astrally/face/adjoint.metal
 include LICENSE
 include README.md
 include CHANGELOG.md
 include CONTRIBUTING.md
 recursive-include src/astrally/surface/data *.json *.png *.svg
-recursive-include src/astrally/surface *.mm *.metal
+recursive-include src/astrally/surface *.mm *.metal *.lisp *.c
 recursive-include src/astrally/procedural *.html
 recursive-include examples/procedural *.json *.sculta
 recursive-include examples/world *.json *.jpg

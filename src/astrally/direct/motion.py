@@ -226,6 +226,9 @@ def _render(
 def command(args: argparse.Namespace) -> Data:
     if args.out.exists() or args.out.is_symlink():
         raise FileExistsError("Use a new take directory")
+    from astrally.production.gates import guard_work
+
+    guard_work(args.recipe, args.out, stage=8, method="2d")
     digest = sha256(args.recipe)
     rig = Rig.model_validate(read_json(args.recipe))
     dialogue = {}

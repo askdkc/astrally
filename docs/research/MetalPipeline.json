@@ -1,0 +1,232 @@
+{
+  "date": "2026-12-21",
+  "hardware": "Apple M6, 32 GiB",
+  "fixture": "SkyChime Mirror Court",
+  "size": [
+    1920,
+    1080
+  ],
+  "frames": 380,
+  "source": "edd8aa090f1a4e950fa09ce0d40ed980918e98b6c9f136e372d296193d7f8289",
+  "recipe": "80b2db1e8780552c2ee7d09c04394d8b87fb87f479c31906afce3658acdbe6dc",
+  "fps": 24,
+  "samples": 760000,
+  "full_runs_per_condition": 1,
+  "full": {
+    "before": {
+      "pins": 0.2573939999565482,
+      "shoot.py": 39.16786937502911,
+      "source/expose.py": 9.542193125002086,
+      "assemble": 0.03698016703128815,
+      "source_ending": 3.4724364999565296,
+      "wall": 101.69444195798133,
+      "render": 13.315225375001319,
+      "encode": 23.62594050000189,
+      "verify": 12.162416083039716,
+      "encoded": "53595753ae6eaf1aaff1f203ac77dc98c55cf176b658d4fe01d41350e052202d",
+      "matched_outputs": 766
+    },
+    "fixed": {
+      "pins": 0.2780690409708768,
+      "shoot.py": 35.81536133401096,
+      "source/expose.py": 7.8473370829597116,
+      "assemble": 0.04069937497843057,
+      "source_ending": 3.6659656669944525,
+      "wall": 89.1463997910032,
+      "render": 13.957845249969978,
+      "encode": 20.713273375004064,
+      "verify": 6.712537541985512,
+      "encoded": "53595753ae6eaf1aaff1f203ac77dc98c55cf176b658d4fe01d41350e052202d",
+      "matched_outputs": 766
+    },
+    "final": {
+      "pins": 0.18407383398152888,
+      "shoot.py": 32.68081099999836,
+      "source/expose.py": 8.110978750046343,
+      "assemble": 0.042448957974556834,
+      "source_ending": 3.689027458021883,
+      "wall": 82.78469058399787,
+      "render": 13.176107084029354,
+      "encode": 18.59691954200389,
+      "verify": 6.188452334026806,
+      "encoded": "53595753ae6eaf1aaff1f203ac77dc98c55cf176b658d4fe01d41350e052202d",
+      "matched_outputs": 766
+    }
+  },
+  "gpu": {
+    "rim": {
+      "dispatches": 400,
+      "median_gpu_ms": 2.346812514588237
+    },
+    "depth": {
+      "dispatches": 200,
+      "median_gpu_ms": 0.5052500055171549
+    },
+    "preencode_display_sha256": "c7b6475bd90028ac40b2e5bcda554341ecda6171cf13d4ff5cf9316a8b1dc632"
+  },
+  "excerpt_156_179": {
+    "seconds": {
+      "old": [
+        4.733532084035687,
+        4.095886417955626,
+        4.076665874978062,
+        4.470323832996655,
+        4.545456416963134
+      ],
+      "new": [
+        3.1247208319837227,
+        3.1040838329936378,
+        3.1324510000413284,
+        3.3405717089772224,
+        3.4071097500273027
+      ]
+    },
+    "medians": {
+      "old": 4.470323832996655,
+      "new": 3.1324510000413284
+    },
+    "speedup": 1.4271009611763044,
+    "old_median_by_stage": {
+      "render": 1.0374484580243006,
+      "encode": 2.051572250027675,
+      "verify": 1.062540208979044
+    },
+    "new_median_by_stage": {
+      "render": 0.9769077089731582,
+      "encode": 1.5512240420212038,
+      "verify": 0.621069582994096
+    }
+  },
+  "standard_quality": {
+    "bytes": 54965397,
+    "codec": "h264",
+    "frames": 380,
+    "fps": "24",
+    "pixel": "yuv420p",
+    "profile": "High",
+    "audio": "aac",
+    "samples": 760000,
+    "padding": 0,
+    "sha256": "53595753ae6eaf1aaff1f203ac77dc98c55cf176b658d4fe01d41350e052202d",
+    "quality": {
+      "frames": 380,
+      "rgb_mse": 0.0001605168064616859,
+      "rgb_psnr_db": 37.944794892936955,
+      "worst_frame": 199,
+      "temporal_mse": 0.00027329143387524514,
+      "worst_change_end": 156
+    },
+    "comparison": {
+      "sha256": "53595753ae6eaf1aaff1f203ac77dc98c55cf176b658d4fe01d41350e052202d",
+      "source": {
+        "file": "../sky-duet/R29.mp4",
+        "sha256": "edd8aa090f1a4e950fa09ce0d40ed980918e98b6c9f136e372d296193d7f8289"
+      },
+      "decoded_count": 380,
+      "worst_unfaded": {
+        "frame": 146,
+        "source": 2496,
+        "source_ssim": 0.9679744142242444,
+        "fade": false,
+        "rgb_change": 19.572865869341562,
+        "mean": 146.73302469135803
+      },
+      "below_95": [
+        365,
+        366,
+        367,
+        368,
+        369,
+        370,
+        371,
+        372,
+        373,
+        374,
+        375,
+        376,
+        377,
+        378,
+        379
+      ],
+      "black": [
+        379
+      ],
+      "repeat": [],
+      "audio_offsets_samples": [
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "rgb12": {
+    "codec": "hevc",
+    "frames": 380,
+    "fps": "24",
+    "pixel": "gbrp12le",
+    "profile": "Rext",
+    "audio": "pcm_s24le",
+    "samples": 760000,
+    "padding": 0,
+    "sha256": "8c74c4fb2d5f71142234bc10f24413489cef25860e7627defb919ee123338fab",
+    "quality": {
+      "frames": 380,
+      "rgb_mse": 8.86856065593913e-09,
+      "peak_rgb_error_16bit": 15,
+      "rgb_psnr_db": 80.52146859300903,
+      "worst_frame": 376,
+      "temporal_mse": 1.0260060887145612e-08,
+      "worst_change_end": 379
+    },
+    "bytes": 2752812974,
+    "encode_checked_seconds": 95.30359687499003,
+    "original_comparison": {
+      "sha256": "8c74c4fb2d5f71142234bc10f24413489cef25860e7627defb919ee123338fab",
+      "source": {
+        "file": "../sky-duet/R29.mp4",
+        "sha256": "edd8aa090f1a4e950fa09ce0d40ed980918e98b6c9f136e372d296193d7f8289"
+      },
+      "decoded_count": 380,
+      "worst_unfaded": {
+        "frame": 145,
+        "source": 2495,
+        "source_ssim": 0.9667022689147222,
+        "fade": false,
+        "rgb_change": 22.214279835390947,
+        "mean": 147.05831983024692
+      },
+      "below_95": [
+        366,
+        367,
+        368,
+        369,
+        370,
+        371,
+        372,
+        373,
+        374,
+        375,
+        376,
+        377,
+        378,
+        379
+      ],
+      "black": [
+        379
+      ],
+      "repeat": [],
+      "audio_offsets_samples": [
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "attempts_excluded": [
+    "incomplete first encode",
+    "different encoded SHA-256 during cold LUT initialization"
+  ],
+  "tests": "346 passed, 6 deselected in 20.39s"
+}

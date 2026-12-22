@@ -1,8 +1,28 @@
-# JAPANIMATION 顔と髪のライブラリ
+# JAPANIMATION キャラクター設定資料
 
-Blender 5.3.1 で作成した頭部10体。StudioHead/1、revision 1.1.2。全点が美術確認用の候補で、作品への採用は未承認。
+人物ごとに、横顔、後ろ姿、笑顔を同じ人物として再現できる資料を作る。
+[全８シートの仕様書](../../docs/assets/japanimation/character-production-reference-pack.pdf)と
+[記入用の設定指示書](../../.agents/skills/japanimation-workflow/references/character-modeling.md)を使う。
 
-![同条件で撮影した10体](index.jpg)
+## J02 Shino の作例
+
+一枚目では、横から見た鼻先と顎の位置、後ろ髪の長さ、シャツの裾とスカートの重なりを追う。
+
+![J02 Shino の全身と頭部の向き、目、口形、手、靴](../../docs/assets/japanimation/shino-turnaround.webp)
+
+二枚目では、眉とまぶたの動き、髪の束の分け方、影を増やしたときの色の変化を比べる。
+
+![J02 Shino の表情、顔の基準線、髪と体の構造、配色と陰影](../../docs/assets/japanimation/shino-expression.webp)
+
+この２枚は構成の見本。全身は４方向、頭部は水平４方向と上下２方向、表情は８種。
+制作には全身と頭部の各８方向、表情12種以上、変形と動画の検証などを補う。
+身長155 cm・6.5頭身は作例の表記。目盛りとの整合や色票の値は、採寸や色指定に使う前に原資料と照合する。
+同じIDの下記モデルを撮影した画像ではない。
+
+## 旧版の頭部モデルと検査記録
+
+Blender 5.3.1 で作成した頭部10体。StudioHead/1、revision 1.1.2。
+全点が未承認。比較と既存作業の再現用に保存し、新しい人物の設定画には使わない。
 
 [髪型Bの一覧](alternate.jpg) ・ [髪を外し、肌と瞳を同色にした比較](common.jpg) ・ [動作の抜き出し](playback.jpg) ・ [編集手順](../../.agents/skills/japanimation-workflow/references/face-library.md) ・ [参考資料と採寸表](../../.agents/skills/japanimation-workflow/references/face-references.md)
 

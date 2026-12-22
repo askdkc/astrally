@@ -83,8 +83,11 @@ The interactive `astrally` command asks when it first needs Blender.
 Enter stops for setup and leaves the question open. Choosing installed or skip
 saves `installed` or `skip` in `$XDG_CONFIG_HOME/astrally/blender-mcp` (default
 `~/.config/astrally/blender-mcp`). Remove that preference to ask again. It records
-the user's choice only. The CLI never installs or connects to MCP. JSON, quiet
-and noninteractive runs leave stdin and the preference alone. For agent-driven
+the user's choice only. The CLI never installs a bridge. With `installed`,
+[create-3d](3D-CREATION-WORKFLOW.md) checks JSON recipes over Astrally MCP and
+reopens staged drafts through Rust Blender MCP. Use `--require-mcp` to require
+these checks in automation. JSON, quiet and noninteractive runs leave stdin
+and the preference alone. For agent-driven
 production, ask in chat if the choice is still open.
 
 ### Live Blender sessions
@@ -219,6 +222,11 @@ under grazing light, review its users and overrides under that lighting
 and the shot lighting. Preserve intentional differences in finish.
 
 ## Camera motion and depth
+
+For character and prop shots use the [per-part motion checks](PartMotion.md).
+Keep face landmarks, articulated arm lengths and the hand-to-prop transform
+in world space. Compare the camera-only projection with the acting-only pass
+and the composite. Protect the original drawing when only the motion fails.
 
 Use the [Blender camera request](CameraRequest.md) to collect artwork, timing
 and shot direction. The [movie workflow](MovieWorkflow.md) shows an aerial

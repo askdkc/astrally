@@ -92,6 +92,39 @@ def test_character_modeling_starts_with_the_complete_sheet_and_follows_the_video
         assert "character-modeling" in search(FOLDER, cue)["scenes"]
 
 
+@pytest.mark.parametrize(
+    "query", ["character making", "head studies", "キャラ資料パック", "頭部８方向"]
+)
+def test_character_pack_discovery(query):
+    hits = search(FOLDER, query)
+    assert "model-sheet" in hits["techniques"]
+    assert "character-modeling" in hits["scenes"]
+
+
+def test_character_pack_scope_and_mixed_plans():
+    _, pack = lookup(FOLDER, ids=["model-sheet"])
+    _, faces = lookup(FOLDER, ids=["face-library"])
+    _, mixed = lookup(FOLDER, ids=["model-sheet", "face-library", "character-modeling", "talk"])
+    assert faces == pack
+    assert set(pack) == {"template", "character_pack"}
+    assert mixed["template"].startswith(pack["template"])
+    assert "カット作業票" in mixed["template"] and "カット作業票" not in pack["template"]
+    assert re.findall(r"^## Sheet (\d+)", mixed["template"], re.M) == [
+        f"{i:02}" for i in range(1, 9)
+    ]
+    assert "character_pack" not in lookup(FOLDER, ids=["talk"])[1]
+
+
+def test_incomplete_character_form_cannot_be_handed_off(tmp_path):
+    from astrally.docs.japanimation import character_sheet
+
+    form = (FOLDER / "character-modeling.md").read_text(encoding="utf-8")
+    for damaged in ("", form.replace("## Sheet 07", "## Sheet 02")):
+        (tmp_path / "character-modeling.md").write_text(damaged, encoding="utf-8")
+        with pytest.raises(ValueError, match="全８シート"):
+            character_sheet(tmp_path)
+
+
 def test_character_generation_hands_off_the_full_prompt_once():
     prompt = (FOLDER / "character-prompt.md").read_text(encoding="utf-8")
     assert re.findall(r"^■ Phase (\d+)", prompt, re.M) == [str(i) for i in range(1, 15)]
@@ -319,3 +352,13 @@ def test_paper_flipping_does_not_route_to_shadows():
     for text in ("紙パラ", "パララックス", "パラメトリック"):
         assert "double" not in search(FOLDER, text)["scenes"]
     assert "double" in search(FOLDER, "パラ掛け")["scenes"]
+
+
+def test_scene_plan_selects_only_requested_production_prompts():
+    result = cli("--plan", "lens-mv", "talk", "catch", "lens-mv")
+    assert result.returncode == 0, result.stderr
+    prompts = json.loads(result.stdout)["shot_prompts"]
+    assert list(prompts) == ["lens-mv", "talk", "catch"]
+    assert "設定画" in prompts["lens-mv"]["生成指示"]
+    assert "接触" in prompts["catch"]["目視検査"]
+    assert "音声" in prompts["talk"]["必要資料"]

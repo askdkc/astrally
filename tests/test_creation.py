@@ -22,6 +22,8 @@ def test_plan_without_tools(tmp_path, monkeypatch):
     args = [sys.executable, "-m", "astrally.cli", "--json", "create-3d", str(spec), "--plan"]
     plan = json.loads(subprocess.check_output(args, text=True))
     assert plan["finish"] == "Blender"
+    assert "OKLCH" in plan["color_quality"]["palette"]
+    assert "Non-Color" in plan["color_quality"]["surface"]
     assert {k for k, v in plan["parts"].items() if v["geometry"] == "Sculta"} == {
         "mechanical",
         "architecture",
@@ -162,3 +164,50 @@ assert len(items[0].instance_collection.objects) == 2
         assemble(recipe, tmp_path, failed, None, 60)
     assert not failed.exists() and not list(tmp_path.glob(".astrally-*.blend"))
     assert sha256(master) == before
+
+
+def test_unimate_keeps_blender_ownership_and_other_handoffs():
+    parts = {
+        "actor": {"kind": "character", "authoring": "humanoit", "performance": "unimate"},
+        "wings": {"kind": "rig", "performance": "unimate"},
+        "plain": {"kind": "rig"},
+    }
+    result = creation.plan(Creation(version="astrally.creation/1", parts=parts))["parts"]
+    assert result["actor"]["handoff"]["authoring"] == "Humanoit"
+    assert "performance" not in result["plain"]
+    for name in ("actor", "wings"):
+        assert result[name]["geometry"] == "Blender"
+        motion = result[name]["performance"]
+        assert motion["source"] == "UniMate"
+        assert motion["released_weights"] == "CC BY-NC 4.0"
+        assert motion["status"] == "review_required"
+        assert any("unimate-check" in step for step in motion["steps"])
+
+
+def test_humanoit_and_performance_handoff_is_operational_plan():
+    recipe = Creation(version="astrally.creation/1", parts={
+        "actor": {"kind": "character", "authoring": "humanoit"},
+        "hands": {"kind": "rig", "authoring": "humanoit-hands"},
+        "expressions": {"kind": "face", "performance": "dialogue-cues"},
+        "plain": {"kind": "face"},
+    })
+    report = creation.plan(recipe)["parts"]
+    assert "GLB" in report["actor"]["handoff"]["transfer"]
+    assert report["actor"]["geometry"] == "Blender"
+    assert report["actor"]["handoff"]["status"] == "review_required"
+    assert report["hands"]["handoff"]["tool"] == "astrally humanoit"
+    assert "sound" in report["expressions"]["performance"]["separate_channels"]
+    assert "performance" not in report["plain"]
+
+
+@pytest.mark.parametrize("row", [
+    {"kind": "architecture", "authoring": "humanoit"},
+    {"kind": "cloth", "authoring": "humanoit-hands"},
+    {"kind": "prop", "performance": "dialogue-cues"},
+    {"kind": "face", "performance": "unimate"},
+    {"kind": "prop", "performance": "unimate"},
+    {"kind": "shot", "performance": "unimate"},
+])
+def test_component_handoffs_reject_incompatible_routes(row):
+    with pytest.raises(ValueError):
+        Component(**row)

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "astrally"
-version = "0.8.0"
+version = "0.9.0"
 description = "Astrally CG Production"
 readme = "README.md"
 license = {text = "MIT"}
@@ -32,13 +32,18 @@ dependencies = [
     "pyyaml>=6.0",
     "click>=8.1",
     "pydantic>=2.0",
+    "cryptography>=41",
     "rich>=13.0",
 ]
 
 [project.optional-dependencies]
 mcp = ["mcp>=1.20,<2"]
+materialx = ["MaterialX>=1.39.6,<1.40"]
 mlx = ["mlx>=0.32.5; sys_platform == 'darwin' and platform_machine == 'arm64'"]
 motion = ["opencv-python-headless>=4.8"]
+face-train = ["opencv-python-headless>=4.8", "pycolmap>=4.2,<5"]
+face-actor = ["mcp>=1.20,<2", "opencv-python-headless>=4.8", "onnxruntime>=1.20", "safetensors>=0.4", "pocketsphinx>=5.0", "mlx>=0.32.5; sys_platform == 'darwin' and platform_machine == 'arm64'"]
+manga = ["torch>=2.8", "transformers>=4.50,<5", "onnxruntime>=1.20", "opencv-python-headless>=4.8"]
 finish = [
     "opencv-python-headless>=4.8",
     "opentimelineio>=0.17,<0.19",
@@ -70,19 +75,21 @@ documentation = "https://github.com/askdkc/astrally#readme"
 
 [tool.setuptools.package-data]
 "astrally.docs" = ["skills.txt"]
+"astrally.finish" = ["crop.lisp", "crop_bridge.c"]
 "astrally.scripts" = ["*.m", "*.metal"]
 "astrally.procedural" = ["*.html"]
 "astrally.harness" = ["*.html"]
-"astrally.direct" = ["*.html", "*.mm", "*.metal", "*.cpp"]
+"astrally.direct" = ["*.html", "*.mm", "*.metal", "*.cpp", "*.c", "*.lisp"]
 "astrally.production" = ["*.html", "*.cpp", "CMakeLists.txt", "data/eye-catalog-v1.json", "data/eye-traces-v1.json"]
 "astrally.eyes" = ["data/*.json"]
+"astrally.face" = ["avatar.html", "landmarks.m", "splat.cpp", "splat.html", "performance.js", "data/*.npz", "*.metal", "humanoit.mjs"]
 "astrally.hair" = [
     "data/Hair-Fur/*.md", "data/Hair-Fur/*.txt", "data/Hair-Fur/*.jpg",
     "data/Hair-Fur/*/*.blend", "data/Hair-Fur/licenses/*.txt",
 ]
 "astrally.face.templates" = ["data/*.blend", "data/*.json"]
 "astrally.master" = ["data/*/asset.json", "data/*/master.blend"]
-"astrally.surface" = ["data/*.json", "data/samples/*/*", "*.mm", "*.metal"]
+"astrally.surface" = ["data/*.json", "data/samples/*/*", "*.mm", "*.metal", "*.lisp", "*.c"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

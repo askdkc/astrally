@@ -52,14 +52,17 @@ def cycles_backend(device: str = "auto", env: dict[str, str] | None = None) -> s
 
 def require_blender_access() -> None:
     """Check the launching process, independent of any child environment overrides."""
-    # Even CPU renders can initialize Cocoa through Blender's offscreen GPU context.
-    # Arbitrary scripts can render without the caller setting render=True.
-    if sys.platform == "darwin" and os.environ.get("CODEX_SANDBOX") == "seatbelt":
-        raise PermissionError(
-            "Blender was not started. The macOS Codex sandbox can block WindowServer "
-            "and LaunchServices. Run this job outside the sandbox with approval "
-            "(require_escalated), including for background CPU renders."
-        )
+    if sys.platform == "darwin":
+        from runpy import run_path
+
+        from astrally.docs.production import production_root
+
+        try:
+            guard = production_root() / ".agents/skills/blender-core/scripts/_macos_preflight.py"
+            require = run_path(str(guard))["require_blender_access"]
+        except (OSError, KeyError) as exc:
+            raise PermissionError("Blender was not started: macOS graphics preflight is missing") from exc
+        require()
 
 
 def blender_worker(

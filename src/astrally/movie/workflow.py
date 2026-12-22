@@ -303,7 +303,7 @@ class Movie:
             return release(self, report, verify_only=verify_only)
         if report is not None:
             raise ValueError("Set profile to release before submitting a release review")
-        return self.cut(verify_only=verify_only)
+        return {**self.cut(verify_only=verify_only), "certified": False, "technical_only": True}
 
     def cut(self, *, verify_only: bool) -> dict[str, Any]:
         """A technical movie or a review-only cut, depending on the project profile."""

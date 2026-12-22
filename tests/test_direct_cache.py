@@ -39,3 +39,17 @@ def test_compile_cache_hits_invalidations_and_private_fallback(tmp_path, monkeyp
     with host_cache.compiled_host("character") as private:
         assert not private.is_relative_to(cache)
     assert not private.exists() and len(builds) == 4
+
+
+def test_macos_readonly_home_uses_only_private_temp(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    home.write_text("not writable as a directory")
+    temp = tmp_path / "temp"
+    temp.mkdir(mode=0o700)
+    monkeypatch.delenv("ASTRALLY_METAL_HOME", raising=False)
+    monkeypatch.setattr(host_cache.sys, "platform", "darwin")
+    monkeypatch.setattr(Path, "home", lambda: home)
+    monkeypatch.setattr(host_cache, "gettempdir", lambda: str(temp))
+    assert host_cache._private_cache() == temp.resolve() / "astrally-native" / "direct"
+    temp.chmod(0o777)
+    assert host_cache._private_cache() is None

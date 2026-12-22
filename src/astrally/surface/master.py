@@ -292,6 +292,50 @@ def load(path: Path) -> Master:
     return master
 
 
+def _validate_mtlx(xml: bytes, shader_name: str, material_name: str) -> dict:
+    try:
+        import MaterialX
+    except ModuleNotFoundError as exc:
+        if exc.name == "MaterialX":
+            return {"validated": False, "reason": "Install astrally[materialx]"}
+        raise
+
+    try:
+        library = MaterialX.createDocument()
+        MaterialX.loadLibraries(
+            MaterialX.getDefaultDataLibraryFolders(), MaterialX.getDefaultDataSearchPath(), library
+        )
+        doc = MaterialX.createDocument()
+        doc.setDataLibrary(library)
+        MaterialX.readFromXmlString(doc, xml.decode("utf-8"))
+        valid, message = doc.validate()
+        if not valid:
+            raise ValueError(f"Invalid MaterialX document: {message}")
+        shader = doc.getNode(shader_name)
+        material = doc.getNode(material_name)
+        if (
+            not shader
+            or not shader.getNodeDef()
+            or not material
+            or not material.getNodeDef()
+            or material.getConnectedNode("surfaceshader") != shader
+        ):
+            raise ValueError("Unresolved MaterialX surface or OpenPBR connection")
+        definition = shader.getNodeDef()
+        for port in shader.getInputs():
+            target = definition.getActiveInput(port.getName())
+            if not target or target.getType() != port.getType() or port.getValue() is None:
+                raise ValueError(f"Invalid OpenPBR input: {port.getName()}")
+        return dict(
+            validated=True,
+            version=MaterialX.__version__,
+            nodedef=definition.getName(),
+            openpbr_version=definition.getVersionString(),
+        )
+    except RuntimeError as exc:
+        raise ValueError(f"MaterialX validation failed: {exc}") from exc
+
+
 def export_mtlx(master: Master, out: Path):
     """Export only constant OpenPBR inputs. No implicit graph or simulation conversion."""
     root = ET.Element("materialx", version="1.39", colorspace="lin_rec709")
@@ -321,10 +365,13 @@ def export_mtlx(master: Master, out: Path):
     material = ET.SubElement(root, "surfacematerial", name=f"M_{master.id}", type="material")
     ET.SubElement(material, "input", name="surfaceshader", type="surfaceshader", nodename=name)
     ET.indent(root)
+    xml = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+    validation = _validate_mtlx(xml, name, f"M_{master.id}")
     with out.open("xb") as stream:
-        ET.ElementTree(root).write(stream, encoding="utf-8", xml_declaration=True)
+        stream.write(xml)
     return {
         **master.report(),
+        "materialx": validation,
         "approximation": "OpenPBR constants only, other inputs use renderer defaults",
         "mapped": mapped,
         "unmapped": [k for k, p in master.properties() if k not in mapped and p.value is not None],

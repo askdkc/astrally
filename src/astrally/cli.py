@@ -44,6 +44,12 @@ def _a11y_from_args(args: argparse.Namespace) -> CLIOptions:
     )
 
 
+def cmd_verify(args: argparse.Namespace) -> int:
+    from astrally.direct.verify import command
+
+    return command(args)
+
+
 def cmd_build(args: argparse.Namespace) -> int:
     """Build a character from a spec file or preset."""
     if args.spec and Path(args.spec).suffix.lower() == ".sculta":
@@ -105,6 +111,14 @@ def cmd_build(args: argparse.Namespace) -> int:
                 print("Force-over-budget enabled")
         return 0
 
+    if args.spec:
+        from astrally.production.gates import guard_work
+
+        try:
+            guard_work(Path(args.spec), Path(args.out), stage=5, method="3d")
+        except (ValueError, OSError) as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
     limit = args.max_tex or (0 if args.force_over_budget else budget.max_texture_resolution)
     # Native generators check the actual mesh in Blender.
     native = base in ("builtin", "portrait")
@@ -586,6 +600,15 @@ def main() -> int:
     )
     list_presets_parser.set_defaults(func=cmd_list_presets)
 
+    verify = subparsers.add_parser("verify", help="Check every display sample of an event plan")
+    verify.add_argument("plan", type=Path, help="JSON plan for direct review-events")
+    verify.add_argument("--trace", type=Path, help="Also check a complete JSONL sample trace")
+    verify.add_argument("--review", type=Path, help="Also check a saved review-events report.json")
+    verify.add_argument("--out", type=Path, help="New directory for evidence and Lispect source")
+    verify.add_argument("--lispect", nargs="?", const="lispect", metavar="EXE",
+                        help="Require a Lispect proof using EXE or lispect on PATH")
+    verify.set_defaults(func=cmd_verify)
+
     # verify-rig
     verify_rig_parser = subparsers.add_parser(
         "verify-rig",
@@ -621,6 +644,8 @@ def main() -> int:
     docs_parser = subparsers.add_parser("docs", help="Read production guides or generate docs")
     docs_sub = docs_parser.add_subparsers(dest="docs_command", help="Documentation commands")
     register_production_docs(docs_sub)
+    from astrally.docs.shot_lighting import register as register_shot_lighting
+    register_shot_lighting(docs_sub)
     docs_gen = docs_sub.add_parser("generate", help="Generate all documentation files")
     docs_gen.add_argument(
         "--output", "-o", default="docs", help="Output directory for generated docs"
@@ -633,30 +658,56 @@ def main() -> int:
 
     from astrally.catalog import register as register_catalog
     from astrally.costume.cli import register as register_costume
+    from astrally.costume.threadfit import register as register_threadfit
     from astrally.creation import register as register_creation
     from astrally.detail.cli import register as register_detail
     from astrally.direct.cli import register as register_direct
     from astrally.eyes.cli import register as register_eyes
+    from astrally.face.actor import register as register_actor
+    from astrally.face.avatar import register as register_face_avatar
     from astrally.face.templates.cli import register as register_faces
+    from astrally.face.train import register as register_face_train
+    from astrally.face.workflow import register as register_face_workflow
     from astrally.finish.cli import register as register_finish
+    from astrally.hand.cli import register as register_hand
     from astrally.harness.cli import register as register_world
+    from astrally.humanoit import register as register_humanoit
+    from astrally.manga.cli import register as register_manga
     from astrally.master.cli import register as register_master
     from astrally.model import register as register_model
+    from astrally.music import register as register_music
     from astrally.production.board import register as register_board
     from astrally.production.catalog_eyes import register as register_eye_catalog
+    from astrally.production.gates import register as register_gates
+    from astrally.production.output_check import register as register_output_check
     from astrally.production.upscale import register as register_upscale
     from astrally.surface.cli import register as register_surface
+    from astrally.tooncrafter import register as register_tooncrafter
+    from astrally.unimate import register as register_unimate
 
     register_creation(subparsers)
     register_model(subparsers)
+    register_music(subparsers)
     register_world(subparsers)
+    register_humanoit(subparsers)
+    register_tooncrafter(subparsers)
+    register_unimate(subparsers)
+    register_hand(subparsers)
     register_catalog(subparsers)
     register_surface(subparsers)
     register_board(subparsers)
+    register_gates(subparsers)
+    register_output_check(subparsers)
     register_upscale(subparsers)
     register_eye_catalog(subparsers)
     register_costume(subparsers)
+    register_threadfit(subparsers)
     register_faces(subparsers)
+    register_actor(subparsers)
+    register_face_avatar(subparsers)
+    register_face_train(subparsers)
+    register_face_workflow(subparsers)
+    register_manga(subparsers)
     register_master(subparsers)
     register_detail(subparsers)
     register_direct(subparsers)

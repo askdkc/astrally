@@ -8,6 +8,7 @@ import numpy as np
 from numpy.typing import NDArray
 from PIL import Image
 
+from astrally.direct import edge_metal, review_pixels
 from astrally.scripts.compute import dispatch
 
 from . import opencv_accel
@@ -46,8 +47,16 @@ def _mean_distance(source: _Mask, target: _Mask, *, device: str = "auto") -> flo
     if not len(indices):
         return 0.0
     h, w = target.shape
+    use_gpu = target.size < 2**31 and (
+        device == "metal" or (device == "auto" and target.size >= 65536)
+    )
+    # Large batches can skip the radius-16 search entirely for compact targets.
+    if use_gpu and len(indices) >= 4096:
+        exact = edge_metal.distances(target, indices, device=device)
+        if exact is not None:
+            return _mean_sqrt(exact, source)
     hits = None
-    if target.size < 2**31 and (device == "metal" or (device == "auto" and target.size >= 65536)):
+    if use_gpu:
         hits = dispatch(
             "nearest_edge",
             target,
@@ -65,17 +74,26 @@ def _mean_distance(source: _Mask, target: _Mask, *, device: str = "auto") -> flo
         missing = hits == 65535
         if missing.any():
             pending = indices[missing]
-            exact = opencv_accel.distances(target, pending)
+            exact = edge_metal.distances(target, pending, device=device)
+            if exact is None:
+                exact = opencv_accel.distances(target, pending)
             distances[missing] = _distances(target, pending) if exact is None else exact
 
+    return _mean_sqrt(distances, source)
+
+
+def _mean_sqrt(distances, source):
     # Keep the original reduction order for pinned comparison receipts.
     total = 0.0
-    for start in range(0, len(indices), 1024):
+    for start in range(0, len(distances), 1024):
         total += float(np.sqrt(distances[start : start + 1024]).sum())
     return total / np.count_nonzero(source)
 
 
 def _distances(target, indices):
+    exact = review_pixels.distances(target, indices)
+    if exact is not None:
+        return exact
     y, x = np.divmod(indices, target.shape[1])
 
     # Find the nearest target on each row from the left and right. An empty

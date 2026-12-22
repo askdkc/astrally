@@ -8,6 +8,7 @@ from astrally.movie.project import read_json, sha256
 
 from .backends import Data
 from .rife import _png
+from .temporal_parts import scanner
 
 
 def measure(folder: Path) -> Data:
@@ -55,15 +56,16 @@ def measure(folder: Path) -> Data:
                 or flow.shape != (*gray.shape, 2)
             ):
                 raise ValueError(f"Invalid history at {frame}")
+        if previous is None:
+            part_stats = scanner(gray.size * len(ids) * len(frames))
+        stats = part_stats(ids, obj, rgba, prior, old)
         for name, index in ids.items():
             part = parts[name]
-            selected = obj == index
-            if not selected.any():
+            if index not in stats:
                 last.pop(name, None)
                 continue
             part["visible"] += 1
-            y, x = np.nonzero(selected)
-            location = complex(float(x.mean()), float(y.mean()))
+            location, changed = stats[index]
             if name in row["joints"]:
                 location = complex(*row["joints"][name]["tip"])
             elif name in row.get("hair", {}):
@@ -77,11 +79,7 @@ def measure(folder: Path) -> Data:
                     part["peak_acceleration_px_s2"] = max(
                         part["peak_acceleration_px_s2"], abs(speed - velocity) * fps
                     )
-            if (
-                previous is None
-                or not np.array_equal(obj == index, prior == index)
-                or not np.array_equal(rgba[selected], old[selected])
-            ):
+            if changed:
                 part["updates"] += 1
             last[name] = location, speed
         if previous is not None:

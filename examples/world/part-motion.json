@@ -1,0 +1,47 @@
+{
+  "intent": "歌いながら顔を向ける。手首とマイクの握りを保ち、カメラが横に移動する。",
+  "fps": 60, "start": 0, "endExclusive": 60, "size": [1280, 720],
+  "nodes": {
+    "chest": {"position": [0, 0, 0]},
+    "neck": {"parent": "chest", "position": [0, 0.065, 0]},
+    "head": {"parent": "neck", "position": [0, 0.10, 0],
+      "yaw": [{"frame": 0, "value": -8}, {"frame": 59, "value": 12}]},
+    "lip": {"parent": "head", "position": [0, [{"frame":0,"value":-0.055},{"frame":28,"value":-0.066},{"frame":59,"value":-0.055}], 0.09]},
+    "shoulder": {"parent": "chest", "position": [-0.22, 0, 0],
+      "yaw": [{"frame":0,"value":-3},{"frame":59,"value":3}]},
+    "elbow": {"parent": "shoulder", "position": [0, -0.24, 0.14],
+      "yaw": [{"frame":0,"value":5},{"frame":59,"value":-4}]},
+    "wrist": {"parent": "elbow", "position": [0.20, 0.16, 0.07]},
+    "mic": {"parent": "wrist", "position": [0.02, 0.055, 0]}
+  },
+  "characters": {
+    "lead": {"anchor": "chest", "joints": ["chest","neck","head","lip","shoulder","elbow","wrist"]}
+  },
+  "part_motion": {
+    "tolerance_px": 2,
+    "parts": {
+      "face": {"kind": "face", "root": "head", "marks_m": {
+        "left": [-0.064,0.01,0.047], "right": [0.064,0.01,0.047], "nose": [0,-0.015,0.10]}},
+      "hand": {"kind":"hand", "root":"wrist", "marks_m": {
+        "base":[0,0,0], "index":[0.005,0.095,0.018], "little":[0.04,0.04,0.018]}},
+      "prop": {"kind":"prop", "root":"mic", "marks_m": {
+        "grille":[0,0.13,0], "rim":[0.027,0.12,0], "base":[0,-0.058,0]}}
+    },
+    "arms": {
+      "right": {"shoulder":"shoulder","elbow":"elbow","wrist":"wrist","hand":"hand",
+        "upper_m":0.27784888,"forearm_m":0.26551836,"tolerance_m":0.0001}
+    },
+    "holds": {
+      "sing":{"hand":"hand","prop":"prop","start":0,"endExclusive":60,
+        "tolerance_m":0.0005,"tolerance_deg":0.2}
+    },
+    "gaps": {
+      "voice":{"a":"lip","b":"prop.grille","start":0,"endExclusive":60,
+        "min_m":0.09,"max_m":0.145}
+    }
+  },
+  "camera": {
+    "name":"push", "position":[[{"frame":0,"value":-0.16},{"frame":59,"value":0.16}],0,2.2],
+    "target":[0,0,0], "lens_mm":[{"frame":0,"value":43},{"frame":59,"value":50}]
+  }
+}

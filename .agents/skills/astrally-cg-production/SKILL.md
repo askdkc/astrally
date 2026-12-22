@@ -1,6 +1,6 @@
 ---
 name: astrally-cg-production
-description: Direct Astra-led 3D production in Astrally. Use to turn reference images or an art brief into editable assets and moving scenes, diagnose visual mismatches, drive local render-and-repair loops, and verify scene, character or object quality without delegating generation to another model.
+description: Direct Astra-led 3D production in Astrally. Use to turn reference images or an art brief into editable assets and moving scenes, diagnose visual mismatches, drive local render-and-repair loops, and verify scene, character or object quality. Astra owns the editable scene and production renders.
 ---
 
 # Astra CG production
@@ -77,6 +77,19 @@ or a remaining defect blocks completion even when scores pass.
 
 ## Mandatory character reconstruction loop
 
+For a 3D face/head/bust with an approved real 360° turntable, load
+`astrally docs prompts face` or the [turntable portrait prompt](../../../docs/PortraitTurntablePrompt.md)
+before building the base mesh. Preserve source frames and observed camera
+coverage; save base, face-HD and final-HD revisions. Inspect matched clay
+renders with texture and normal maps disabled. Do not use the turntable
+reconstruction for single images, synthesize missing views, or run external
+model/guide stages without separate approval. The existing portrait route
+and artwork acceptance checks remain applicable.
+
+For stylized characters or heads, apply [Anime Character Studio](../astrally-anime-character-studio/SKILL.md)
+for reference intake, held-out views, and separate camera and acting tests.
+It supplements, not replaces, the gates below.
+
 For a version 3 cast, check [opposing references](../../../docs/ImageBoard.md#reference-preflight)
 before solving. Use approved cameras or infer them with
 `astrally board preflight board.lock.json work/reference`. Resolve conflicts
@@ -104,11 +117,66 @@ match and independent visual and geometry checks pass.
 
 ## Production setup
 
+For films, interactive scenes and shot revisions, open `astrally docs studio`
+or the [CG studio production workflow](../../../docs/CG-Studio-Production.md).
+Lock the brief and timed inputs, prove the hardest action first, and review matched
+wire, clay and beauty frames before final export. Check the captured PNGs with
+`astrally docs studio --check PROOF.json`. A technical evidence pass never grants
+visual approval. Preserve the approved art, reuse the existing assets, and do not
+install tools or hand off assets to external suppliers without authorization.
+
 Start from the requested deliverable, approved references, intended display size and motion. Preserve earlier work. Record the input hashes, required checks and budget before changing the asset. Keep working autonomously through measurable repairs within that budget.
 
 For every new or revised film, animation or walkthrough, follow the mandatory [cinematic review](../astrally-cinematic-review/SKILL.md) from planning through playback. Reserve the full-quality sequence for a passing independent still review.
 
 For a new production brief, start with [Astra’s image-board workflow](../astrally-image-board/SKILL.md) before building shot assets. Keep any supplied source art as a separate fidelity target. This is not required for isolated diagnostics of an existing take.
+
+## Recommended color settings
+
+Use [Color quality](../../../docs/ColorQuality.md) or `astrally docs color-quality`
+for CG and cel work. Compare OKLCH light and shadow choices against approved
+swatches. Check dielectric black and white against measured references, read
+data maps as Non-Color and test neutral light before shot lighting. Composite
+light in scene-linear EXR. Compare AgX for realistic CG and protect specified
+cel colors through display conversion. Use `astrally_color_quality` for a
+read-only check and review the decoded cut, including intentional extremes.
+
+## VFX for CG Movie and JAPANIMATION
+
+Use the [VFX checklist](references/vfx.md) for every shot. Compare the art with
+`scene_skills.vfx.shots`, add missing cues and record the implementation or reason
+for each omission. Check light, water, clouds, fog, smoke and particles in the world
+and composite. Inspect both native 60/120 fps tests and the delivery cadence.
+See [Metal VFX and time checks](../../../docs/DirectRendering.md#vfx).
+
+## Photoreal CG creation workflow
+
+Apply the [shared photoreal prompt](../../../docs/PhotorealWalkthrough.md#実写調cgの共通プロンプト)
+to new scenes and revisions, including interactive worlds. Preserve the approved
+style for stylized work.
+
+For a realistic background that keeps running off camera, consider the
+[Unreal Engine workflow](../../../docs/UnrealBackground.md) in environment
+production. Read `scene_skills.unreal_background` when present or run
+`astrally docs prompts unreal-background`. Treat it as an option within
+the approved engine and art direction. Verify one moving actor across a
+camera cut and a reload before dressing the rest of the level.
+
+1. Render in HDR to retain detail in highlights and shadows. Use global
+   illumination (GI) for bounced light. Compare against direct light alone at
+   fixed exposure to check shadow detail and color bleeding.
+2. Before building, research real examples on the web. Record sources and use
+   observed construction, finishes, spacing and planting to guide the first
+   pass. For an existing scene, save the baseline before editing. Give ChatGPT
+   image generation a representative screenshot and ask for a photograph of
+   the same view, preserving framing, layout and time of day.
+3. Keep that image as a fixed visual target. Compare it with the screenshot,
+   trace each visible gap to geometry, materials, lighting or rendering code,
+   and edit the shared 3D source. Compare baseline, target and rerender side
+   by side at the same camera, time and exposure. Check another angle and
+   motion. Repeat within the review budget, recording remaining differences.
+   Keep the generated study out of scene assets, blind review and final frames.
+   Approved artwork and pinned originals retain priority.
 
 ## Match the artwork on every character revision
 
@@ -130,6 +198,7 @@ Astra authors, renders, inspects and revises the requested work directly; Blende
 - For **shot design**, use [cinematography](../astrally-cinematography/SKILL.md). Read the current shot’s `scene_skills` for camera, light placement and view-dependent shading. Keep this material out of blind review.
 - For **background reveals**, reserve stress views and run [Atlas view selection and reprojection](../../../docs/ProceduralWorld.md#atlas-background-reconstruction) on calibrated static Cycles plates. Check gaps against the editable set before changing geometry. Review motion and lighting on the original CG pass.
 - For **character rigging**, use [performance and deformation](../astrally-rigging/SKILL.md) to identify editable poses, contact spaces, switch timing and deformation checks before choosing Blender tools.
+- For **UniMate motion** after artwork, model, fit and rig approval, read [the motion workflow](../../../docs/UniMateMotion.md) or `scene_skills.unimate`. Check rights first (released weights are CC BY-NC 4.0). Preserve the Blender master, check the generated sample against the canonical rig and review the retargeted action independently on a copy.
 - For **physical world construction and look development**, use [physical structure, material masters and light transport](../astrally-physical-world/SKILL.md) to choose detail by projected size, distinguish measured properties from artist seeds, and check contact and appearance under changing light and motion.
 - For **Three.js** use [browser shot development](../astrally-threejs/SKILL.md) to match the loaded camera, isolate lighting and post effects, export transparent CG and check playback.
 - For **hands and held props** use [grip and microphone checks](../../../docs/CharacterFidelity.md#hands-and-microphone). Require the fingers and prop to work as editable geometry from the reverse angle when delivering 3D.
@@ -138,6 +207,8 @@ Astra authors, renders, inspects and revises the requested work directly; Blende
 
 - **Authored Metal or Blender shots** — follow [authored shots](../../../docs/AuthoredShots.md). Pin the exact artwork and an independently editable source. Use `astrally direct render recipe.json fresh-take --backend metal` for an opaque `.astrmesh` pose or sequence and `--backend blender` for a self-contained scene. Check `astrally direct check-render fresh-take`, inspect the decoded clip and compare the actual hair, eyes, exposed joints and layers to the reference. If comparing two independently authored candidates, use `astrally direct compare-renders metal-take blender-take review`, inspect every frame, and submit a digest-bound assessment. Defer both if the quality gate fails. Keep device timing and release decisions separate. Use `direct character` only to test transport of shared evaluated geometry. Never downgrade a requested GPU job silently.
 - For lake environments and paired backend evaluation use [matched Metal and Cycles renders](../../../docs/DirectRendering.md). Run `astrally direct mock` on one locked brief, inspect both sequences at equal size, record quality, reference fidelity and motion independently, then use `direct decide`, `finish` and `verify`. Defer or revise weak candidates. A failed or isolated render cannot win.
+- **Filmed location:** use [measured footage reconstruction](../astrally-blender-anything/SKILL.md) to recover camera and scale evidence before modeling or placing contact surfaces.
+- **Original city, town, harbor or landscape:** use [cinematic landscape production](../astrally-cinematic-landscapes/SKILL.md) for the blockout, detail budget and full-size review.
 - **Environment / scene:** use [environment production](../astrally-environment-production/SKILL.md) for editable set structure, layered lighting/materials/optics and matched camera/geometry checks. Its audit is not an aesthetic gate. For a photoreal Blender walkthrough or a realism pass on an existing cut, select the corresponding [Cycles and AgX prompt](../../../docs/PhotorealWalkthrough.md).
 - **Angelo scene work** — use [Astrally Angelo](../astrally-angelo/SKILL.md) for local typed inspection and scoped edits to a working copy or an authorized live scene. Astra directs each operation. Verify saved changes independently and retain the board GO and both CG reviews.
 - **Shared world lighting, lens and score** — use [Astrally Studio](../../../docs/AstrallyStudio.md) on the actual world. Compare two or more lighting directions at locked frame times, inspect the focus pull and cut with the mix, record a reason for the selection, and render the chosen study. Check the decoded motion and sound. Keep its technical status separate from the board GO and both production reviews. Use the Solstice starter only when a tool demonstration or a fresh original study is appropriate.
@@ -182,3 +253,6 @@ Nocturne cannot fit an arbitrary photograph, certify a character or simulate a g
 5. Report integrity, technical results, likeness, motion and art direction separately. When `awaiting_independent_review`, set `review_file` to the independent reviewer’s JSON file and submit it with `python -m astrally.production review "$job" "$review_file"`. Keep required human decisions pending until received. Recheck `status` and `verify` after each handoff. A nonzero verification result means the evidence needs investigation. Integrity checks alone cannot grant artistic approval.
 
 Return the selected revision, paths to editable and rendered evidence, measured improvements, remaining gates, N/A reasons and the next concrete repair if blocked. The proof stays local. No publication is implied.
+
+### Intent and motion gates
+Before converting a director revision into a generated picture, movement, or animation rig change, call the verbatim intent preflight and honor its disposition. Use astrally_intent_preflight or astrally agent preflight; ask the returned question before a blocked edit. Carry pending approvals across turns. For locomotion use garment-independent joint centers and all-frame world-space gait evidence; follow docs/DirectorIntentGuard.md.

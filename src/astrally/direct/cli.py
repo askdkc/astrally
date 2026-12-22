@@ -39,11 +39,63 @@ def _sequence(parser: argparse.ArgumentParser, frames: str) -> None:
 def register(sub: argparse._SubParsersAction[Any]) -> None:
     group = sub.add_parser("direct", help="Render authored shots or compare Metal and Cycles takes")
     ops = group.add_subparsers(dest="operation", required=True)
+    distill = ops.add_parser(
+        "muse-distill", help="Measure local Muse footage and export shot timing"
+    )
+    distill.set_defaults(func=main)
+    distill.add_argument("video", type=Path)
+    distill.add_argument("out", type=Path, help="New study directory")
+    distill.add_argument("--backend", choices=("auto", "lispect", "numpy"), default="auto")
+    cuts = distill.add_mutually_exclusive_group()
+    cuts.add_argument("--cut", action="append", metavar="SECONDS", help="Repeat for manual cuts")
+    cuts.add_argument("--single-shot", action="store_true")
+    cuts.add_argument("--threshold", type=float, default=0.30, help="Scene score in (0,1]")
+    muse = ops.add_parser(
+        "muse-plan", help="Compile Muse direction into shot briefs and a finish edit"
+    )
+    muse.set_defaults(func=main)
+    muse.add_argument("timing", type=Path)
+    muse.add_argument("direction", type=Path)
+    muse.add_argument("out", type=Path, help="New shot plan directory")
+    sound = muse.add_mutually_exclusive_group()
+    sound.add_argument(
+        "--preview-sound",
+        action="store_true",
+        help="Render local score and effects, using macOS say for scripted scratch voices",
+    )
+    sound.add_argument(
+        "--voice-take", type=Path, help="Preview with a matching finish voice-preview take"
+    )
+    events = ops.add_parser("review-events", help="Locate source changes and review edit windows")
+    events.set_defaults(func=main)
+    events.add_argument("plan", type=Path)
+    events.add_argument("out", type=Path, help="New evidence directory")
+    events.add_argument("--frames", type=Path, help="Edited frame-NNNNNN.png sequence")
+    events.add_argument("--sources", type=Path, help="Source PNG directories by source ID")
+    events.add_argument("--stills", type=Path, help="Reference sheets named frame-NNNNNN.jpg")
+    events.add_argument("--compare", type=Path, help="Second PNG sequence at compare_fps")
+    events.add_argument(
+        "--scan-all",
+        action="store_true",
+        help="Analyze every edit frame; copy only event-window media",
+    )
     cut = ops.add_parser(
-        "cut-report", help="Summarize line stability, contact, exposures and colour for one take"
+        "cut-report",
+        help="Check a cut for line stability, contact, colour, layout and background motion",
     )
     cut.set_defaults(func=main)
-    cut.add_argument("take", type=Path)
+    cut.add_argument("take", type=Path, nargs="?", help="Take directory (optional with --checks)")
+    cut.add_argument(
+        "--checks",
+        type=Path,
+        help="Cut clock, blocking, occlusion, pan, artwork, alignment or asset checks (JSON)",
+    )
+    cut.add_argument(
+        "--require-alignment-pass",
+        action="store_true",
+        help="Return unsuccessful status if strict alignment does not pass; keep its evidence",
+    )
+    cut.add_argument("--out", type=Path, help="New evidence directory for --checks")
     cut.add_argument("--reference", type=Path, help="Matching reference take for RGB error")
     cut.add_argument("--clip", type=Path)
     cut.add_argument("--baseline", type=Path)
@@ -100,10 +152,25 @@ def register(sub: argparse._SubParsersAction[Any]) -> None:
     world.add_argument("--edit", type=Path, help="Pinned single-shot cut.json")
     world.add_argument("--project", type=Path, default=Path.cwd())
     world.add_argument("--reuse", type=Path, help="Reuse matching hair and cloth from a world take")
+    world.add_argument("--require-parts", action="store_true", help="Require 3D part constraints")
+    world.add_argument(
+        "--camera-only-from", type=Path, help="Reject acting changes from a prior world take"
+    )
     world.add_argument("--guides", action="store_true", help="Write transparent drawing guides")
+    world.add_argument(
+        "--hand-guide", nargs=3, action="append", metavar=("WRIST", "SIDE", "REVIEW"),
+        help="Project the 3D hand review on a character wrist in --guides",
+    )
     world.add_argument(
         "--device", choices=("cpu", "native", "metal"), default="cpu", help="Contact solver"
     )
+    check = ops.add_parser(
+        "check-projection", help="Check measured drawing landmarks against a pinned 3D world"
+    )
+    check.add_argument("world", type=Path)
+    check.add_argument("measurements", type=Path)
+    check.add_argument("out", type=Path)
+    check.set_defaults(func=main)
     v3 = ops.add_parser("continuous", help="Bidirectional strokes on evaluated Blender geometry")
     v3.set_defaults(func=main)
     v3.add_argument("recipe", type=Path)
@@ -168,6 +235,12 @@ def register(sub: argparse._SubParsersAction[Any]) -> None:
     )
     motion.add_argument("--edit", type=Path, help="Pinned single-shot Japanimation cut.json")
     motion.add_argument("--project", type=Path, default=Path.cwd(), help="Camera and pin root")
+    _motion_director_request(motion)
+    motion.add_argument(
+        "--gait-evidence",
+        type=Path,
+        help="Reject a locomotion revision if supplied evidence does not pass for this recipe",
+    )
     motion.add_argument(
         "--guides-only", action="store_true", help="Preflight hair geometry without painting frames"
     )
@@ -200,7 +273,10 @@ def register(sub: argparse._SubParsersAction[Any]) -> None:
     hybrid = ops.add_parser("hybrid", help="Composite registered RGBA takes with Cycles plates")
     hybrid.set_defaults(func=main)
     hybrid.add_argument("recipe", type=Path, help="Japanimation hybrid.json")
-    hybrid.add_argument("out", type=Path, help="New review take directory")
+    hybrid.add_argument("out", type=Path, nargs="?", help="New review take directory")
+    hybrid.add_argument(
+        "--lock-inputs", action="store_true", help="Record reviewed inputs without compositing"
+    )
     hybrid.add_argument("--edit", type=Path, help="Pinned Japanimation cut.json")
     hybrid.add_argument("--project", type=Path, default=Path.cwd(), help="Camera and pin root")
     hybrid.add_argument("--reuse", type=Path, help="Recheck and reuse unchanged frames from a take")
@@ -209,6 +285,38 @@ def register(sub: argparse._SubParsersAction[Any]) -> None:
     smooth.add_argument("--protect", type=Path, help="Grayscale masks, white protects ink")
     smooth.add_argument("--audio", type=Path, help="Exact-duration 16-bit PCM WAV for this range")
     _shutter(smooth, 90)
+    vfx = ops.add_parser("check-vfx", help="Compare native 60/120 fps takes")
+    vfx.set_defaults(func=main)
+    vfx.add_argument("take60", type=Path)
+    vfx.add_argument("take120", type=Path)
+    vfx.add_argument("--png", action="store_true", help="Use plain frame-NNNNNN.png directories")
+    vfx.add_argument("--max-pulse", type=float, help="Maximum local luma pulse in 8-bit codes")
+    gait = ops.add_parser("gait-audit", help="Check evaluated rig joints, foot rockers and support")
+    gait.add_argument("evidence", type=Path, help="World-space gait evidence JSON")
+    gait.add_argument(
+        "--source",
+        type=Path,
+        required=True,
+        help="Saved rig or animation which produced the evidence",
+    )
+    gait.set_defaults(func=main)
+    motion = ops.add_parser(
+        "reference-motion", help="Stage unarmed humanoid reference motion for C++ and Metal"
+    )
+    motion.set_defaults(func=main)
+    motion.add_argument("project", type=Path, help="New ozz project directory")
+    motion.add_argument(
+        "--profile",
+        choices=("weight-shift", "lower-and-rise", "low-settle", "ground-transition"),
+        required=True,
+    )
+    motion.add_argument("--fps", type=int, choices=(24, 30, 60, 120), default=60)
+    motion.add_argument(
+        "--mesh", type=Path, help="Target bind mesh; omit all target inputs for mannequin"
+    )
+    motion.add_argument("--rig", type=Path, help="Unanimated ozz target bind rig and skin weights")
+    motion.add_argument("--joint-map", type=Path, help="Target semantic joint-name to index JSON")
+    _motion_director_request(motion)
     sandbox = ops.add_parser("sandbox", help="Author a local C++ / Metal scene or effect")
     actions = sandbox.add_subparsers(dest="action", required=True)
     for name in ("init", "run"):
@@ -220,7 +328,7 @@ def register(sub: argparse._SubParsersAction[Any]) -> None:
             action.add_argument("--rig", type=Path, help="ozz joint tracks and vertex weights")
             action.add_argument(
                 "--template",
-                choices=("default", "ocean", "ozz", "night-shift", "cpp-3d-styles"),
+                choices=("default", "ocean", "vfx", "ozz", "night-shift", "cpp-3d-styles"),
                 default="default",
             )
         if name == "run":
@@ -298,6 +406,29 @@ def register(sub: argparse._SubParsersAction[Any]) -> None:
             _shutter(op, 0)
 
 
+def _motion_director_request(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--director-task", help="Verbatim director request for a motion/rig change")
+    parser.add_argument("--director-target", help="Already verified rig and frame/clip identity")
+    parser.add_argument("--prior-task", help="Previous verbatim instruction if awaiting approval")
+
+
+def _preflight_motion(args: argparse.Namespace) -> int | None:
+    task = getattr(args, "director_task", None)
+    if task is None and not (
+        getattr(args, "director_target", None) or getattr(args, "prior_task", None)
+    ):
+        return None
+    from astrally.harness.intent import assess
+
+    decision = assess(
+        task or "", operation="movement", target=args.director_target, prior_task=args.prior_task
+    )
+    if decision["dispatch"]:
+        return None
+    print(json.dumps(decision, indent=2, ensure_ascii=False))
+    return 3
+
+
 def main(args: argparse.Namespace) -> int:
     from . import workflow
     from .backends import native, save
@@ -306,6 +437,16 @@ def main(args: argparse.Namespace) -> int:
     try:
         op = args.operation
         result: dict[str, Any]
+        if op == "gait-audit":
+            from astrally.rigs.gait_audit import audit_source
+
+            result = audit_source(args.evidence, args.source)
+            print(json.dumps(result, indent=2))
+            return {"technical_pass": 0, "reject": 1, "diagnostic_only": 3}[result["status"]]
+        if op in ("motion", "reference-motion"):
+            halted = _preflight_motion(args)
+            if halted is not None:
+                return halted
         if op == "inbetween":
             from . import rife
 
@@ -318,6 +459,12 @@ def main(args: argparse.Namespace) -> int:
             from . import world
 
             result = world.command(args)
+        elif op == "check-projection":
+            from . import part_motion
+
+            result = part_motion.check(args)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0 if result["status"] == "passed" else 1
         elif op == "continuous":
             from . import continuous
 
@@ -329,11 +476,32 @@ def main(args: argparse.Namespace) -> int:
         elif op == "motion":
             from . import motion
 
+            if args.gait_evidence is not None:
+                from astrally.rigs.gait_audit import audit_source
+
+                evidence = audit_source(args.gait_evidence, args.recipe)
+                if evidence["status"] != "technical_pass":
+                    print(json.dumps(evidence, indent=2))
+                    return 1
             result = motion.command(args)
+        elif op in ("muse-distill", "muse-plan"):
+            from . import muse
+
+            result = muse.distill(args) if op == "muse-distill" else muse.plan(args)
+        elif op == "review-events":
+            from . import event_review
+
+            result = event_review.command(args)
+            print(json.dumps(result, indent=2))
+            comparison = result["clock_comparison"]
+            return 1 if comparison and comparison["mismatched"] else 0
         elif op == "cut-report":
             from . import cut_report
 
             result = cut_report.command(args)
+            if args.require_alignment_pass and result["alignment"]["status"] != "pass":
+                print(json.dumps(result, indent=2, ensure_ascii=False))
+                return 1
         elif op == "temporal-quality":
             from .temporal_quality import measure
 
@@ -358,6 +526,16 @@ def main(args: argparse.Namespace) -> int:
             from . import preview
 
             result = preview.export(args.recipe.resolve(strict=True), args.out, args.three)
+        elif op == "check-vfx":
+            from . import vfx
+
+            result = vfx.check(args.take60, args.take120, args.max_pulse, png=args.png)
+            print(json.dumps(result, indent=2))
+            return 0 if result["within_limits"] else 1
+        elif op == "reference-motion":
+            from . import reference_motion
+
+            result = reference_motion.command(args)
         elif op == "sandbox":
             from . import sandbox
 

@@ -1,0 +1,57 @@
+{
+  "schema": "astrally.gait-references/1",
+  "kind": "frontal-2d-study-reconstruction",
+  "source": {
+    "doi": "10.3390/s24123865",
+    "author": "Yoshiyuki Kobayashi, Sakiko Saito, Tatsuya Murahori",
+    "year": 2024,
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "article": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11207723/",
+    "media_source": "https://mdpi-res.com/d_attachment/sensors/sensors-24-03865/article_deploy/sensors-24-03865-s001.zip",
+    "repository_changes": "Clip filenames changed only; no video content changes."
+  },
+  "daily_walking": {
+    "bundled_motion": false,
+    "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5922232/",
+    "dataset": "https://doi.org/10.6084/m9.figshare.5722711",
+    "note": "平地の日常歩行の下半身実測。ランウェイ映像とは別資料で、女性だけの平均ではない。"
+  },
+  "clips": [
+    {
+      "id": "runway-s1",
+      "frames": 51,
+      "encoded_fps": 30,
+      "notes": "最も強い脚の交差。強調したランウェイ演出の比較用。",
+      "sha256": "c50628efeb82c5f0b1f23111cc595e5f1809ad22ebae92cf258c13c1f177bbe9"
+    },
+    {
+      "id": "runway-s2",
+      "frames": 51,
+      "encoded_fps": 30,
+      "notes": "交差があるが、S1より控えめな比較用。",
+      "sha256": "6fdeef4b29ee9e912812aed8f7c3285b318d5a9ebeb42211a85977f1642b3a7e"
+    },
+    {
+      "id": "runway-s3",
+      "frames": 51,
+      "encoded_fps": 30,
+      "notes": "上体の横揺れが特徴。腰と腕を効かせる演出の出発点。",
+      "sha256": "e84828bf5831938e066130234daba095f4177905bc4907e860b8a4b5a2ec1a26"
+    },
+    {
+      "id": "runway-s4",
+      "frames": 51,
+      "encoded_fps": 30,
+      "notes": "上体の揺れが最も小さく、抑制したランウェイ演出の比較用。",
+      "sha256": "90de74f9bcd14707069239b9ca3749e86301c51f0dc99a417900913c48f6b464"
+    },
+    {
+      "id": "runway-s5",
+      "frames": 51,
+      "encoded_fps": 30,
+      "notes": "脚を大きく交差させない。日常歩行と混同しない自然寄りのランウェイ対照。",
+      "sha256": "ce0d270b9ced091f0e3b5f6e1549076cc40879a2be85dc292af0f6a5efacf7f1"
+    }
+  ]
+}
