@@ -15,7 +15,7 @@ from astrally.project_instructions import ensure_project
 from astrally.scripts.cel_law import verify_program
 
 from . import host_policy as host
-from . import transitions
+from . import resource_review, transitions
 from .gates import local
 from .project_resources import project_resources
 from .supervision import ROLES, Plan, policy
@@ -103,6 +103,9 @@ def initialize(root, plan=None, pin=None, out=None):
         if prior and entry and entry != prior:
             raise ValueError("This project already has a different pinned job")
         if entry and not prior:
+            resource_review.load(root).require_inputs(
+                root, read_json(Path(entry.plan))["references"]
+            )
             if Path(entry.out).exists():
                 raise ValueError("Use a fresh history directory")
             entries.append(entry)
@@ -147,6 +150,7 @@ def command(args):
 
 
 def register(commands):
+    resource_review.register(commands)
     init = commands.add_parser(
         "init", help="Protect one production project with the installed Lispect workflow"
     )

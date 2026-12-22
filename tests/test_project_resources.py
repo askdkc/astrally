@@ -148,3 +148,122 @@ def test_only_host_references_reach_workers(project, monkeypatch):
     assert "designer" in calls and "maker" in calls
     artwork(out, "unused/preview.png")
     assert project_resources.registered_resources(project) == info
+
+
+def test_review_tracks_bytes_and_select_stays_closed(project, monkeypatch, capsys):
+    def run(*args):
+        monkeypatch.setattr(sys, "argv", ["astrally", "resources", *args])
+        assert cli.main() == 0
+        return json.loads(capsys.readouterr().out)
+
+    monkeypatch.chdir(project)
+    original = artwork(project, "original.png")
+    failed = project / "bad.png"
+    failed.write_bytes(b"original")
+    copy = project / "copy.jpeg"
+    copy.write_bytes(failed.read_bytes())
+    archive = bundle(project)
+    (project / "job.draft.json").write_text(
+        json.dumps({"version": "astrally.supervise/1", "references": {"copy.jpeg": "draft"}})
+    )
+    initialization.initialize(project)
+    run("reject", "bad.png", "--reason", "手が崩れた")
+    info = project_resources.registered_resources(project)
+    assert info["images"] == ["original.png"] and not info["archives"]
+    assert info["draft_references"]["job.draft.json"] == []
+    assert info["excluded_count"] == 3
+    listing = run("list")
+    assert listing["decisions"][sha256(copy)]["reason"] == "手が崩れた"
+    assert "copy.jpeg" in listing["candidates"]["images"]
+    assert archive.exists() and failed.exists()
+    run("select", "original.png", "--reason", "正面の基準")
+    (project / "new.png").write_bytes(b"later unreviewed render")
+    info = project_resources.registered_resources(project)
+    assert info["selected"] == info["images"] == ["original.png"]
+    original.write_bytes(b"changed")
+    info = project_resources.registered_resources(project)
+    assert info["selection_active"] and not info["images"]
+    selected = next(k for k, v in run("list")["decisions"].items() if v["decision"] == "select")
+    run("reset", selected)
+    run("reset", "copy.jpeg")
+    info = project_resources.registered_resources(project)
+    assert not info["selection_active"] and len(info["images"]) == 4
+    assert info["archives"]["output/originals.zip"]
+
+
+def test_rejection_blocks_plan_and_replay(project, monkeypatch):
+    from types import SimpleNamespace
+
+    from test_quality_supervision import fixture
+
+    from astrally.production import resource_review
+
+    monkeypatch.chdir(project)
+    path, programs = fixture(project)
+    source = project / "bad.png"
+    source.write_bytes(b"original")
+    archive = bundle(project)
+    data = read_json(path)
+    out = project / "history"
+    initialization.initialize(project)
+    decision = SimpleNamespace(action="reject", files=["bad.png"], reason="failed")
+    resource_review.edit(decision)
+    for item in (source, archive):
+        data["references"] = {str(item.relative_to(project)): sha256(item)}
+        path.write_text(json.dumps(data))
+        with pytest.raises(ValueError, match="Rejected resource"):
+            initialization.initialize(project, path, sha256(path), out)
+    decision.action = "reset"
+    resource_review.edit(decision)
+    initialization.initialize(project, path, sha256(path), out)
+    decision.action = "reject"
+    resource_review.edit(decision)
+    info = project_resources.registered_resources(project)
+    assert info["blocked"] and not info["pinned_references"]
+    with pytest.raises(ValueError, match="Rejected resource"):
+        supervision.run(path, sha256(path), out, programs, 1)
+    assert not out.exists()
+    decision.files = ["../bad.png"]
+    with pytest.raises(ValueError, match="invalid production file"):
+        resource_review.edit(decision)
+
+
+def test_scratch_images_need_explicit_selection(project, monkeypatch, capsys):
+    monkeypatch.chdir(project)
+    artwork(project, "tmp/a.png")
+    artwork(project, "failed/b.png")
+    info = initialization.initialize(project)["project_resources"]
+    assert info["excluded_count"] == 2 and not info["images"]
+    monkeypatch.setattr(
+        sys, "argv", ["astrally", "resources", "select", "tmp/a.png", "--reason", "chosen"]
+    )
+    assert cli.main() == 0
+    capsys.readouterr()
+    assert "tmp/a.png" in project_resources.registered_resources(project)["selected"]
+
+
+def test_visual_veto_cannot_promote_a_new_base():
+    # First trial protects a partial pass. Higher scores on a rejected second
+    # trial must not replace the previous repair base.
+    state = dict(
+        stage=0,
+        scores={},
+        passed=[],
+        misses={},
+        seen=[],
+        comparison=0,
+        winner=None,
+        preferred=None,
+        best=None,
+    )
+    for index, side in enumerate((60, 99)):
+        row = dict(
+            id=str(index),
+            digest=str(index),
+            strategy="compare",
+            inspection=dict(measurements=dict(front=99, side=side), technical_limit=False),
+            review=dict(checks={"naturalness": "revise"}) if index else None,
+        )
+        supervision.decision(state, row, {"front": 90, "side": 90}, 1)
+    assert state["best"] == "0" and state["preferred"]["id"] == "0"
+    assert "visual.naturalness" in state["misses"]

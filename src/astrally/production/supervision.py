@@ -20,7 +20,7 @@ from astrally.harness.runner import locked
 from astrally.movie.project import Name, Record, Sha, Text, fingerprint, read_json, sha256
 from astrally.scripts.cel_law import tool_path, verify_program
 
-from . import project_resources, transitions, visual
+from . import project_resources, resource_review, transitions, visual
 from .board import write_once
 from .gate_evidence import discover
 from .gates import local
@@ -238,7 +238,9 @@ def decision(state, row, thresholds, count):
     ):
         state["winner"] = dict(id=row["id"], scores=scores, proof=proof)
     # Compare the independent design, targeted fix and alternative from the same base.
-    if not lost:
+    # Keep the diagnosis, but do not let a visual veto promote a higher-scoring
+    # revision to the next maker's base.
+    if not lost and not row["inspection"]["technical_limit"] and (not review or accepted):
         current = state["preferred"]
         if not current or (
             any(scores[k] > current["scores"].get(k, -1) for k in scores)
@@ -305,6 +307,7 @@ def run(path, pin, root, programs, budget):
         guidance=fingerprint(context),
         inventory=fingerprint(inventory),
         resources=sha256(Path(project_resources.__file__)),
+        resource_review=sha256(Path(resource_review.__file__)),
         policy=sha256(Path(__file__)),
         transitions=sha256(Path(transitions.__file__)),
         visual=sha256(Path(visual.__file__)),
@@ -315,6 +318,9 @@ def run(path, pin, root, programs, budget):
         from . import host_isolation
 
         binding["sandbox"] = sha256(Path(host_isolation.__file__))
+
+    review = resource_review.load(path.parent)
+    review.require_inputs(path.parent, plan.references)
 
     def check():
         if enforce([path, root], job=job) != isolated:
@@ -327,6 +333,8 @@ def run(path, pin, root, programs, budget):
             or fingerprint(agent_context()) != binding["guidance"]
             or discover(path.parent) != inventory
             or sha256(Path(project_resources.__file__)) != binding["resources"]
+            or sha256(Path(resource_review.__file__)) != binding["resource_review"]
+            or resource_review.load(path.parent) != review
             or route(plan.task) != routes
             or sha256(transitions.POLICY) != binding["workflow_sha256"]
             or sha256(Path(transitions.__file__)) != binding["transitions"]
@@ -345,8 +353,27 @@ def run(path, pin, root, programs, budget):
             write_once(contract, binding)
         if read_json(contract) != binding or contract.is_symlink():
             raise ValueError("Changed supervision contract")
+        # The full catalog remains bound to the contract. Only disclose the project's
+        # pinned inputs to a worker when the operator has curated this project.
+        worker_inventory = inventory
+        if review.decisions:
+            rejected = review.rejected
+            worker_inventory = {
+                k: v
+                for k, v in inventory.items()
+                if not k.startswith("project/") and v not in rejected
+            }
         return drive(
-            root, plan, stages, programs, check, binding, inventory, context, path.parent, budget
+            root,
+            plan,
+            stages,
+            programs,
+            check,
+            binding,
+            worker_inventory,
+            context,
+            path.parent,
+            budget,
         )
 
 
@@ -404,7 +431,11 @@ def build(root, inputs, plan, programs, header, packet, check, *, isolated):
             work.mkdir()
             role = "designer" if header["strategy"] == "independent_redesign" else "maker"
             if role == "maker" and header["base"]:
-                shutil.copytree(root / header["base"] / "work", trial / "base")
+                base = root / header["base"] / "work"
+                review = resource_review.load(inputs)
+                if review.rejected:
+                    review.require_inputs(base, files(base))
+                shutil.copytree(base, trial / "base")
             if isolated:
                 from .host_isolation import isolated_run
 
@@ -497,6 +528,11 @@ def drive(root, plan, stages, programs, check, binding, inventory, context, inpu
                 ) != fingerprint(item):
                     raise ValueError("Changed saved revision during supervision")
             state["history_sha256"] = prior
+            if state["status"] == "candidate":
+                review = resource_review.load(inputs)
+                if review.rejected:
+                    best = root / state["best"] / "work"
+                    review.require_inputs(best, files(best))
             return state
         name = f"r{idx:06}"
         if not history:

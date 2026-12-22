@@ -54,6 +54,37 @@ just because an existing source was not attached to the chat. Identify a missing
 view, inaccessible file or unselected input specifically. If multiple versions
 remain plausible, ask which local path to use. Only the host can pin inputs.
 
+### Selecting references and excluding failed work
+
+From anywhere inside an initialized project, use paths relative to its root.
+The operator can record decisions for multiple files in one command.
+
+```sh
+astrally resources list
+astrally resources select art/front.png art/side.png --reason "Director's reference pair"
+astrally resources reject output/bad.png --reason "Incorrect jaw and eye spacing"
+astrally agent context --resources-only
+astrally resources reset output/bad.png
+```
+
+The list includes unfiltered candidates for inspection and the decision log.
+The agent sees the filtered list. Files under `tmp`, `scratch`, `failed` and
+`rejected` stay out of discovery unless selected or named in a plan or draft.
+Once any selection exists, the agent sees only selected file contents and
+host-pinned references. Replacing the last selected image leaves the selection
+active and empty until the operator selects its replacement or resets the old
+decision by SHA-256. Selecting a ZIP selects the entire archive.
+
+Rejection excludes byte-identical copies and ZIPs containing a matching entry.
+Transcodes, crops and other edits have different hashes and need separate review.
+Rejection wins over a draft or pin. Conflicts block registration or supervision,
+including reuse of a rejected repair base. A visual veto prevents the failed
+revision from becoming the next repair base. The diagnosis remains available.
+
+Decisions live in the local account's Astrally settings, scoped to the registered
+root. They never delete files, rewrite a job, grant approval or travel to another
+project. Use `reset` with a path or a recorded SHA-256 to remove a decision.
+
 ### Registering a plan
 
 The initial state is `awaiting_plan`. Use `astrally agent policy` to see registered
