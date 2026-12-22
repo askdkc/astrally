@@ -56,8 +56,28 @@ remain plausible, ask which local path to use. Only the host can pin inputs.
 
 ### Selecting references and excluding failed work
 
-From anywhere inside an initialized project, use paths relative to its root.
-The operator can record decisions for multiple files in one command.
+Registered `agent supervise` jobs automatically classify generated media. No
+manual registration is needed. Run `astrally resources list` anywhere under the
+project to inspect the effective decisions, the workflow evidence by revision and
+the separate manual choices. The agent context exposes winners by stage under
+`project_resources.reviewed_by_stage`.
+
+| Outcome | Evidence and effect |
+|---|---|
+| `hold` | Inspection or signed review is pending, comparison is open, or another revision won. The output stays out of reference candidates. |
+| `reject` | A required measurement failed, the inspector reported a technical limit, or the independent reviewer requested revision. Keep the diagnosis and withhold the output. |
+| `select` | The revision met all cumulative thresholds, passed authenticated visual review and won the stage. Its media are eligible for that stage. Director acceptance remains separate. |
+
+Each lookup checks the registered plan, contract, revision chain, file hashes,
+measurements and review signatures. This also covers previously recorded jobs.
+Decisions apply to media produced together in a revision. An unsuccessful trial
+does not disqualify unchanged pinned inputs or bytes from a winning stage.
+The same project’s copies are matched by content. A changed file or invalid
+signature blocks the lookup. Loose reports from other projects confer no approval.
+
+The following commands are optional operator controls. Use paths relative to the
+project root. An operator rejection takes precedence over a workflow selection.
+Manual selection cannot override a failed or incomplete review.
 
 ```sh
 astrally resources list
@@ -81,9 +101,10 @@ Rejection wins over a draft or pin. Conflicts block registration or supervision,
 including reuse of a rejected repair base. A visual veto prevents the failed
 revision from becoming the next repair base. The diagnosis remains available.
 
-Decisions live in the local account's Astrally settings, scoped to the registered
-root. They never delete files, rewrite a job, grant approval or travel to another
-project. Use `reset` with a path or a recorded SHA-256 to remove a decision.
+Automatic decisions are derived from the job history. Manual choices live in
+the local account's Astrally settings, scoped to the registered root. Neither
+deletes files, rewrites a job or transfers approval to another project.
+Use `reset` with a path or a recorded SHA-256 to remove a manual choice.
 
 ### Registering a plan
 
@@ -180,8 +201,10 @@ Resume existing histories with the same Astrally build that created their contra
 
 - The maker writes an editable revision to `work/`. Its input includes the original
   task, stage, cumulative thresholds, references, strategy, workflows, inventory,
-  current issues and prior diagnosis. `base/` is a disposable copy of the best
-  protected revision. The maker cannot submit a score or acceptance.
+  current issues and prior diagnosis. Only the last stage winner (`accepted_base`)
+  supplies a disposable `base/` copy. Before the first stage wins there is no base.
+  The `best` measurement record can protect partial progress against regression
+  without supplying any files. The maker cannot submit a score or acceptance.
 - The independent designer gets requirements, references and thresholds without
   history, failed approaches or the base. After three failed repairs of an issue,
   compare that design, a targeted repair and an alternative under identical checks.

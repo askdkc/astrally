@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import stat
@@ -191,14 +190,9 @@ def inventory(root: Path, *, out: Path | None = None, review=None, pinned=()) ->
 
 def project_resources(root: Path, job: host.Registration | None) -> dict:
     result = dict(root=str(root), pinned_references=None)
-    review = resource_review.load(root)
-    pins = {}
+    review, pins, history = resource_review.effective(root, job)
     if job:
         plan = Path(job.plan)
-        raw = plan.read_bytes()
-        if hashlib.sha256(raw).hexdigest() != job.pin:
-            raise ValueError("Changed supervision plan")
-        pins = json.loads(raw)["references"]
         try:
             review.require_inputs(root, pins)
         except ValueError:
@@ -206,13 +200,43 @@ def project_resources(root: Path, job: host.Registration | None) -> dict:
             pins = {}
         result["pinned_references"] = sorted(pins)
     result.update(inventory(root, out=Path(job.out) if job else None, review=review, pinned=pins))
+    if history:
+        # History is excluded from discovery. Expose only actual winning files,
+        # never failed paths or reviewers' notes in the agent briefing.
+        approved = {d.path for d in review.decisions.values() if d.decision == "select"}
+        result["reviewed_by_stage"] = {}
+        for item in history:
+            if item["outcome"] != "select":
+                continue
+            for key in item["files"]:
+                if key not in approved:
+                    continue
+                suffix = Path(key).suffix.lower()
+                if suffix == ".zip":
+                    try:
+                        with (root / key).open("rb") as stream:
+                            members = _members(stream, review)
+                    except (OSError, BadZipFile, ValueError, RuntimeError):
+                        result["unavailable"].append(key)
+                        continue
+                    if members is None:
+                        continue
+                    result["archives"][key] = members
+                else:
+                    result["images" if suffix in IMAGES else "media"].append(key)
+                result["selected"].append(key)
+                result["reviewed_by_stage"].setdefault(item["stage"], []).append(key)
+        result["guidance"] += (
+            " Workflow selections passed quality and independent review for their stage only. "
+            "They are not final artistic approval."
+        )
     if result["selection_active"]:
         result["guidance"] += " Use only selected or pinned files. Never substitute other outputs."
     if job:
         result["draft_references"].pop(plan.name, None)
         result["guidance"] += (
-            " Only pinned_references are supplied to workers, under references/."
-            " Other candidates require host selection."
+            " Workers get pinned_references under references/ and the last winning stage "
+            "under base/ for repairs. Other files require host selection."
         )
     return result
 

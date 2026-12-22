@@ -267,3 +267,133 @@ def test_visual_veto_cannot_promote_a_new_base():
         supervision.decision(state, row, {"front": 90, "side": 90}, 1)
     assert state["best"] == "0" and state["preferred"]["id"] == "0"
     assert "visual.naturalness" in state["misses"]
+
+
+def test_reviewed_media_follow_signed_stage_decisions(project, monkeypatch, capsys):
+    from test_quality_supervision import fixture
+
+    monkeypatch.chdir(project)
+    path, programs = fixture(project)
+    data = read_json(path)
+    data["stages"]["light"] = {"rim": 90}
+    # One genuinely signed visual veto before the first stage passes.
+    reviewer = programs["reviewer"]
+    reviewer.write_text(
+        reviewer.read_text().replace(
+            "key = Ed25519PrivateKey",
+            'if Path("work/model").read_text() == "1": review["checks"]["whole"] = "revise"\n'
+            "key = Ed25519PrivateKey",
+        )
+    )
+    data["programs"]["reviewer"] = sha256(reviewer)
+    path.write_text(json.dumps(data))
+    out = project / "runs"
+    pin = sha256(path)
+    initialization.initialize(project, path, pin, out)
+    calls = []
+    interrupt = True
+
+    def isolated(program, folder, packet, *, writable):
+        nonlocal interrupt
+        if writable:
+            i = packet["trial"]
+            calls.append(i)
+            if i < 3:
+                assert not (folder / "base").exists()
+            else:
+                assert (folder / "base/model").read_text() == "2"
+            (folder / "work/model").write_text(str(i))
+            Image.new("RGB", (8, 8), (i, 10, 20)).save(folder / "work/frame.png")
+            return ""
+        if program.name == "inspector":
+            if interrupt:
+                interrupt = False
+                raise TimeoutError("paused")
+            i = int((folder / "work/model").read_text())
+            scores = dict.fromkeys(packet["thresholds"], 99)
+            if i == 0:
+                scores["profile"] = 20
+            return json.dumps(
+                dict(
+                    evidence=packet["evidence"],
+                    measurements=scores,
+                    diagnosis="Measured the profile",
+                )
+            )
+        return supervision.invoke(program, folder, packet)
+
+    def listing():
+        monkeypatch.setattr(sys, "argv", ["astrally", "resources", "list"])
+        assert cli.main() == 0
+        return json.loads(capsys.readouterr().out)
+
+    monkeypatch.setattr("astrally.production.host_isolation.isolated_run", isolated)
+    with pytest.raises(TimeoutError):
+        supervision.run(path, pin, out, programs, 1)
+    copy = project / "earlier.png"
+    copy.write_bytes((out / "pending/work/frame.png").read_bytes())
+    assert listing()["decisions"][sha256(copy)]["decision"] == "hold"
+    assert "earlier.png" not in project_resources.registered_resources(project)["images"]
+
+    result = supervision.run(path, pin, out, programs, 2)
+    assert result["accepted_base"] is None
+    bad = out / "r000001/work/frame.png"
+    with ZipFile(project / "copy.zip", "w") as z:
+        z.write(bad, "changed-name.png")
+    info = project_resources.registered_resources(project)
+    assert not info["images"] and not info["archives"]
+    rows = listing()["workflow"]
+    assert [r["outcome"] for r in rows] == ["reject", "reject"]
+    assert "profile" in rows[0]["reason"] and "whole" in rows[1]["reason"]
+
+    assert supervision.run(path, pin, out, programs, 1)["accepted_base"] == "r000002"
+    assert project_resources.registered_resources(project)["selected"] == [
+        "runs/r000002/work/frame.png"
+    ]
+    assert supervision.run(path, pin, out, programs, 1)["status"] == "candidate"
+    assert calls == [0, 1, 2, 3]
+    assert not listing()["manual"]
+    assert [r["outcome"] for r in listing()["workflow"]] == ["reject", "reject", "select", "select"]
+    evidence = out / "r000003/result.json"
+    row = read_json(evidence)
+    row["review"]["observations"]["whole"] = "tampered"
+    evidence.write_text(json.dumps(row))
+    with pytest.raises(ValueError, match="signature"):
+        project_resources.registered_resources(project)
+
+
+def test_comparison_holds_art_until_winner_and_preserves_originals(project, monkeypatch):
+    from test_quality_supervision import fixture
+
+    from astrally.production import resource_review
+
+    plan, programs = fixture(project)
+    out = project / "history"
+    pin = sha256(plan)
+    initialization.initialize(project, plan, pin, out)
+
+    def isolated(program, folder, packet, *, writable):
+        result = supervision.invoke(program, folder, packet)
+        if writable:
+            work = folder / "work"
+            (work / "image.png").write_bytes((work / "model").read_bytes())
+            (work / "original.png").write_bytes((folder / "references/original").read_bytes())
+        return result
+
+    monkeypatch.setattr("astrally.production.host_isolation.isolated_run", isolated)
+    assert supervision.run(plan, pin, out, programs, 5)["comparison"] == 2
+    job = project_resources.registration(project)[1]
+    review, pins, rows = resource_review.effective(project, job)
+    assert rows[-1]["outcome"] == "hold"
+    assert not review.selected and not review.rejected.intersection(pins.values())
+    assert not project_resources.registered_resources(project)["selected"]
+    assert supervision.run(plan, pin, out, programs, 2)["accepted_base"] == "r000004"
+    info = project_resources.registered_resources(project)
+    winner = "history/r000004/work/image.png"
+    assert info["reviewed_by_stage"] == {"shape": [winner]}
+    assert info["selected"] == [winner]
+    assert supervision.run(plan, pin, out, programs, 1)["status"] == "candidate"
+    assert project_resources.registered_resources(project) == info
+    (project / winner).write_bytes(b"new content")
+    with pytest.raises(ValueError, match="Changed revision"):
+        project_resources.registered_resources(project)

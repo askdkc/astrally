@@ -146,8 +146,11 @@ def fixture(root):
     scripts = {
         "maker": """
 i = d["trial"]
-if i > 0:
-    assert Path("base/model").read_text() in ("0", "2", "3")
+# Only the second stage has an approved repair base.
+if d["stage"] == "light":
+    assert Path("base/model").read_text() == "0"
+else:
+    assert not Path("base").exists()
 Path("work/model").write_text(str(i))
 """,
         "designer": """

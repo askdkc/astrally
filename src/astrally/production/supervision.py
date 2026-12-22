@@ -199,6 +199,19 @@ def grant(state, routes, inventory):
     return verify_program(program, 1, subject="supervised dispatch")
 
 
+def choose_trial(state, row, accepted, proof):
+    """Share comparison timing and the winning revision with read-only history review."""
+    if state["comparison"]:
+        state["comparison"] -= 1
+    elif row["strategy"] == "independent_redesign":
+        state["comparison"] = 2
+    scores = row["inspection"]["measurements"]
+    if accepted and (
+        not state["winner"] or all(scores[k] >= state["winner"]["scores"][k] for k in scores)
+    ):
+        state["winner"] = dict(id=row["id"], scores=scores, proof=proof)
+
+
 def decision(state, row, thresholds, count):
     """No averaging or borrowing scores. Only an intact revision can replace the base."""
     scores = row["inspection"]["measurements"]
@@ -229,14 +242,7 @@ def decision(state, row, thresholds, count):
     state["lost"] = lost
     state["lispect"] = proof
     state["research"] = row["inspection"]["technical_limit"]
-    if state["comparison"]:
-        state["comparison"] -= 1
-    elif row["strategy"] == "independent_redesign":
-        state["comparison"] = 2
-    if accepted and (
-        not state["winner"] or all(scores[k] >= state["winner"]["scores"][k] for k in scores)
-    ):
-        state["winner"] = dict(id=row["id"], scores=scores, proof=proof)
+    choose_trial(state, row, accepted, proof)
     # Compare the independent design, targeted fix and alternative from the same base.
     # Keep the diagnosis, but do not let a visual veto promote a higher-scoring
     # revision to the next maker's base.
@@ -254,6 +260,7 @@ def decision(state, row, thresholds, count):
         state["passed"].append(winner["proof"])
         state.update(
             best=winner["id"],
+            accepted_base=winner["id"],
             scores=winner["scores"],
             lispect=winner["proof"],
             stage=state["stage"] + 1,
@@ -353,16 +360,12 @@ def run(path, pin, root, programs, budget):
             write_once(contract, binding)
         if read_json(contract) != binding or contract.is_symlink():
             raise ValueError("Changed supervision contract")
-        # The full catalog remains bound to the contract. Only disclose the project's
-        # pinned inputs to a worker when the operator has curated this project.
-        worker_inventory = inventory
-        if review.decisions:
-            rejected = review.rejected
-            worker_inventory = {
-                k: v
-                for k, v in inventory.items()
-                if not k.startswith("project/") and v not in rejected
-            }
+        # Bind the full catalog, but expose project files only through the
+        # verified reference copy and the last winning stage.
+        rejected = review.rejected
+        worker_inventory = {
+            k: v for k, v in inventory.items() if not k.startswith("project/") and v not in rejected
+        }
         return drive(
             root,
             plan,
@@ -499,6 +502,7 @@ def drive(root, plan, stages, programs, check, binding, inventory, context, inpu
         stage=0,
         passed=[],
         best=None,
+        accepted_base=None,
         scores={},
         misses={},
         seen=[],
@@ -551,7 +555,8 @@ def drive(root, plan, stages, programs, check, binding, inventory, context, inpu
             stage=stage,
             strategy=state["next"],
             previous=prior,
-            base=state["best"],
+            # A partial score protects measurements but never supplies artwork.
+            base=state["accepted_base"],
             dispatch=grant(state, binding["workflows"], inventory),
         )
         if "sandbox" in binding:
