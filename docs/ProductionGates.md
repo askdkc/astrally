@@ -106,6 +106,36 @@ the local account's Astrally settings, scoped to the registered root. Neither
 deletes files, rewrites a job or transfers approval to another project.
 Use `reset` with a path or a recorded SHA-256 to remove a manual choice.
 
+### Reusing reviews across related projects
+
+From the receiving project, the operator can link specific registered projects
+after their first completed inspection. Run this once for the group.
+
+```sh
+astrally resources link ../film-prep ../film-preview ../film-layout
+astrally agent context --resources-only
+astrally resources list
+```
+
+Each link pins the source plan and the latest recorded result at link time.
+Lookups recheck the registered source, the revision chain, signatures and files,
+including later revisions. Links apply in one direction and stop at the named
+projects. A renamed directory, missing checkpoint or altered evidence blocks
+the lookup. Use `astrally resources unlink ../film-preview` to explicitly drop
+a source. Neither command copies or deletes media.
+
+Only matching SHA-256 contents in the receiving project can appear under
+`linked_references` and `reviewed_by_stage`. The former maps local paths to
+digests for use in a host plan. If a file is absent, place a verified copy in
+the receiving project. Unrelated files with the same name do not qualify.
+The inventory prefers a pinned or draft path among duplicates. Review holds
+and rejections override selection, including for copies inside ZIP archives.
+A source operator's manual selection alone cannot promote unreviewed content.
+
+The host still pins the receiving plan and its local references. Workers see
+the matching stages only for the verified files supplied to them. They cannot
+open the other projects. No link grants artistic approval or changes a plan.
+
 ### Registering a plan
 
 The initial state is `awaiting_plan`. Use `astrally agent policy` to see registered

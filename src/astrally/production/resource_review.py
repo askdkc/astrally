@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import Literal
 from zipfile import BadZipFile, ZipFile
 
+from pydantic import Field
+
 from astrally.movie.project import Record, Sha, Text, fingerprint, read_json, sha256
 
 from . import host_policy as host
@@ -22,11 +24,20 @@ class Decision(Record):
     reason: Text
     path: Text
     size: int
+    stage: str | None = None
+    source: str | None = None
+
+
+class Source(Record):
+    plan: Sha
+    revision: Text
+    receipt: Sha
 
 
 class Review(Record):
     root: str
     decisions: dict[Sha, Decision]
+    links: dict[Text, Source] = Field(default_factory=dict)
 
     @property
     def selected(self):
@@ -168,7 +179,7 @@ def _history(job, plan):
     return results
 
 
-def effective(root, job):
+def _local_review(root, job):
     """Rebuild automatic decisions from the job. Never write them into operator settings."""
     from . import supervision as supervisor
     from .project_resources import IMAGES, MEDIA
@@ -206,6 +217,7 @@ def effective(root, job):
                     path=key,
                     size=path.stat().st_size,
                     decision=outcome,
+                    stage=row["stage"],
                     reason=f"{row['id']} {row['stage']}: {reason}",
                 )
         if names:
@@ -227,6 +239,78 @@ def effective(root, job):
     return review, plan.references, history
 
 
+def _source(root, source):
+    from .project_resources import registration
+
+    scope = registration(source)
+    if source == root or not scope or scope[0] != source or not scope[1]:
+        raise ValueError(f"Expected a different registered project with a pinned job: {source}")
+    job = scope[1]
+    if (
+        job.workflow_sha256 != host.POLICY_SHA256
+        or not Path(job.out).is_relative_to(source)
+        or Path(job.plan).parent != source
+    ):
+        raise ValueError("Linked job must keep its plan and history inside its root")
+    return job
+
+
+def _inherit(root, review):
+    """Follow only explicit, one-way account links. Never grant access to other roots."""
+    for name, link in sorted(review.links.items()):
+        source = Path(name)
+        job = _source(root, source)
+        checkpoint = local(Path(job.out), f"{link.revision}/result.json")
+        if job.pin != link.plan or sha256(checkpoint) != link.receipt:
+            raise ValueError(f"Changed linked project or review history: {source}")
+        # Read new revisions as they arrive, without traversing the source's links.
+        other, _, _ = _local_review(source, job)
+        for pin, decision in other.decisions.items():
+            # An operator may veto, but a manual selection alone is not evidence.
+            if decision.decision == "select" and not decision.stage:
+                continue
+            prior = review.decisions.get(pin)
+            if prior and (
+                prior.decision == "reject"
+                or (decision.decision == "select" and (prior.stage or prior.decision == "hold"))
+            ):
+                continue
+            review.decisions[pin] = decision.model_copy(update={"source": name})
+    return review
+
+
+def inputs(root):
+    return _inherit(root, load(root))
+
+
+def effective(root, job):
+    review, pins, history = _local_review(root, job)
+    return _inherit(root, review), pins, history
+
+
+def _links(root, review, args):
+    for value in args.projects:
+        source = Path(value).resolve()
+        if args.action == "unlink":
+            if review.links.pop(str(source), None) is None:
+                raise ValueError(f"Project is not linked: {source}")
+            continue
+        job = _source(root, source)
+        if str(source) in review.links:
+            continue
+        revisions = sorted(Path(job.out).glob("r[0-9]*"))
+        if not revisions:
+            raise ValueError(f"No completed inspections in {source}")
+        latest = revisions[-1]
+        review.links[str(source)] = Source(
+            plan=job.pin,
+            revision=latest.name,
+            receipt=sha256(local(latest, "result.json")),
+        )
+    if args.action == "link":
+        _inherit(root, review.model_copy(deep=True))
+
+
 def edit(args):
     from .initialization import _save
     from .project_resources import IMAGES, MEDIA, inventory, registration
@@ -236,12 +320,18 @@ def edit(args):
         raise ValueError("Run inside a registered astrally init project")
     root, job = scope
     if args.action == "list":
-        effective_review, _, history = effective(root, job)
+        effective_review, pins, history = effective(root, job)
+        out = Path(job.out) if job else None
+        linked = {}
+        if effective_review.links:
+            matches = inventory(root, out=out, review=effective_review, pinned=pins)
+            linked = matches["linked_references"]
         return dict(
             **effective_review.model_dump(),
             workflow=history,
+            linked_references=linked,
             manual=load(root).model_dump()["decisions"],
-            candidates=inventory(root, out=Path(job.out) if job else None),
+            candidates=inventory(root, out=out),
         )
     settings = host.USER_REGISTRY.parent
     info = settings.stat()
@@ -253,8 +343,12 @@ def edit(args):
         if registration(Path.cwd()) != scope:
             raise ValueError("Registration changed")
         review = load(root)
+        if args.action in {"link", "unlink"}:
+            _links(root, review, args)
+            _save(_path(root), review.model_dump())
+            return review.model_dump()
         withheld = set()
-        if args.action == "select" and job:
+        if args.action == "select" and (job or review.links):
             combined, _, _ = effective(root, job)
             withheld = combined.rejected
         for name in args.files:
@@ -291,6 +385,10 @@ def command(args):
 def register(commands):
     parser = commands.add_parser("resources", help="Review media in an initialized project")
     actions = parser.add_subparsers(dest="action", required=True)
+    for action in ("link", "unlink"):
+        sub = actions.add_parser(action, help=f"{action.capitalize()} registered review sources")
+        sub.add_argument("projects", nargs="+", help="Source project roots")
+        sub.set_defaults(func=command)
     for action in ("list", "select", "reject", "reset"):
         sub = actions.add_parser(action)
         if action != "list":

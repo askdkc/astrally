@@ -103,7 +103,7 @@ def initialize(root, plan=None, pin=None, out=None):
         if prior and entry and entry != prior:
             raise ValueError("This project already has a different pinned job")
         if entry and not prior:
-            resource_review.load(root).require_inputs(
+            resource_review.inputs(root).require_inputs(
                 root, read_json(Path(entry.plan))["references"]
             )
             if Path(entry.out).exists():

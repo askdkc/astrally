@@ -326,7 +326,7 @@ def run(path, pin, root, programs, budget):
 
         binding["sandbox"] = sha256(Path(host_isolation.__file__))
 
-    review = resource_review.load(path.parent)
+    review = resource_review.inputs(path.parent)
     review.require_inputs(path.parent, plan.references)
 
     def check():
@@ -341,7 +341,7 @@ def run(path, pin, root, programs, budget):
             or discover(path.parent) != inventory
             or sha256(Path(project_resources.__file__)) != binding["resources"]
             or sha256(Path(resource_review.__file__)) != binding["resource_review"]
-            or resource_review.load(path.parent) != review
+            or resource_review.inputs(path.parent) != review
             or route(plan.task) != routes
             or sha256(transitions.POLICY) != binding["workflow_sha256"]
             or sha256(Path(transitions.__file__)) != binding["transitions"]
@@ -427,15 +427,23 @@ def build(root, inputs, plan, programs, header, packet, check, *, isolated):
             copy_references(inputs, trial, plan.references)
             # Point both creators at their actual, verified copies. Never scan the host
             # project or send unselected filenames to the independent designer.
+            review = resource_review.inputs(inputs)
+            review.require_inputs(trial / "references", plan.references)
             packet["project_resources"] = dict(
-                root="references", **project_resources.inventory(trial / "references")
+                root="references",
+                **project_resources.inventory(
+                    trial / "references", review=review, pinned=plan.references
+                ),
             )
+            for key, pin in packet["project_resources"]["linked_references"].items():
+                stage = review.decisions[pin].stage
+                by_stage = packet["project_resources"].setdefault("reviewed_by_stage", {})
+                by_stage.setdefault(stage, []).append(key)
             work = trial / "work"
             work.mkdir()
             role = "designer" if header["strategy"] == "independent_redesign" else "maker"
             if role == "maker" and header["base"]:
                 base = root / header["base"] / "work"
-                review = resource_review.load(inputs)
                 if review.rejected:
                     review.require_inputs(base, files(base))
                 shutil.copytree(base, trial / "base")
@@ -533,7 +541,7 @@ def drive(root, plan, stages, programs, check, binding, inventory, context, inpu
                     raise ValueError("Changed saved revision during supervision")
             state["history_sha256"] = prior
             if state["status"] == "candidate":
-                review = resource_review.load(inputs)
+                review = resource_review.inputs(inputs)
                 if review.rejected:
                     best = root / state["best"] / "work"
                     review.require_inputs(best, files(best))

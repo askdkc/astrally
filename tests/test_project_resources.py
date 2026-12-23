@@ -397,3 +397,104 @@ def test_comparison_holds_art_until_winner_and_preserves_originals(project, monk
     (project / winner).write_bytes(b"new content")
     with pytest.raises(ValueError, match="Changed revision"):
         project_resources.registered_resources(project)
+
+
+def test_explicit_source_link_follows_review_and_scopes_worker(project, monkeypatch, capsys):
+    from types import SimpleNamespace
+
+    from test_quality_supervision import fixture
+
+    from astrally.production import resource_review
+
+    def run(*args):
+        monkeypatch.setattr(sys, "argv", ["astrally", "resources", *map(str, args)])
+        assert cli.main() == 0
+        return json.loads(capsys.readouterr().out)
+
+    source = project.with_name("film-prep")
+    source.mkdir()
+    plan, programs = fixture(source)
+    out = source / "history"
+    pin = sha256(plan)
+    initialization.initialize(source, plan, pin, out)
+    initialization.initialize(project)
+    monkeypatch.chdir(project)
+    other = project.with_name("film-unrelated")
+    initialization.initialize(other)
+    packets = []
+
+    def isolated(program, folder, packet, *, writable):
+        if writable:
+            if program.parent == source:
+                i = packet["trial"]
+                Image.new("RGB", (8, 8), (i, 10, 20)).save(folder / "work/plate.png")
+            else:
+                packets.append(packet["project_resources"])
+                assert sorted(p.name for p in (folder / "references").iterdir()) == ["local.png"]
+                assert str(source) not in json.dumps(packet)
+                (folder / "work/model").write_text("assembled from the chosen plate")
+            return ""
+        if program.name == "inspector":
+            scores = dict.fromkeys(packet["thresholds"], 99)
+            if program.parent == source and (folder / "work/plate.png").read_bytes() == first:
+                scores["profile"] = 20
+            return json.dumps(
+                dict(evidence=packet["evidence"], measurements=scores, diagnosis="QA")
+            )
+        return supervision.invoke(program, folder, packet)
+
+    monkeypatch.setattr("astrally.production.host_isolation.isolated_run", isolated)
+    failed = project / "renamed.png"
+    Image.new("RGB", (8, 8), (0, 10, 20)).save(failed)
+    first = failed.read_bytes()
+    assert supervision.run(plan, pin, out, programs, 1)["status"] == "pending"
+    assert "renamed.png" in project_resources.registered_resources(project)["images"]
+    with pytest.raises(ValueError, match="pinned job"):
+        resource_review.edit(SimpleNamespace(action="link", projects=[source, other]))
+    assert not resource_review.load(project).links
+    run("link", source)
+    run("link", source)
+    assert not project_resources.registered_resources(project)["images"]
+    assert run("list")["decisions"][sha256(failed)]["decision"] == "reject"
+    assert not resource_review.load(other).links
+    assert supervision.run(plan, pin, out, programs, 1)["status"] == "candidate"
+    original = out / "r000001/work/plate.png"
+    target = project / "local.png"
+    target.write_bytes(original.read_bytes())
+    (project / "tmp").mkdir()
+    (project / "tmp/duplicate.png").write_bytes(original.read_bytes())
+    info = project_resources.registered_resources(project)
+    assert info["selected"] == ["local.png"]
+    assert info["reviewed_by_stage"] == {"shape": ["local.png"]}
+    assert info["linked_references"] == {"local.png": sha256(original)}
+    listing = run("list")
+    assert not listing["manual"] and listing["linked_references"] == info["linked_references"]
+    target.write_bytes(b"unreviewed replacement")
+    assert not project_resources.registered_resources(project)["selected"]
+    target.write_bytes(original.read_bytes())
+    parent_plan, workers = fixture(project)
+    data = read_json(parent_plan)
+    parent_out = project / "shots"
+    with ZipFile(project / "bad.zip", "w") as z:
+        z.write(failed, "other-name.png")
+    for file in (failed, project / "bad.zip", target):
+        data["references"] = {file.name: sha256(file)}
+        parent_plan.write_text(json.dumps(data))
+        if file != target:
+            with pytest.raises(ValueError, match="Rejected resource"):
+                initialization.initialize(project, parent_plan, sha256(parent_plan), parent_out)
+    initialization.initialize(project, parent_plan, sha256(parent_plan), parent_out)
+    supervision.run(parent_plan, sha256(parent_plan), parent_out, workers, 1)
+    assert packets[0]["reviewed_by_stage"] == {"shape": ["local.png"]}
+    monkeypatch.chdir(source)
+    run("reject", "history/r000001/work/plate.png", "--reason", "withdrawn")
+    assert project_resources.registered_resources(project)["blocked"]
+    with pytest.raises(ValueError, match="Rejected resource"):
+        supervision.run(parent_plan, sha256(parent_plan), parent_out, workers, 1)
+    run("reset", "history/r000001/work/plate.png")
+    original.write_bytes(b"substituted")
+    with pytest.raises(ValueError, match="Changed revision"):
+        project_resources.registered_resources(project)
+    monkeypatch.chdir(project)
+    run("unlink", source)
+    assert not resource_review.load(project).links

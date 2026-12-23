@@ -113,6 +113,7 @@ def inventory(root: Path, *, out: Path | None = None, review=None, pinned=()) ->
     sizes = {v.size for v in review.decisions.values()} if review else set()
     excluded = set()
     chosen = []
+    matches = {}
 
     def failed(error):
         path = Path(error.filename)
@@ -160,10 +161,14 @@ def inventory(root: Path, *, out: Path | None = None, review=None, pinned=()) ->
                     else:
                         images.append(key)
                     if pin in selected:
-                        chosen.append(key)
+                        if review.decisions[pin].source:
+                            matches.setdefault(pin, []).append(key)
+                        else:
+                            chosen.append(key)
             except (OSError, BadZipFile, ValueError, RuntimeError):
                 unavailable.append(key)
     available = set(images) | set(media) | archives.keys()
+    linked = {}
     # Keep scratch renders in the operator's list. Existing plans can explicitly
     # point at source material in any directory, including a prior output.
     if review is not None:
@@ -173,13 +178,25 @@ def inventory(root: Path, *, out: Path | None = None, review=None, pinned=()) ->
             if any(p.casefold() in scratch for p in Path(key).parts[:-1]):
                 excluded.add(key)
                 archives.pop(key, None)
+        for pin, keys in matches.items():
+            candidates = set(keys) - excluded
+            if not candidates:
+                continue
+            # Prefer an explicit parent path. Never promote a scratch alias.
+            key = min(candidates, key=lambda k: (k not in pinned, k not in named, len(k), k))
+            chosen.append(key)
+            linked[key] = pin
+            for alias in candidates - {key} - set(pinned):
+                excluded.add(alias)
+                archives.pop(alias, None)
     return dict(
         guidance=GUIDANCE,
         selection_active=bool(selected),
         selected=sorted(chosen),
+        linked_references=linked,
         excluded_count=len(excluded),
         draft_references={
-            name: sorted(available.intersection(refs)) for name, refs in drafts.items()
+            name: sorted((available - excluded).intersection(refs)) for name, refs in drafts.items()
         },
         archives=archives,
         images=sorted(set(images) - excluded),
@@ -200,11 +217,21 @@ def project_resources(root: Path, job: host.Registration | None) -> dict:
             pins = {}
         result["pinned_references"] = sorted(pins)
     result.update(inventory(root, out=Path(job.out) if job else None, review=review, pinned=pins))
+    if review.links:
+        result["reviewed_by_stage"] = {}
+        result["review_sources"] = sorted(Path(name).name for name in review.links)
+        for key, pin in result["linked_references"].items():
+            stage = review.decisions[pin].stage
+            result["reviewed_by_stage"].setdefault(stage, []).append(key)
+        result["guidance"] += (
+            " Linked references match verified stage winners by content. Use these local "
+            "paths only for the reviewed purpose. Director approval remains separate."
+        )
     if history:
         # History is excluded from discovery. Expose only actual winning files,
         # never failed paths or reviewers' notes in the agent briefing.
         approved = {d.path for d in review.decisions.values() if d.decision == "select"}
-        result["reviewed_by_stage"] = {}
+        result.setdefault("reviewed_by_stage", {})
         for item in history:
             if item["outcome"] != "select":
                 continue
