@@ -49,6 +49,25 @@ refraction, focus and shutter blur. Keep the approved style for anime and
 other stylized films. Use [the original art](../../../docs/CharacterFidelity.md)
 to judge their shapes, depth and material response.
 
+## Check what motivates the shot
+
+Before staging, name what the subject is doing, what changes their attention,
+who can see or hear it and which detail identifies the person or object.
+For a location without actors, follow a change in the environment. Respect
+designed stillness, direct address, music and stylized timing.
+
+For candid footage or a report of an artificial-looking cut, consult
+[the shot worksheet](../../../docs/CandidFootage.md) or `astrally docs prompts candid`.
+Use only the checks that fit the direction. Never add shake, missed focus,
+wear or extra sound by default.
+
+On the draft and decoded master, watch muted for the stimulus, gaze, gesture,
+camera response and continuity through occlusion. Listen again with picture
+for source distance, speech, contact and the sound across the cut. Mark the
+first unexplained change on the exact take. Compare one edit at a time,
+preserve the protected detail and replay every affected join. Keep these
+timed observations out of the blind still review.
+
 ## Review incoming direction
 
 Play the decoded draft with sound. Use [timed notes](../../../docs/WorldHarness.md#review-a-timed-draft)

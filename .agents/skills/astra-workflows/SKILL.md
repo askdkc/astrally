@@ -21,6 +21,7 @@ Choose a method by the hardest observable requirement in the brief. A similar su
 | Place, perspective and history | [archive](references/workflows.md#archive), [phases](references/workflows.md#phases), [route](references/workflows.md#route), [painting](references/workflows.md#painting) |
 | Lighting and perception | [light](references/workflows.md#light), [volume](references/workflows.md#volume), [illusion](references/workflows.md#illusion) |
 | Compose a score or song | [music](references/workflows.md#music) |
+| Candid footage and artificial-looking performances | [candid](references/workflows.md#candid) |
 | Direction and timing | [edit](references/workflows.md#edit), [clock](references/workflows.md#clock), [sync](references/workflows.md#sync), [contact](references/workflows.md#contact) |
 | Interactive delivery | [transfer](references/workflows.md#transfer), [play](references/workflows.md#play), [package](references/workflows.md#package), [control](references/workflows.md#control) |
 | Explanations and evaluation | [explain](references/workflows.md#explain), [compare](references/workflows.md#compare), [iterate](references/workflows.md#iterate) |

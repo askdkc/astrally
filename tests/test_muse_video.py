@@ -58,6 +58,27 @@ def test_handoff_and_isolated_retry(job):
     assert "No speech" not in retry["close"]["prompt"]
 
 
+def test_candid_example_keeps_camera_response_and_room_sound_on_one_clock(job):
+    job.timing = EXAMPLE / "candid/timing.json"
+    job.direction = EXAMPLE / "candid/direction.json"
+    assert muse.plan(job)["frames"] == 240
+    report = read_json(job.out / "shots.json")
+    assert report["human_final_approval"] == "pending"
+    shot = report["shots"]["bell"]
+    assert [ref["asset"] for ref in shot["attachments"]] == [
+        "mechanic.png",
+        "handlebar.png",
+        "rim.png",
+    ]
+    sister, brother = read_json(job.out / "sound.json")["lines"]
+    assert sister["offscreen"] and sister["text"] not in shot["prompt"]
+    assert not brother["offscreen"] and shot["prompt"].count(brother["text"]) == 1
+    cues = read_json(job.out / "events.json")["cues"]
+    assert [cue["tick"] for cue in cues if cue["kind"] == "contact"] == [72, 204]
+    assert [cue["tick"] for cue in cues if cue["kind"] == "sound"] == [0, 36, 72, 108, 204]
+    assert [cue["tick"] for cue in cues if "tilt" in cue["note"]] == [84]
+
+
 def test_fractional_clock(job):
     write(job.timing, dict(read_json(job.timing), fps="24000/1001"))
     muse.plan(job)

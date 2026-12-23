@@ -1,0 +1,70 @@
+{
+  "version": "astrally.muse-direction/1",
+  "reference_revision": "bell-study-01",
+  "transfer_stage": "observe",
+  "references": [
+    {"kind": "Image", "asset": "mechanic.png", "role": "the brother's face, hair and patched blue cuff only. Exclude the sheet background and extra views"},
+    {"kind": "Image", "asset": "handlebar.png", "role": "the bell mount and striker on the left handlebar"},
+    {"kind": "Image", "asset": "rim.png", "role": "two small parallel scratches on the brass rim, unchanged after the hand moves away"}
+  ],
+  "protect": ["hit at frame 72", "ring decay", "two scratches", "blue cuff"],
+  "shots": {
+    "bell": {
+      "intent": "A sister records the sound of their father's repaired bicycle bell for him.",
+      "camera": "His sister films from beside the front wheel on her phone so their father can hear his old bell again. Keep the bell in frame until she hears it. Begin tilting up at 3.5 seconds. Follow his gaze back down when he looks at the grips.",
+      "light": "Late afternoon light from the open shop front catches the brass rim.",
+      "beats": [
+        {
+          "frame": 0,
+          "action": "At closing time in the bike shop, the mechanic loosens the bell screw a fraction. Behind him a shutter descends over the next repair bay.",
+          "sound": "The shutter rattles in the distance. The screwdriver scrapes against the slot.",
+          "check": "The patched cuff stays on the same wrist. The shutter keeps descending behind him."
+        },
+        {
+          "frame": 36,
+          "action": "He pockets the screwdriver and draws back the striker with his thumb.",
+          "speaker": "妹",
+          "line": "まだ？",
+          "line_end": 51,
+          "offscreen": true,
+          "delivery": "Quiet, close to the phone microphone.",
+          "check": "He keeps his eyes on the striker and his mouth closed."
+        },
+        {
+          "frame": 72,
+          "kind": "contact",
+          "action": "At 3 seconds the released striker hits the bell. He lifts his head at the sound.",
+          "sound": "One bright metallic ping rings out and slowly decays under his reply.",
+          "check": "The ping starts at impact. The camera stays on the bell for twelve more frames."
+        },
+        {
+          "frame": 84,
+          "action": "The framing rises to catch his surprised glance toward his sister.",
+          "check": "The tilt follows the sound and settles before the reply."
+        },
+        {
+          "frame": 108,
+          "action": "He smiles at the familiar sound.",
+          "speaker": "兄",
+          "line": "この音だ",
+          "line_end": 136,
+          "delivery": "Under his breath, a little farther from the microphone.",
+          "check": "Only the brother speaks. The distant shutter has stopped."
+        },
+        {
+          "frame": 144,
+          "action": "He looks down, reaches across the bell to take the grip and starts wheeling the bike out.",
+          "check": "Both rim scratches reappear after the hand clears."
+        },
+        {
+          "frame": 204,
+          "kind": "contact",
+          "action": "The front tyre reaches the gritty threshold. Recording ends mid-stride.",
+          "sound": "The tyres crunch on grit at the threshold as the bike rolls.",
+          "check": "The crunch starts at the threshold. The wheel is still turning at the end."
+        }
+      ],
+      "change": ["tilt onset"]
+    }
+  }
+}

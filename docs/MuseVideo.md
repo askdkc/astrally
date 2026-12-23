@@ -7,6 +7,10 @@ artistic approval. Keep reference frames and audio private with the source.
 
 ## Direct a sequence
 
+For candid footage, start with the [shot and playback guide](CandidFootage.md).
+The [bicycle bell example](../examples/muse-video/candid/direction.json)
+separates the action, camera response, sound and identity checks on one clock.
+
 The [two-shot example](../examples/muse-video/direction.json) adapts a workshop
 exercise discussed with Muse. A wide shot ends with a red ball dropping off a
 bench. The closer view must continue the fall. The bounce lands three frames

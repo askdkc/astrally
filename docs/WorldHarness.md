@@ -490,6 +490,12 @@ approvals. Watch an inexpensive complete edit with sound before investing in
 fine detail. Use the current world and its local preview. Keep feedback beside
 the editable sources, outside the sealed run. The commands below use FFprobe.
 
+Watch once muted to locate the action that changes the subject's attention
+or motivates a camera move. Replay with sound to check distance, contact
+and continuity. For a shot that feels staged, use the
+[candid footage guide](CandidFootage.md) to isolate the first unexplained
+reaction. Preserve intentional choreography, stillness and sound design.
+
 ```sh
 astrally world cues my-world.json --preview draft-01.mp4 --new-notes draft-01.json
 ```

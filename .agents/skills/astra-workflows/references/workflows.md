@@ -50,6 +50,22 @@ Cues · text-to-motion text-to-animation skeletal-motion rig_preprocess UniML3D 
 
 - [UniMate](https://github.com/Friedrich-M/UniMate) · [Custom rigs](https://github.com/Friedrich-M/UniMate/tree/main/data_process/rig_preprocess) · [Model card](https://huggingface.co/Linzhan/UniMate)
 
+## candid
+
+**Direct a candid moment and check what makes a shot feel staged**
+
+Cues · AI-slop AI-realism UGC phone-footage handheld-video documentary-style Muse-2 Muse-Video-2 AIっぽ AI臭 AI感 生成感 作り物っぽ スマホ撮影 スマホ動画 ドキュメンタリー調 生活感 生活音 2134231591895322866
+
+**Use** Locate the first unmotivated reaction, camera correction or sound. Preserve deliberate staging, animation style, music and locked timing.
+
+**Build** Read astrally_guide(name="candid") or run `astrally docs prompts candid`. Give the subject a task and the observer a position. Pin identity, costume and prop details separately. Time the trigger, response, background activity and local sound together.
+
+**Check** Play the decoded cut muted and with sound. Can you see what changed the subject's attention? Does the operator react to something they could perceive? Follow a distinctive detail through occlusion and listen past the cut.
+
+**Repair** Mark the first false beat and a detail to protect. Compare one change to the acting, camera, set or sound at matching frames. Remove unjustified shake or focus hunting and replay all affected joins.
+
+- [@billelxyz](https://x.com/billelxyz/status/2134231591895322866) — Billel reports a prompt revision for Muse Video 2. The timed review and local example are Astrally adaptations.
+
 ## unreal-background
 
 **Build a realistic Unreal Engine background that keeps moving off camera**

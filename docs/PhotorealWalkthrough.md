@@ -4,6 +4,8 @@
 
 画面の外でも街や飛行場が動き続ける背景には、[Unreal Engine の制作依頼と検査手順](UnrealBackground.md)を共通プロンプトと併用できます。
 
+人物がカメラに向かって演じているように見えるときや、街の動きや音が不自然なときは、[日常の一場面の撮り方と試写](CandidFootage.md)で違和感が始まる時刻を探します。
+
 元映像のカメラを再現する場合や、絵と時刻を指定して撮影を任せる場合は、[Blenderの映像制作依頼](CameraRequest.md)を使います。[空撮と室内撮影の記入例](MovieWorkflow.md)も参照できます。
 
 「新規制作」と「初版の改善」は [@nana_ai_diary の投稿](https://x.com/nana_ai_diary/status/2131940146027303335)をもとにユーザーが提供した日本語版です。
@@ -13,6 +15,7 @@ Pythonパッケージには、この文書と制作スキルが含まれます�
 ```sh
 astrally docs prompts
 astrally docs prompts camera
+astrally docs prompts candid
 astrally docs prompts unreal-background
 astrally docs skills
 astrally docs skills astrally-cinematic-review

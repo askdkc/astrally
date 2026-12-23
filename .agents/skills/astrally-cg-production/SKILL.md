@@ -155,6 +155,11 @@ Apply the [shared photoreal prompt](../../../docs/PhotorealWalkthrough.md#実写
 to new scenes and revisions, including interactive worlds. Preserve the approved
 style for stylized work.
 
+For candid scenes and reports of artificial-looking footage, use
+[the shot worksheet](../../../docs/CandidFootage.md) or `scene_skills.candid`.
+Keep the trigger, response and local sound on one clock. Check the approved
+identity and prop details before and after the action.
+
 For a realistic background that keeps running off camera, consider the
 [Unreal Engine workflow](../../../docs/UnrealBackground.md) in environment
 production. Read `scene_skills.unreal_background` when present or run

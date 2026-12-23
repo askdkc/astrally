@@ -38,7 +38,8 @@ def test_skill_links_and_all_recipes_reachable() -> None:
     assert list(cards) == ids
     sources = "\n".join(card["sources"] for card in cards.values())
     posts = re.findall(r"\[@(\w+)\]\(https://x.com/(\w+)/status/(\d+)\)", sources)
-    assert len({post for _, _, post in posts}) == 45
+    assert len({post for _, _, post in posts}) == 46
+    assert "https://x.com/billelxyz/status/2134231591895322866" in cards["candid"]["sources"]
     assert "https://x.com/nabe_ai_dev_pt/status/2135025955135721672" in cards["gait"]["sources"]
     airfield = "https://x.com/YuukiM0rita/status/2133548265010278548"
     assert airfield in cards["unreal-background"]["sources"]
@@ -65,6 +66,11 @@ def test_skill_links_and_all_recipes_reachable() -> None:
         ("UEで空港の背景", "unreal-background"),
         ("Unreal city environment", "unreal-background"),
         ("@YuukiM0rita", "unreal-background"),
+        ("AI slopを消して", "candid"),
+        ("映像のＡＩっぽさを消す", "candid"),
+        ("candid phone footage", "candid"),
+        ("@billelxyz", "candid"),
+        ("https://x.com/billelxyz/status/2134231591895322866", "candid"),
         ("Three.js station signs flicker", "route"),
         ("Z fighting and flickering panels", "route"),
         ("@norio", "route"),

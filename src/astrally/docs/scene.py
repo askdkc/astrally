@@ -15,6 +15,26 @@ from astrally.docs.production import PROMPTS, production_root
 from astrally.production.color_quality import recommendations
 
 UNREAL_CUES = ("Unreal", "Unreal-Engine", "UE", "UE5", "アンリアルエンジン")
+CANDID_CUES = (
+    "candid",
+    "AI-slop",
+    "AI-realism",
+    "UGC",
+    "phone-footage",
+    "handheld-video",
+    "documentary-style",
+    "AIっぽ",
+    "AI臭",
+    "AI感",
+    "生成感",
+    "作り物っぽ",
+    "スマホ撮影",
+    "スマホ動画",
+    "ドキュメンタリー調",
+    "生活感",
+    "生活音",
+    "2134231591895322866",
+)
 BACKGROUND_CUES = (
     "background",
     "backgrounds",
@@ -153,11 +173,14 @@ def scene_skills(shots: dict[str, str], genres: list[str] | None = None) -> dict
     rig_shots = []
     unimate_shots = []
     unreal_shots = []
+    candid_shots = []
     vfx = {}
     for shot, direction in shots.items():
         text = unicodedata.normalize("NFKC", direction).casefold()
         vfx[shot] = _vfx(text)
         selected = explicit or _select(entries, text)
+        if any(matches_cue(cue, text) for cue in CANDID_CUES):
+            candid_shots.append(shot)
         unimate = matches_cue("unimate", text)
         if unimate:
             unimate_shots.append(shot)
@@ -194,6 +217,12 @@ def scene_skills(shots: dict[str, str], genres: list[str] | None = None) -> dict
             "shots": unimate_shots,
             "guide": _read_guide(production_root() / "docs" / PROMPTS["unimate"]),
         }
+    if candid_shots:
+        result["candid"] = {
+            "skill": "astrally-cinematic-review",
+            "shots": candid_shots,
+            "guide": _read_guide(production_root() / "docs" / PROMPTS["candid"]),
+        }
     if unreal_shots:
         guide = production_root() / "docs" / PROMPTS["unreal-background"]
         result["unreal_background"] = {
@@ -213,7 +242,7 @@ def show(args: argparse.Namespace) -> int:
             candidates = result["vfx"]["shots"]["task"]["candidates"]
             output += "\n\nVFX候補　" + (" / ".join(candidates) or "絵から確認")
             output += "\n\n" + result["vfx"]["guide"]
-            for section in ("rigging", "unimate", "unreal_background"):
+            for section in ("rigging", "unimate", "unreal_background", "candid"):
                 if section in result:
                     output += "\n\n" + result[section]["guide"]
         else:

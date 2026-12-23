@@ -1,0 +1,6 @@
+{
+  "version": "astrally.muse-timing/1",
+  "fps": 24,
+  "size": [720, 1280],
+  "shots": [{"id": "bell", "start": 0, "end": 240}]
+}

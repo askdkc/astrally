@@ -89,6 +89,33 @@ def test_unimate_guide_only_follows_named_shots_and_reaches_agent():
         assert "UniMateMotion.md" in payload["agent_context"]["skills"][name]
 
 
+def test_candid_review_follows_only_matching_shots_and_respects_genre():
+    shots = {
+        "street": "スマホ動画のＡＩ感を消す",
+        "bell": "candid phone footage",
+        "other": "A candidate speaks on stage",
+        "studio": "固定カメラで商品を紹介",
+    }
+    result = scene_skills(shots, ["stage"])
+    assert result["candid"]["shots"] == ["street", "bell"]
+    assert result["shots"] == dict.fromkeys(shots, ["stage"])
+    assert "candid" not in scene_skills({"show": "アニメのライブ映像"})
+
+
+def test_candid_guide_reaches_agent_and_cli():
+    task = ("--task", "AI slopを消して")
+    guide = run("docs", "prompts", "candid")
+    assert guide.returncode == 0, guide.stderr
+    assert guide.stdout.strip() in run("docs", "scene", *task).stdout
+    echo = ("--", sys.executable, "-c", "import sys; print(sys.stdin.read())")
+    result = run("agent", "run", *task, *echo)
+    assert result.returncode == 0, result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["scene_skills"]["candid"]["guide"] == guide.stdout.strip()
+    for skill in ("astrally-cinematic-review", "astrally-cg-production", "astrally-cinematography"):
+        assert "CandidFootage.md" in payload["agent_context"]["skills"][skill]
+
+
 def test_unreal_background_guidance_is_shot_scoped():
     shots = {
         "wide": "Unreal Engine background with fog",

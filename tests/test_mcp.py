@@ -656,6 +656,10 @@ def test_stdio(tmp_path):
             assert "unreal-background" in plan
             guide = await call("astrally_guide", name="unreal-background")
             assert guide == (production_root() / "docs/UnrealBackground.md").read_text()
+            plan = json.loads(await call("astrally_plan", brief="AI slopを消して"))
+            assert 'astrally_guide(name="candid")' in plan["candid"]["build"]
+            guide = await call("astrally_guide", name="candid")
+            assert guide == (production_root() / "docs/CandidFootage.md").read_text()
             plan = json.loads(await call("astrally_plan", brief="UniMate text-to-motion"))
             assert "CC BY-NC 4.0" in plan["unimate"]["build"]
             guide = await call("astrally_guide", name="unimate")
