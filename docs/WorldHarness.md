@@ -180,6 +180,8 @@ defect, regardless of who found it. Resume open findings before new work.
    condition that produced it in terms that also apply elsewhere. Check that
    the proposed test detects the known failure on the old revision. If it
    misses, improve the test before trusting a clean result.
+   For 3D modeling problems, [research the symptom](3D-CREATION-WORKFLOW.md#モデリングの問題を調べる)
+   on the web now, before the first repair.
 2. **Establish coverage independently.** Inventory the whole assembly from
    the saved source. Trace the operation, data and assumptions to every user.
    Include mirrored and repeated parts, disconnected pieces, interiors,
@@ -210,6 +212,7 @@ locked inputs. Link a list of IDs or a scan report for large sets.
 | Record | What to retain |
 | --- | --- |
 | Failure | Revision, location, expected and observed result, failing evidence |
+| Modeling research | Tutorial URL and section or time, principle, applicability, predicted change and matched trial result |
 | Cause and test | Suspected or confirmed mechanism, how the test reproduced it |
 | Coverage | Inventory source, candidates, checked IDs, findings, justified exceptions and unchecked IDs |
 | Repair | Shared edit, affected outputs and new revision |

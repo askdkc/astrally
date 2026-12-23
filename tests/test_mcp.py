@@ -567,6 +567,11 @@ def test_stdio(tmp_path):
             assert blocked_path.isError
             await check_context_pages(call, result.contents[0].text)
             await check_japanimation(call, client)
+            guide = await call("astrally_guide", name="3d-creation")
+            assert "人物の比較と部分レンダー" in guide
+            assert "astrally board overlay" in guide and "astrally detail compare" in guide
+            assert "肌の地色に影を焼き込まない" in guide
+            assert "全画面・全必須方向" in guide
             guide = await call("astrally_guide", name="face-creation")
             assert "face-workflow" in guide and "Lispect" in guide
             if shutil.which("lispect") and shutil.which("z3"):

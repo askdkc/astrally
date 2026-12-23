@@ -88,6 +88,21 @@ evidence and test a reversible change on a copy. Keep unresolved choices
 with the director. Record verified findings, limits and reproducible checks
 in the shared guidance and tests so CLI and MCP callers can reuse them.
 
+## Research 3D modeling problems before editing
+
+At the first sign of a 3D modeling problem, describe the symptom and search
+the web for free modeling tutorials before the first repair, even if the
+technique seems familiar. Use generic terms and keep private assets local.
+Read the relevant passage or watch the demonstration. Record the URL and
+section or timestamp, explain why the technique works and when it applies,
+and predict a visible or measurable change on this model.
+
+Test that prediction on a copy under matched conditions. If it fails,
+search again using the discrepancy before trying another fix. Keep the
+[comparison](docs/3D-CREATION-WORKFLOW.md#モデリングの問題を調べる)
+with the whole-model inspection. If web access is unavailable, record the
+gap and continue independent checks without guessing at a repair.
+
 ## Zero-based repair after three consecutive misses
 
 For code and production, fix the user's observable acceptance criteria before

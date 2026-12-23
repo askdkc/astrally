@@ -67,6 +67,13 @@ Finish mixed assemblies in Blender. Use the plugin's physical design guide for m
 ## Whole-model inspection after any defect
 
 At every stage, treat one defect as a reason to check the entire model.
+For each 3D modeling problem, search the web for free modeling tutorials
+before the first repair. Read or watch the relevant demonstration even for
+familiar techniques. Record the URL and section or time, the principle,
+its limits and the predicted effect on this model. Run a
+[matched trial](../../../docs/3D-CREATION-WORKFLOW.md#モデリングの問題を調べる)
+on a copy. If the prediction fails, use the discrepancy to search again.
+
 Follow the [whole-model inspection](../../../docs/WorldHarness.md#whole-model-inspection).
 Prove the check catches the original defect. Inventory candidates independently
 of the suspect operation, trace all uses and inspect hidden and previously
@@ -76,6 +83,17 @@ coverage, evidence and unresolved item into the next handoff. Missing coverage
 or a remaining defect blocks completion even when scores pass.
 
 ## Mandatory character reconstruction loop
+
+Before modeling, set up the [character comparison](../../../docs/3D-CREATION-WORKFLOW.md#人物の比較と部分レンダー)
+from the 3d-creation guide. Check orbit angles frame by frame. Compare art
+and CG side by side at the same pose, projection, crop, dimensions and pixel
+aspect. Record up to three largest discrepancies before judging likeness.
+Check clay first. Keep cast shadows out of skin base color and relight to verify.
+
+For diagnosis, render only the affected region with contact margins, keeping
+the full scene, camera, production settings and seed fixed. Change one factor
+at a time. Clear the render border and recheck the reopened revision at full
+frame in every required view before accepting any repair.
 
 For a 3D face/head/bust with an approved real 360° turntable, load
 `astrally docs prompts face` or the [turntable portrait prompt](../../../docs/PortraitTurntablePrompt.md)

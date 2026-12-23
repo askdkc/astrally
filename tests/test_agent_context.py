@@ -39,6 +39,11 @@ def test_agent_receives_every_skill_and_production_prompts() -> None:
     assert credo in context["soul"]
     assert json.dumps(context).count(credo) == 1
     assert "Keep the production credo internal" in context["instructions"]
+    for guide in (context["instructions"], context["skills"]["astrally-cg-production"]):
+        research = " ".join(guide.split())
+        assert "search the web for free modeling tutorials before the first repair" in research
+        assert "on a copy" in research
+    assert "最初の修正前に必ずWeb検索する" in context["usage"]
     assert "On the third consecutive miss" in context["instructions"]
     assert "history-free subagent" in context["instructions"]
     for guide in (
