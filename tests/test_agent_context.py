@@ -83,6 +83,10 @@ def test_japanimation_character_agent_receives_full_prompt() -> None:
     plan = json.loads(cli("--json", "docs", "japanimation", "--plan", "model-sheet").stdout)
     assert payload["character_sheet"] == plan["template"]
     assert payload["character_pack"] == plan["character_pack"]
+    guide = (ROOT / "docs/Anime3DShortcuts.md").read_text(encoding="utf-8")
+    assert payload["agent_context"]["anime_3d_shortcuts"] == guide == plan["anime_3d_shortcuts"]
+    assert "Anime3DShortcuts" in (ROOT / "setup.py").read_text(encoding="utf-8")
+    assert "anime_3d_shortcuts" in payload["agent_context"]["instructions"]
     for key in ("instructions", "soul"):
         assert "character-pack.md" in payload["agent_context"][key]
 

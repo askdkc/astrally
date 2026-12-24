@@ -106,7 +106,9 @@ def test_character_pack_scope_and_mixed_plans():
     _, faces = lookup(FOLDER, ids=["face-library"])
     _, mixed = lookup(FOLDER, ids=["model-sheet", "face-library", "character-modeling", "talk"])
     assert faces == pack
-    assert set(pack) == {"template", "character_pack"}
+    assert set(pack) == {"template", "character_pack", "anime_3d_shortcuts"}
+    assert mixed["anime_3d_shortcuts"] == pack["anime_3d_shortcuts"]
+    assert "anime_3d_shortcuts" not in lookup(FOLDER, ids=["talk"])[1]
     assert mixed["template"].startswith(pack["template"])
     assert "カット作業票" in mixed["template"] and "カット作業票" not in pack["template"]
     assert re.findall(r"^## Sheet (\d+)", mixed["template"], re.M) == [

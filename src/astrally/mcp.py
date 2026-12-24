@@ -70,6 +70,8 @@ def guide_lookup(root: Path, name: str, query: str) -> str:
     paths["event-review"] = root / "docs/EventReview.md"
     paths["gait"] = root / "docs/GaitReferences.md"
     paths["output-review"] = root / "docs/OutputReview.md"
+    paths["face-to-face"] = root / "docs/FaceEdges.md"
+    paths["anime-3d-shortcuts"] = root / "docs/Anime3DShortcuts.md"
     paths["anime-character-studio"] = root / "docs/AnimeCharacterStudio.md"
     paths["humanoit-character"] = root / "docs/HumanoitCharacterWorkflow.md"
     paths["shot-lighting"] = root / "docs/ShotLighting.md"
@@ -297,9 +299,11 @@ def fit_summary(root: Path, lock: str, source: str) -> dict:
     rows = report["panels"]
     quality = report.get("quality")
     return {
+        **({"face_edges": report["face_edges"]} if "face_edges" in report else {}),
         "board_sha256": report["board_sha256"],
         "source_sha256": report["source_sha256"],
         "panels": len(rows),
+        "passed": fit.passed(report),
         "initial_fit": report["initial_fit"],
         "exact": report["exact"],
         "different_pixels": {
@@ -696,7 +700,7 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
 
         For character making, use plan=["model-sheet"] for the eight-sheet reference pack,
         ["face-library"] for head diagnostics or ["character-modeling"] for a build.
-        Give the maker character_pack, template and the full character_prompt for each build.
+        Give the maker anime_3d_shortcuts, character_pack, template and the full character_prompt.
         Use astrally_guide names character-sheet-01 through character-sheet-08 for one section.
         For walk/run recreation use plan=["gait"] and astrally_gait_reference.
         """
@@ -1196,6 +1200,13 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
 
         pin = local(root, lock)
         return compact(shot_briefs(pin, shot) if isinstance(shot, list) else shot_brief(pin, shot))
+
+    @server.tool(annotations=readonly, structured_output=False)
+    def astrally_face_edges(manifest: str) -> str:
+        """Replay the eight-view anime face gate, including every visible part at 95%."""
+        from astrally.production.face_edges import evaluate
+
+        return compact(evaluate(local(root, manifest)))
 
     @server.tool(annotations=readonly, structured_output=False)
     def astrally_fit(lock: str, source: str) -> str:

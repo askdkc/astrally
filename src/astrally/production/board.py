@@ -145,6 +145,7 @@ class Board(BoardBase):
 class TurnaroundBoard(Board):
     version: Literal["astrally.image-board/3"]
     cast: dict[Name, TurnaroundSheets]
+    character_style: Literal["anime", "photoreal", "non-humanoid"] | None = None
     quality: Asset | None = None
     character_art: dict[Name, Asset] | None = None
 
@@ -491,11 +492,11 @@ def main(args: argparse.Namespace) -> int:
                 print(json.dumps(result, ensure_ascii=False, indent=2))
                 return 0 if result["passed"] else 1
             elif op == "fit":
-                from .fit import measure
+                from .fit import measure, passed
 
                 result = measure(path, args.source.resolve(strict=True), device=args.device)
                 print(json.dumps(result, ensure_ascii=False, indent=2))
-                return 0 if result["exact"] and result.get("quality", {}).get("passed", True) else 1
+                return 0 if passed(result) else 1
             elif op == "overlay":
                 from .overlay import compare
 

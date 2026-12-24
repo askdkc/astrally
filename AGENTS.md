@@ -63,6 +63,22 @@ Develop general fixes separately from film revisions. Test upgrades on
 copies and preserve approved scenes and their dependencies. Carry validated
 techniques and reproducible checks back into Astrally after each production.
 
+## Anime 3D CG startup
+
+At the start of every anime 3D creation or repair, use
+[Anime 3D shortcuts](docs/Anime3DShortcuts.md) from `agent_context.anime_3d_shortcuts`.
+Choose a relevant trial, protect approved views and compare time and quality
+on a saved copy. Keep unresolved checks open and blind reviews independent.
+
+For every anime 3D character and revision, run the [face-to-face gate](docs/FaceEdges.md)
+before approval. Generate missing reference proposals from the original artwork
+and flag them as drafts until independently reviewed. Pin the reference masks and
+cameras. Reopen the same candidate for all eight directions. Each visible part on
+each side must independently reach 95% boundary F1 within two native reference
+pixels. Remeasure all directions on every repair and preserve earlier passes.
+Never replace a missing reference with a render of the model under test.
+Keep the other fit, art, independent review and three-miss requirements in force.
+
 ## JAPANIMATION character making
 
 Keep one [character reference pack](.agents/skills/japanimation-workflow/references/character-pack.md)

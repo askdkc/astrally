@@ -263,7 +263,10 @@ def lookup(
         cards = plan(folder, ids)
         documents: dict[str, str | Catalog] = {"template": plan_template(folder, ids)}
         if CHARACTER_PLANS.intersection(ids):
+            from astrally.docs.production import anime_3d_shortcuts
+
             documents["character_pack"] = character_pack(folder)
+            documents["anime_3d_shortcuts"] = anime_3d_shortcuts()
         selected_prompts = shot_prompts(folder, list(cards["scenes"]))
         if selected_prompts:
             documents["shot_prompts"] = selected_prompts
@@ -301,6 +304,8 @@ def show(args: argparse.Namespace) -> int:
         if args.json:
             print(json.dumps({**cards, **documents}, ensure_ascii=False))
         else:
+            if "anime_3d_shortcuts" in documents:
+                print(documents["anime_3d_shortcuts"], end="\n")
             if "template" in documents:
                 print(documents["template"], end="\n\n")
             if "character_pack" in documents:

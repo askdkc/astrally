@@ -36,6 +36,16 @@ def skill_paths(root: Path) -> dict[str, Path]:
     return skills
 
 
+def anime_3d_shortcuts() -> str:
+    path = production_root() / "docs/Anime3DShortcuts.md"
+    if path.resolve() != path:
+        raise ValueError("Linked anime 3D guide")
+    text = path.read_text(encoding="utf-8")
+    if not text.strip():
+        raise ValueError("Empty anime 3D guide")
+    return text
+
+
 def agent_context(resources: dict | None = None) -> dict[str, object]:
     """Return one complete production briefing, independent of render and review receipts."""
     root = production_root()
@@ -46,6 +56,7 @@ def agent_context(resources: dict | None = None) -> dict[str, object]:
         "skills": {
             name: path.read_text(encoding="utf-8") for name, path in skill_paths(root).items()
         },
+        "anime_3d_shortcuts": anime_3d_shortcuts(),
         "soul": (root / "SOUL.md").read_text(encoding="utf-8"),
         "prompts": (root / "docs" / PROMPTS["walkthrough"]).read_text(encoding="utf-8"),
         "camera_request": (root / "docs" / PROMPTS["camera"]).read_text(encoding="utf-8"),

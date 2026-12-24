@@ -252,6 +252,7 @@ def test_blink_and_cast_fit(tmp_path, monkeypatch, capsys):
             version="astrally.image-board/3",
             cast={"test": actor},
             author="Astra",
+            character_style="non-humanoid",  # The blink target is the Far cube.
             request="Control test",
             panels=panels,
         ),

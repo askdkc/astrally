@@ -101,4 +101,7 @@ def assess(root, plan):
                 raise ValueError(f"{role}/{part}: invalid review outcome")
             if status!="pass":
                 blockers.append(f"{role}/{part}: {status}")
+    from astrally.production.face_edges import review_blockers
+
+    blockers.extend(review_blockers(root, candidate, art))
     return {"ready_for_director":not blockers,"director_approval":"pending","blockers":blockers}

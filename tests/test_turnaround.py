@@ -64,6 +64,7 @@ def _design(root):
         cast=dict(lead=slots),
         author="Astra",
         request="Turnaround test",
+        character_style="non-humanoid",  # Synthetic ellipsoid with no face.
         panels=panels,
     )
 

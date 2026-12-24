@@ -156,6 +156,7 @@ async def check_japanimation(call, client):
         timeout=20,
     )
     assert sheet == json.loads(cli)
+    assert sheet["anime_3d_shortcuts"] == await call("astrally_guide", name="anime-3d-shortcuts")
     assert sheet["character_pack"] == await call("astrally_guide", name="character-pack")
     guides = json.loads(await call("astrally_guide"))
     for i in range(1, 9):
@@ -460,6 +461,7 @@ def test_stdio(tmp_path):
             tools = (await client.list_tools()).tools
             assert {t.name for t in tools} == {
                 "astrally_context",
+                "astrally_face_edges",
                 "astrally_face_inventory",
                 "astrally_face_workflow",
                 "astrally_master_register",
@@ -690,6 +692,7 @@ def test_stdio(tmp_path):
             await check_shot_batch(call, client, lock)
             source, folder = make_captures(tmp_path)
             fit = json.loads(await call("astrally_fit", lock=lock.name, source=source.name))
+            assert not fit["face_edges"]["passed"]
             assert fit["exact"] and not fit["art_approved"] and not (folder / "review").exists()
             (tmp_path / "back.png").write_bytes(b"changed")
             assert (await client.call_tool("astrally_shot", args)).isError

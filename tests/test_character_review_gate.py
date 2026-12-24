@@ -20,11 +20,20 @@ def case(tmp_path,monkeypatch):
         checks[role]=dict(evidence=file(name,role.encode()),candidate_sha256=cand['sha256'],
                           approved_art_sha256=art['sha256'],reviewed_by="fixture",
                           camera_id=role,clock=dict(frames=2,fps=24,width=960,height=540),parts={k:"pass" for k in PARTS["full_character"]})
+    from test_face_edges import evidence
+    evidence(tmp_path, tmp_path / "art.blend", art["sha256"])
     return dict(version="astrally.character-review/1",scope="full_character",
                 approved_artwork=art,candidate=cand,reviews=checks)
 
 
-def test_only_review_ready_never_art_approval(case,tmp_path):
+def test_legacy_evidence_blocks_review(case,tmp_path):
+    result=assess(tmp_path,case)
+    assert not result["ready_for_director"]
+    assert result["blockers"] == ["face-to-face: legacy face evidence lacks verified render passes"]
+
+
+def test_only_review_ready_never_art_approval(case,tmp_path,monkeypatch):
+    monkeypatch.setattr("astrally.production.face_edges.review_blockers",lambda *a: [])
     result=assess(tmp_path,case)
     assert result==dict(ready_for_director=True,director_approval="pending",blockers=[])
 
@@ -35,7 +44,8 @@ def test_hands_and_held_out_block_independently(case,tmp_path,capsys):
     p=tmp_path/'qa.json';p.write_text(json.dumps(case))
     assert show(SimpleNamespace(check=None,character_gate=p))==2
     assert json.loads(capsys.readouterr().out)['blockers']==[
-        'held_out/neck_shoulders: regression','action/hands: unreviewed']
+        'held_out/neck_shoulders: regression','action/hands: unreviewed',
+        'face-to-face: legacy face evidence lacks verified render passes']
 
 
 def test_stale_candidate_and_pretty_still_are_not_video(case,tmp_path):

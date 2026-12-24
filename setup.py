@@ -12,6 +12,8 @@ GUIDES = [
     "3D-CREATION-WORKFLOW",
     "AnimeEyes",
     "AnimeCharacterStudio",
+    "Anime3DShortcuts",
+    "FaceEdges",
     "AstrallyCostume",
     "AstrallyStudio",
     "AuthoredShots",

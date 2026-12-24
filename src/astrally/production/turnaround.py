@@ -168,13 +168,26 @@ def verify_turnaround(lock: Path, source: Path, out: Path, *, reuse=False):
         }
         if sha256(source) != digest or checked(lock).digest != state.digest:
             raise ValueError("Turnaround inputs changed during verification")
+        from .face_edges import board_report
+
+        measured = {
+            row["panel"]: (
+                stage / name / (row["panel"] + ".png"),
+                sha256(stage / name / (row["panel"] + ".png")),
+            )
+            for name, subject in subjects.items()
+            for row in subject["views"].values()
+        }
+        edges = board_report(state, source, measured=measured)
         report = dict(
+            **({"face_edges": edges} if edges is not None else {}),
             version="astrally.turnaround/1",
             board_sha256=state.digest,
             source_sha256=digest,
             subjects=subjects,
             threshold=INITIAL_TARGET,
-            passed=all(not s["below_target"] for s in subjects.values()),
+            passed=all(not s["below_target"] for s in subjects.values())
+            and (edges is None or edges["passed"]),
             art_approved=False,
         )
         write_once(stage / "report.json", report)

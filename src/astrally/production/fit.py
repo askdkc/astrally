@@ -176,6 +176,14 @@ def _report(
                 crops = row["checks"]["regions"].get("crops", {})
                 for crop in crops.values():
                     scores[key] = min(scores[key], crop["score"])
+    from .face_edges import board_report
+
+    measured = {key: (folder / f"{key}.png", row["capture_sha256"]) for key, row in results.items()}
+    face_edges = board_report(state, source, measured=measured)
+    if sha256(source) != revision:
+        raise ValueError("source changed during face replay")
+    if face_edges is not None:
+        extra["face_edges"] = face_edges
     ordered = sorted(scores, key=scores.get)
     below = [key for key in ordered if scores[key] < INITIAL_TARGET]
     return {
@@ -194,6 +202,12 @@ def _report(
         "exact": all(row["different_pixels"] == 0 for row in results.values()),
         "art_approved": False,
     }
+
+
+def passed(report: dict) -> bool:
+    return report["exact"] and all(
+        report.get(gate, {}).get("passed", True) for gate in ("quality", "face_edges")
+    )
 
 
 def measure(lock: Path, source: Path, *, device="auto") -> dict:
@@ -238,4 +252,6 @@ def require_fit(state: Lock, root: Path, source: Path) -> dict:
         raise ValueError(
             "character quality failed or is incomplete, repair and recapture all views"
         )
+    if not actual.get("face_edges", {}).get("passed", True):
+        raise ValueError("face-to-face: require 95% on every visible part in all eight views")
     return {"character_fit_sha256": fingerprint(actual)}

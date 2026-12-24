@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>輪郭照合 | Astrally</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101316;color:#f3f2eb;font:14px/1.6 system-ui,sans-serif;font-variant-numeric:tabular-nums}main{max-width:1560px;margin:auto;padding:24px 3vw}
+header,.bar,.info,footer,.stats{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #383c41;padding-bottom:18px}h1{margin:0;font-size:24px;letter-spacing:.03em}
+small,footer,.info{color:#a8b2ba;font-size:12px}small{display:block;letter-spacing:.08em}strong{font-size:20px}b{font-weight:600}
+button{font:inherit;background:#1b2025;color:inherit;border:1px solid #343b42;border-radius:6px;cursor:pointer;padding:6px 12px}
+button:hover{border-color:#c4d2d8}button[aria-pressed=true]{background:#dfedeb;color:#14201e;border-color:#dfedeb}
+nav{display:grid;grid-template-columns:repeat(8,1fr);gap:7px;margin:18px 0}nav button{white-space:nowrap;padding:9px 3px;text-align:center}
+nav small{letter-spacing:0;font-size:11px}nav button[aria-pressed=true] small{color:#355853}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 244px;gap:24px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+figure{margin:0;min-width:0;background:#222933;border-radius:7px;overflow:hidden}figcaption{background:#1b2025;color:#c3cbd0;padding:8px 12px}
+canvas{display:block;width:100%;aspect-ratio:1;cursor:zoom-in}aside{border-left:1px solid #323941;padding-left:18px}
+#parts button{display:flex;justify-content:space-between;width:100%;padding:6px 10px;margin:3px 0;border-color:transparent;text-align:left;font-size:13px}
+#parts button:not([aria-pressed=true]).pass b{color:#a7ebbd}#parts button:not([aria-pressed=true]).fail b{color:#ff9c73}
+#parts button.hidden{color:#939da6}#parts button:hover{border-color:#c4d2d8}
+#status,.orange{color:#ff986b}.cyan{color:#46d9fa}.mint{color:#afffd0}
+#status{border:1px solid currentColor;padding:5px 10px;border-radius:4px;font-size:12px}
+.stats{margin:16px 0;padding:14px 0;border-block:1px solid #343b42}.stats b{font-size:22px}.info{margin:10px 0}
+.bar label{white-space:nowrap;cursor:pointer}input{accent-color:#a2e3ca}footer{margin-top:24px;border-top:1px solid #343b42;padding:12px 0}
+code{word-break:break-all}summary{cursor:pointer;color:#bac1c6}#detail{font-size:13px}#note{margin-top:8px;color:#ced7de}
+@media(max-width:970px){.grid{grid-template-columns:1fr}aside{border:0;padding:0}#parts{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}nav{grid-template-columns:repeat(4,1fr)}}
+@media(max-width:580px){#parts{grid-template-columns:1fr 1fr}nav button{font-size:12px}.stats b{font-size:17px}h1{font-size:20px}.bar{gap:6px}}
+</style>
+<main>
+<header><div><small>ASTRALLY　/　FACE TO FACE</small><h1 id="title"></h1></div><span id="rule"></span><b id="status"></b></header>
+<nav aria-label="方向"></nav>
+<div class="grid">
+<section>
+<div class="bar"><strong id="selection"></strong><div>
+<label><input id="show" type="checkbox" checked> 輪郭</label>　
+<label><input id="hits" type="checkbox" checked> 許容内</label>　
+<button id="zoom">部位を拡大</button></div></div>
+<div class="pair">
+<figure><figcaption>原画・設定資料</figcaption><canvas id="art" aria-label="原画"></canvas></figure>
+<figure><figcaption>再レンダー</figcaption><canvas id="cg" aria-label="CG"></canvas></figure>
+</div>
+<div class="info"><span class="orange">● 原画側の未一致</span><span class="cyan">● CG側の未一致</span><span class="mint">● 許容内</span><span id="origin"></span></div>
+<div class="stats" id="metrics"></div>
+<div id="detail"></div><div id="note"></div>
+</section>
+<aside><div class="bar"><small>部位別 F1</small><button id="next">次の未達 ↓</button></div><div id="parts"></div></aside>
+</div>
+<footer><span>← → 方向　↑ ↓ 部位　／　画像をクリックして同じ範囲を拡大</span><span>保存時の診断資料。制作承認には使用できません。</span></footer>
+<details><summary>検証した版と未達項目</summary><pre><code id="pins"></code></pre></details>
+</main>
+<script id="evidence" type="application/json">__FACE_REVIEW__</script>
+<script>
+'use strict';
+const data=JSON.parse(document.getElementById('evidence').textContent);
+const $=id=>document.getElementById(id);
+const angles=Object.keys(data.views), names=['正面','右斜め前','右側面','右斜め後ろ','背面','左斜め後ろ','左側面','左斜め前'];
+const labels={xl:'目・左',xr:'目・右',il:'虹彩・左',ir:'虹彩・右',bl:'眉・左',br:'眉・右',nose:'鼻',lip:'口',el:'耳・左',er:'耳・右',jaw:'顎線',face:'顔面',hair:'髪',texture:'髪の内部線',head:'頭部'};
+const keys=Object.keys(labels), pct=x=>(100*x).toFixed(2)+'%';
+let index=0, part='head', zoom=false, generation=0;
+const view=()=>data.views[angles[index]];
+const blocked=(i,p)=>data.failures.some(f=>f===angles[i]+'.'+p||f===angles[i]+'.'+p+'.missing');
+$('title').textContent=data.actor+'　輪郭照合';
+$('rule').textContent='境界F1 ≥ '+data.threshold*100+'%　／　原画 '+data.radius+' px';
+$('status').textContent=data.diagnostic?'診断専用　・　承認保留':data.passed?'部位検査通過':'未達';
+$('pins').textContent=['Source  '+data.source,'Manifest  '+data.manifest,'',...data.failures].join('\n');
+function button(parent,label,fn){
+ const el=document.createElement('button');
+ el.textContent=label;el.onclick=fn;parent.append(el);return el;
+}
+const tabs=angles.map((d,i)=>{
+ const v=data.views[d], b=button(document.querySelector('nav'),names[i],()=>{index=i;update()});
+ const status=document.createElement('small');
+ const measured=keys.filter(p=>v.scores[p]||blocked(i,p));
+ const approved=v.origin!=='generated_draft'&&v.reviewed;
+ status.textContent=(approved?'基準':'未承認')+'　'+measured.filter(p=>!blocked(i,p)).length+'/'+measured.length;
+ b.append(status);return b;
+});
+const rows=keys.map(p=>{
+ const b=button($('parts'),labels[p],()=>{part=p;update()});b.append(document.createElement('b'));return b;
+});
+function stat(label,value,cls=''){
+ const d=document.createElement('div'), n=document.createElement('b'), t=document.createElement('small');
+ n.textContent=value;n.className=cls;t.textContent=label;d.append(t,n);$('metrics').append(d);
+}
+const loaded=new Map();
+function load(src){
+ if(!loaded.has(src)){
+  const im=new Image();im.src=src;
+  loaded.set(src,im.decode().then(()=>im));
+  if(loaded.size>8)loaded.delete(loaded.keys().next().value);
+ }
+ return loaded.get(src);
+}
+async function paint(){
+ const rev=++generation,v=view(),layer=v.layers[part];
+ const [art,cg,mask]=await Promise.all([load(v.reference),load(v.capture),layer&&$('show').checked?load(layer.image):null]);
+ if(rev!==generation)return;
+ const w=art.naturalWidth,h=art.naturalHeight;
+ let side=Math.max(w,h),cx=w/2,cy=h/2;
+ if(zoom&&layer){
+  side=Math.min(side,Math.max(70,Math.ceil(Math.max(layer.width,layer.height)*1.75)));
+  cx=layer.x+layer.width/2;cy=layer.y+layer.height/2;
+ }
+ const x=Math.round(cx-side/2),y=Math.round(cy-side/2);
+ const off=document.createElement('canvas');off.width=w;off.height=h;
+ const g=off.getContext('2d');
+ if(mask){
+  g.drawImage(mask,layer.x,layer.y);
+  if(!$('hits').checked){
+   const pixels=g.getImageData(layer.x,layer.y,layer.width,layer.height);
+   for(let i=3;i<pixels.data.length;i+=4)if(pixels.data[i]<255)pixels.data[i]=0;
+   g.putImageData(pixels,layer.x,layer.y);
+  }
+ }
+ for(const [node,im] of [[$('art'),art],[$('cg'),cg]]){
+  node.width=node.height=side;
+  const ctx=node.getContext('2d');ctx.drawImage(im,-x,-y);ctx.drawImage(off,-x,-y);
+  node.style.imageRendering=zoom?'pixelated':'auto';node.style.cursor=zoom?'zoom-out':'zoom-in';
+ }
+}
+function update(){
+ const v=view(), s=v.scores[part],layer=v.layers[part];
+ tabs.forEach((b,i)=>b.setAttribute('aria-pressed',i===index));
+ rows.forEach((b,i)=>{
+  const key=keys[i],r=v.scores[key];
+  b.setAttribute('aria-pressed',key===part);
+  b.className=blocked(index,key)?'fail':r?'pass':'hidden';
+  b.lastChild.textContent=r?pct(r.f1):blocked(index,key)?'未計測':'非表示';
+ });
+ $('selection').textContent=names[index]+'　/　'+labels[part];
+ $('origin').textContent=v.origin==='generated_draft'?'補完案・未承認':!v.reviewed?'未審査':v.origin==='original'?'元原画':'承認設定';
+ $('zoom').textContent=zoom?'全体を表示':'部位を拡大';
+ $('metrics').replaceChildren();
+ if(s){
+  stat('境界F1',pct(s.f1),s.passed?'mint':'orange');stat('再現率',pct(s.recall));stat('適合率',pct(s.precision));
+  stat('原画の未一致',layer.missing+' / '+s.ref,'orange');stat('CGの未一致',layer.extra+' / '+s.cg,'cyan');
+  $('detail').textContent='登録画像内の範囲　x '+layer.x+'　y '+layer.y+'　幅 '+layer.width+'　高さ '+layer.height+' px';
+ }else $('detail').textContent=v.hidden[part]||'この方向では測定できません。';
+ $('note').textContent=blocked(index,part)?'未達　'+(v.hidden[part]?'非表示指定と測定結果を確認してください。':s?'許容幅を外れた箇所を両方向で確認してください。':'必須部位の資料が不足しています。'):'';
+ paint().catch(e=>{$('detail').textContent=String(e)});
+}
+$('zoom').onclick=$('art').onclick=$('cg').onclick=()=>{zoom=!zoom;update()};
+$('show').onchange=$('hits').onchange=update;
+$('next').onclick=()=>{
+ let n=index*keys.length+keys.indexOf(part);
+ for(let j=1;j<=angles.length*keys.length;j++){
+  const k=(n+j)%(angles.length*keys.length),i=Math.floor(k/keys.length),p=keys[k%keys.length];
+  if(blocked(i,p)){index=i;part=p;update();return}
+ }
+};
+document.onkeydown=e=>{
+ if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;
+ e.preventDefault();
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight')index=(index+(e.key==='ArrowRight'?1:7))%8;
+ else part=keys[(keys.indexOf(part)+(e.key==='ArrowDown'?1:keys.length-1))%keys.length];
+ update();
+};
+update();
+</script>
+</html>

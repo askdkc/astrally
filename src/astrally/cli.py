@@ -656,6 +656,7 @@ def main() -> int:
     docs_audit = docs_sub.add_parser("audit", help="Run accessibility and compliance audit")
     docs_audit.set_defaults(func=cmd_docs_audit)
 
+    from astrally.body.studio.cli import register as register_character_study
     from astrally.catalog import register as register_catalog
     from astrally.costume.cli import register as register_costume
     from astrally.costume.threadfit import register as register_threadfit
@@ -679,6 +680,7 @@ def main() -> int:
     from astrally.music import register as register_music
     from astrally.production.board import register as register_board
     from astrally.production.catalog_eyes import register as register_eye_catalog
+    from astrally.production.face_edges import register as register_face_edges
     from astrally.production.gates import register as register_gates
     from astrally.production.initialization import register as register_init
     from astrally.production.output_check import register as register_output_check
@@ -693,12 +695,14 @@ def main() -> int:
     register_music(subparsers)
     register_world(subparsers)
     register_humanoit(subparsers)
+    register_character_study(subparsers)
     register_tooncrafter(subparsers)
     register_unimate(subparsers)
     register_hand(subparsers)
     register_catalog(subparsers)
     register_surface(subparsers)
     register_board(subparsers)
+    register_face_edges(subparsers)
     register_gates(subparsers)
     register_init(subparsers)
     register_output_check(subparsers)
@@ -735,8 +739,9 @@ def main() -> int:
     if args.command in {
         "build", "variants", "model", "create-3d", "board", "world", "direct", "finish",
         "surface", "costume", "faces", "face-workflow", "master", "detail", "eyes",
-        "hand", "manga", "humanoit", "tooncrafter", "face-actor", "face-avatar", "face-train",
-        "motion", "director", "music", "upscale", "threadfit-contact",
+        "hand", "manga", "humanoit", "tooncrafter", "face-actor", "face-avatar",
+        "face-train", "character-study", "motion", "director", "music",
+        "upscale", "threadfit-contact",
     }:
         from astrally.project_instructions import ensure_project
 
