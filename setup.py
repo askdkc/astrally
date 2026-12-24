@@ -42,6 +42,7 @@ GUIDES = [
     "GaitReferences",
     "HumanoitCharacterWorkflow",
     "JAPANIMATION-WORKFLOW",
+    "LiteCa",
     "Manga",
     "Metal",
     "Motion",

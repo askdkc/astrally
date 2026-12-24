@@ -80,6 +80,7 @@ def guide_lookup(root: Path, name: str, query: str) -> str:
     paths["finishing"] = root / "docs/Finishing.md"
     paths["motion"] = root / "docs/Motion.md"
     paths["tooncrafter"] = root / "docs/ToonCrafter.md"
+    paths["liteca"] = root / "docs/LiteCa.md"
     paths["music"] = root / "docs/Music.md"
     paths["face-creation"] = root / "docs/FaceCreation.md"
     paths["face-avatar"] = root / "docs/FaceAvatar.md"
@@ -974,6 +975,32 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
         result=await asyncio.to_thread(refine,project_path(root,actor),
               project_path(root,references),project_path(root,out),gate,steps)
         return compact(dict(**result,viewer=str(Path(out)/'viewer.html')))
+
+    @server.tool(annotations=readonly, structured_output=False)
+    async def astrally_liteca_status() -> str:
+        """Report the local LiteCa runtime, devices and missing model weights."""
+        from astrally.liteca import status
+
+        return compact(await asyncio.to_thread(status))
+
+    @server.tool(annotations=evidence, structured_output=False)
+    async def astrally_liteca(
+        model: Literal["wan", "hunyuan_video", "minimax_h3", "flux", "qwen_image"],
+        prompt: str, out: str, device: Literal["auto", "mps", "cuda", "cpu"] = "auto",
+        steps: int = 50, seed: int = 123, width: int | None = None,
+        height: int | None = None, frames: int | None = None,
+        rank: int | None = None, cache: bool = True,
+        negative_prompt: str | None = None,
+    ) -> str:
+        """Generate an offline silent MP4 or PNG preview. See astrally_guide(name="liteca")."""
+        from astrally.liteca import generate
+
+        report = await asyncio.to_thread(
+            generate, project_path(root, out), model=model, prompt=prompt, device=device,
+            steps=steps, seed=seed, width=width, height=height, frames=frames,
+            rank=rank, cache=cache, negative_prompt=negative_prompt,
+        )
+        return compact({**report, "out": out})
 
     @server.tool(annotations=readonly, structured_output=False)
     async def astrally_tooncrafter_status() -> str:

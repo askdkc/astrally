@@ -675,6 +675,7 @@ def main() -> int:
     from astrally.hand.cli import register as register_hand
     from astrally.harness.cli import register as register_world
     from astrally.humanoit import register as register_humanoit
+    from astrally.liteca import register as register_liteca
     from astrally.manga.cli import register as register_manga
     from astrally.master.cli import register as register_master
     from astrally.model import register as register_model
@@ -701,6 +702,7 @@ def main() -> int:
     register_posture(subparsers)
     register_character_study(subparsers)
     register_tooncrafter(subparsers)
+    register_liteca(subparsers)
     register_unimate(subparsers)
     register_hand(subparsers)
     register_catalog(subparsers)
@@ -745,7 +747,7 @@ def main() -> int:
         "surface", "costume", "faces", "face-workflow", "master", "detail", "eyes",
         "hand", "manga", "humanoit", "sam-3d-body", "tooncrafter", "face-actor", "face-avatar",
         "face-train", "posture-fix", "character-study", "motion", "director", "music",
-        "upscale", "threadfit-contact",
+        "upscale", "threadfit-contact", "liteca",
     }:
         from astrally.project_instructions import ensure_project
 
