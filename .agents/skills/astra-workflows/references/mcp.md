@@ -100,6 +100,15 @@ Keep the briefing and working notes out of blind review.
    similarity, exact pixels and art approval are separate decisions. Run
    `astrally board fit` for saved overlays and a receipt. Retain required Metal,
    playback, source comparison and independent review steps.
+
+   For an existing 360° character reference, inspect the original panel
+   first with `astrally_turntable` and `{"plan":"turn.json","out":"reference-01"}`.
+   Follow [turntable diagnostics](../../../../docs/ImageBoard.md#turntable-diagnostics)
+   for measured yaw and mask registration. Inspect the eight pairs and any
+   clipping. In a fresh output directory, add `"resolution":144` for a
+   diagnostic seed or `"mesh":"revision.json"` for replay. Pass
+   `"previous":"seed/mesh.json"` to detect lost passes in the full turn.
+   This tool cannot approve a character or replace the locked board.
 7. For a compiled World v2, call `astrally_world_query` with
    `{"directory":"build/station","seconds":[0,0.25,0.5],"object_id":"train/coach/0"}`.
    Pass up to 16 absolute times. The response shares the revision, wind and

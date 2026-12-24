@@ -487,6 +487,7 @@ def test_stdio(tmp_path):
                 "astrally_director_preview",
                 "astrally_director_revise",
                 "astrally_atlas",
+                "astrally_turntable",
                 "astrally_review_events",
                 "astrally_cut_report",
                 "astrally_finish_estimate",
@@ -509,6 +510,7 @@ def test_stdio(tmp_path):
                 "astrally_director_preview",
                 "astrally_director_revise",
                 "astrally_atlas",
+                "astrally_turntable",
                 "astrally_review_events",
                 "astrally_cut_report",
             }

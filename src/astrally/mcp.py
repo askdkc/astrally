@@ -1149,6 +1149,41 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
             await asyncio.to_thread(atlas_summary, root, layout, views, holdout or [], out)
         )
 
+    @server.tool(annotations=evidence, structured_output=False)
+    async def astrally_turntable(
+        plan: str,
+        out: str,
+        resolution: Annotated[int, Field(ge=16, le=192)] | None = None,
+        mesh: str | None = None,
+        previous: str | None = None,
+    ) -> str:
+        """Inspect a pinned 360° turn. Set resolution for a seed or mesh for a full replay.
+
+        Use a fresh project directory. Compare previous geometry under the same cameras.
+        Detailed frame scores and lost passes stay on disk. No production approval.
+        """
+        from astrally.production.turntable import run
+
+        report = await asyncio.to_thread(
+            run,
+            local(root, plan),
+            project_path(root, out),
+            resolution=resolution,
+            mesh=local(root, mesh) if mesh is not None else None,
+            previous=local(root, previous) if previous is not None else None,
+        )
+        return compact(
+            {
+                "report": str(Path(out) / "report.json"),
+                "frames": report["count"],
+                "clipped": len(report["clipped"]),
+                "regressions": len(report.get("regressions", [])),
+                "measurements_passed": report.get("measurements_passed"),
+                "diagnostic_only": True,
+                "art_approved": False,
+            }
+        )
+
     @server.tool(annotations=readonly, structured_output=False)
     def astrally_world_query(
         directory: str,

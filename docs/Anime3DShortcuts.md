@@ -25,6 +25,46 @@ Compare the previous and new outlines and inspect regressions. Missing artwork
 requires new independent reference proposals. Drafts cannot grant approval.
 See [the evidence format](FaceEdges.md). Retain the stricter production checks.
 
+## Turntable references and hair texture · 回転資料と髪の質感
+
+Before modeling from a turn, inspect the ideal 360° sample. Use
+[`board turntable`](ImageBoard.md#turntable-diagnostics) or
+`astrally_turntable` for a registered clip. Pin the original panel alone.
+A repeated close-up adds detail to inspect but no new camera angles. Check
+for pauses and blinks, measure yaw from landmarks and reserve intermediate
+angles before fitting. Keep a separate head region in full-body tests.
+
+[Zarame](https://x.com/zaramentic/status/2135735519447597542) traced rough
+rear hair to the reference. [Momotomo](https://x.com/momotomo1/status/2135916523273552311)
+reports fitting a coarse model to a generated turntable and repainting the
+unwrapped hair as one image. The reported 95.6% is a whole-body silhouette
+average over 120 views. That average cannot show whether a particular lock
+or eyelid matches in profile.
+
+* **Check the reference first.** Compare matching poses at the start and end
+  of the turn. Track the parting, lock tips and ear coverage through both
+  rear diagonals. Record the frame IDs, measured angles and native head size.
+  If a lock changes sides or disappears without occlusion, resolve the
+  conflicting drawings before fitting. Seek a dedicated head turn when the
+  full-body frames lack detail. Keep generated views as drafts until reviewed.
+* **Fit in clay.** Use the approved views to fit one editable assembly.
+  Reserve an intermediate rear angle for comparison. If a gap closes or a
+  tip crosses the ear at the wrong angle, correct the modeled locks before
+  painting. Inspect the face and hair separately from the body silhouette.
+* **Try one shared hair map.** On a copy, pair matched renders with the
+  source close-ups. Mark roots, tips and paired seam edges on a UV guide.
+  Repaint strand color across the flattened layout in one pass. Keep
+  shadows and highlights out of the pigment. Label inferred detail and
+  apply the revised map to the same mesh. Reopen and compare the full turn,
+  including the reserved angle, under left, right and rear light. Look for
+  broken strokes at seams and highlights that stay painted in place.
+
+In a 240-frame technical trial the same mesh averaged 95.46% silhouette
+overlap yet missed 95% in 70 frames. The sharper UV repaint changed the
+eye shape and headset rings. Keep the scan, repaint and clay side by side.
+When a ring deforms in profile, inspect the underlying surface and UVs
+before repainting. Recheck all frames for lost passes with `--previous`.
+
 ## Face · 顔と目
 
 [ineongo process](https://x.com/ineongo/status/2135627969645494296) and

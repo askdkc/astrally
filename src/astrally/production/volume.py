@@ -47,6 +47,28 @@ class View(Record):
         return (points - self.target) @ self.axes().T * (size[0] / self.width) + np.array(size) / 2
 
 
+class TurnCamera(View):
+    """A registered video crop. Width is measured at the rotation axis."""
+
+    axis_x: float
+    focal_px: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+
+    def inverse_depth(self, points, size):
+        depth = (points - self.target) @ np.cross(*self.axes())
+        distance = self.focal_px * self.width / size[0]
+        if np.any(depth <= -distance):
+            raise ValueError("Turntable surface crosses the camera plane")
+        return distance / (distance + depth)
+
+    def project(self, points, size, *, device="cpu"):
+        if device != "cpu":
+            raise ValueError("Turntable cameras require CPU projection")
+        xy = (points - self.target) @ self.axes().T * (size[0] / self.width)
+        if self.focal_px is not None:
+            xy *= self.inverse_depth(points, size)[:, None]
+        return xy + [self.axis_x, size[1] / 2]
+
+
 def foreground(view, art):
     pixels = np.asarray(art)
     if view.background is None:
@@ -218,11 +240,18 @@ def _buffers(mesh, view, size, ownership):
     vertices = np.asarray(mesh["vertices"])
     xy = view.project(vertices, size) * 2
     triangles = _triangles(mesh["faces"])
-    z = vertices @ np.cross(*view.axes())
+    perspective = isinstance(view, TurnCamera) and view.focal_px is not None
+    # Both rasterizers minimize depth. Reciprocal distance is affine on screen.
+    z = -view.inverse_depth(vertices, size) if perspective else vertices @ np.cross(*view.axes())
     tri = xy[triangles]
     result = mesh_scan.surface(tri, z, triangles, 2 * w, 2 * h, ownership)
     if result is None:
         result = _numpy_visibility(tri, z, triangles, w, h)
+    if perspective and not ownership:
+        owner, weights = result
+        visible = np.flatnonzero(owner >= 0)
+        corrected = weights[visible] * -z[triangles[owner[visible]]]
+        weights[visible] = corrected / corrected.sum(axis=1, keepdims=True)
     return triangles, result[0], result[1]
 
 
@@ -279,7 +308,7 @@ def _numpy_visibility(tri, z, triangles, w, h):
     return owner, weights
 
 
-def calibrate(mesh, views, masks, artwork, color):
+def calibrate(mesh, views, masks, artwork, color, *, confidence=None):
     """Fit a single diffuse RGB attribute per vertex by pooling visible residuals."""
     n = len(mesh["vertices"])
     total = np.zeros((n, 3))
@@ -291,6 +320,8 @@ def calibrate(mesh, views, masks, artwork, color):
         for i in range(3):
             coeff = weights[:, i] * alpha[pixels]
             ids = vertices[:, i]
+            if confidence is not None:
+                coeff *= confidence[key][ids]
             weight += np.bincount(ids, weights=coeff, minlength=n)
             for c in range(3):
                 total[:, c] += np.bincount(ids, weights=coeff * rgb[pixels, c], minlength=n)
@@ -351,6 +382,9 @@ def deform(mesh, views, masks, rendered, gain, radius):
         strength = np.linalg.norm(grad, axis=1)
         weight = np.clip(strength * radius * 4, 0, 1)
         displacement = -_sample(residual, xy) / (strength**2 + 0.005 / radius**2)
+        # Undo the local perspective magnification for screen-plane updates.
+        if isinstance(view, TurnCamera) and view.focal_px is not None:
+            displacement /= view.inverse_depth(vertices, (w, h))
         offsets += weight[:, None] * displacement[:, None] * (grad @ view.axes()) * (view.width / w)
         weights += weight
     offsets /= np.maximum(weights[:, None], 1)

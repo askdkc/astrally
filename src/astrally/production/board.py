@@ -340,6 +340,14 @@ def register(sub: argparse._SubParsersAction) -> None:
     audit.add_argument("setup", type=Path, nargs="?", help="Cameras or assembly, omit to infer")
     audit.add_argument("out", type=Path, help="Fresh comparison directory")
     audit.add_argument("--target", type=float, help="Per-view silhouette IoU, default 0.90")
+    turn = ops.add_parser("turntable", help="Inspect a pinned turn or replay a diagnostic scan")
+    turn.set_defaults(func=main)
+    turn.add_argument("input", type=Path, help="Turntable plan with source, angles and masks")
+    turn.add_argument("out", type=Path, help="Fresh diagnostic directory")
+    choice = turn.add_mutually_exclusive_group()
+    choice.add_argument("--resolution", type=int, help="Build a seed mesh at 16–192 cells high")
+    choice.add_argument("--mesh", type=Path, help="Replay an existing colored world mesh")
+    turn.add_argument("--previous", type=Path, help="Re-render an earlier mesh at the same angles")
     model = ops.add_parser(
         "reconstruct", help="Estimate cameras and fit editable geometry to all views"
     )
@@ -406,6 +414,7 @@ def register(sub: argparse._SubParsersAction) -> None:
                     "mechanism",
                     "quality",
                     "observations",
+                    "turntable",
                 ],
                 default="board",
             )
@@ -428,6 +437,7 @@ def main(args: argparse.Namespace) -> int:
             from .motion import Motion
             from .quality import Observations
             from .quality import Plan as QualityPlan
+            from .turntable import Plan as TurntablePlan
 
             result = {
                 "board": TurnaroundBoard,
@@ -437,6 +447,7 @@ def main(args: argparse.Namespace) -> int:
                 "motion": Motion,
                 "quality": QualityPlan,
                 "observations": Observations,
+                "turntable": TurntablePlan,
             }[args.contract].model_json_schema()
         else:
             path = args.input.resolve(strict=True)
@@ -446,6 +457,18 @@ def main(args: argparse.Namespace) -> int:
                 from .art import check_file
 
                 result = check_file(path)
+            elif op == "turntable":
+                from .turntable import run
+
+                result = run(
+                    path,
+                    args.out.absolute(),
+                    resolution=args.resolution,
+                    mesh=args.mesh,
+                    previous=args.previous,
+                )
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+                return 1 if result.get("measurements_passed") is False else 0
             elif op == "preflight":
                 from .fit import INITIAL_TARGET
                 from .preflight import preflight

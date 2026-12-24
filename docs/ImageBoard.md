@@ -305,6 +305,98 @@ technical checks passed, 1 means failed or incomplete, and 2 indicates
 invalid evidence or a device error. Review expression, penetration and
 flicker separately on geometry and timed playback.
 
+## Turntable diagnostics
+
+Start with one ideal 360° reference for the character. Inspect the source
+panel in full before using it to estimate geometry. Keep the video, masks
+and plan together. For a comparison video, crop out other models, captions
+and wipes. Use a single continuous revolution with a stable pose. A blink,
+loose hair, clipped shoes or a changing pose can invalidate a static fit.
+Keep those frames in the evaluation.
+
+```sh
+astrally board schema --for turntable
+astrally board turntable turn.json review
+astrally board turntable turn.json seed --resolution 144
+astrally board turntable turn.json trial --mesh revised.json --previous seed/mesh.json
+```
+
+The first run without a mesh or resolution decodes the cropped video and
+writes `reference.png` with eight source and mask pairs. Check this sheet,
+the clipped frame list and the selected angles in `report.json` before
+building a seed. Each output directory must be new. MCP offers the same
+operations through `astrally_turntable` with `plan`, `out` and optional
+`resolution`, `mesh` or `previous`. All files are local to the project.
+
+For example, prepare a plan with the following script after registering
+the angles and masks. The CSV columns are `yaw,axis_x,mask`. Each row is
+one consecutive frame, including pauses. Supply measured degrees starting
+at zero and increasing to 360 or decreasing to −360. Use the rotation axis
+in crop pixels, or leave that CSV field blank for the crop center. The
+foreground masks are single grayscale PNGs with values 0 and 255, at the
+exact crop size. Set the crop and head box for the specific footage.
+
+```python
+import csv, hashlib, json
+from pathlib import Path
+
+def asset(name):
+    return dict(file=name, sha256=hashlib.sha256(Path(name).read_bytes()).hexdigest())
+
+with open("angles.csv", newline="") as source:
+    frames = [
+        dict(yaw=float(r["yaw"]), mask=asset(r["mask"]),
+             axis_x=float(r["axis_x"]) if r["axis_x"] else None)
+        for r in csv.DictReader(source)
+    ]
+plan = dict(
+    version="astrally.turntable/1", original_video=asset("original.mp4"),
+    first_frame=0, crop=dict(x=0, y=0, width=540, height=1200),
+    frames=frames, fit_views=16,
+    regions=dict(head=dict(x=140, y=0, width=260, height=220)),
+)
+Path("turn.json").write_text(json.dumps(plan, indent=2))
+```
+
+Use an MP4 or MOV and install FFmpeg with ffprobe. Coordinates are in
+decoded pixels before display rotation. Frame IDs are absolute and zero
+based. Supply `focal_px` for a measured perspective camera with the
+principal point on the rotation axis at mid-height. Omit it for orthographic
+projection. Every named rectangle is crop-relative and must contain visible
+foreground throughout. Use a box large enough for the full motion.
+
+`fit_views` ranges from 8 to 64 in multiples of eight. The nearest frame
+to each equally spaced angle supplies the fit. A separate frame halfway
+between each pair is reserved for comparison. A gap of a quarter of the
+fit spacing or more from the intended angle stops the run. Repeated poses
+remain in the full replay. The split only controls this tool's own fitting.
+If an artist already used the reserved images, mark them as seen.
+
+The CPU seed is a colored `astrally.world-mesh/1` in `mesh.json`. One unit
+spans the crop height at the axis, with Z up and the front camera at −Y.
+The visual hull allows one inconsistent training silhouette per 16 views.
+Two shared contour corrections are tried while needed. A worse named region
+triggers a retry with those vertices pinned across the training cameras.
+Visible color samples favor views facing the surface. A seed retains
+captured lighting and cannot recover unseen anatomy or separate touching
+parts. Use a new revision for modeling. The world mesh size limits apply.
+
+Replay reopens the saved mesh with vertex colors. It measures all frames
+and regions, including the angles between the standard eight. Silhouette
+IoU uses 50% coverage. RGB similarity credits matching color on the
+intersection and counts missing or extra pixels as full error over the
+union. Inspect the weakest whole-body outline and the residual image.
+Orange is missing in CG and blue is extra. `frames.json` records individual
+scores. `--previous` renders both meshes with the current registered cameras
+and reports every lost 95% pass by frame, region and metric. Reusing a
+different reference plan invalidates comparisons with past reports.
+
+Exit 0 means inspection finished or all numeric checks reached 95%.
+Exit 1 records a below-target replay. Exit 2 indicates invalid inputs or
+execution failure. Neither a high average nor a clean replay grants art
+approval. Keep the v3 board, face edges, independent reviews and production
+reconstruction checks separate.
+
 ## Automatic geometry reconstruction
 
 After artwork approval, use the [artwork-to-3D surface pass](SurfaceProduction.md#artwork-to-3d)
