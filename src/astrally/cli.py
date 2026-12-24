@@ -656,6 +656,8 @@ def main() -> int:
     docs_audit = docs_sub.add_parser("audit", help="Run accessibility and compliance audit")
     docs_audit.set_defaults(func=cmd_docs_audit)
 
+    from astrally.body.posture import register as register_posture
+    from astrally.body.sam3d import register as register_sam3d
     from astrally.body.studio.cli import register as register_character_study
     from astrally.catalog import register as register_catalog
     from astrally.costume.cli import register as register_costume
@@ -695,6 +697,8 @@ def main() -> int:
     register_music(subparsers)
     register_world(subparsers)
     register_humanoit(subparsers)
+    register_sam3d(subparsers)
+    register_posture(subparsers)
     register_character_study(subparsers)
     register_tooncrafter(subparsers)
     register_unimate(subparsers)
@@ -739,8 +743,8 @@ def main() -> int:
     if args.command in {
         "build", "variants", "model", "create-3d", "board", "world", "direct", "finish",
         "surface", "costume", "faces", "face-workflow", "master", "detail", "eyes",
-        "hand", "manga", "humanoit", "tooncrafter", "face-actor", "face-avatar",
-        "face-train", "character-study", "motion", "director", "music",
+        "hand", "manga", "humanoit", "sam-3d-body", "tooncrafter", "face-actor", "face-avatar",
+        "face-train", "posture-fix", "character-study", "motion", "director", "music",
         "upscale", "threadfit-contact",
     }:
         from astrally.project_instructions import ensure_project

@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 from PIL import Image, PngImagePlugin
 
+from astrally.body.posture import transfer_texture
 from astrally.body.posture_metrics import posture
 from astrally.body.studio import cli
 from astrally.movie.project import sha256
@@ -46,6 +47,24 @@ def test_invalid_posture_is_blocked(tmp_path):
     np.savez(f, pred_keypoints_3d=j * [0.01, -0.01, -0.01], soles_cm=np.zeros(4), **fake)
     with pytest.raises(ValueError, match="measurements"):
         cli.inspect_pose(f)
+
+
+def test_uv_seam_retained(tmp_path):
+    tm = pytest.importorskip("trimesh")
+    xyz = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0]], float)
+    original = tm.Trimesh(xyz, [[0, 1, 2], [2, 1, 3]], process=False)
+    changed = original.copy()
+    changed.vertices[2, 2] = 0.25
+    mat = tm.visual.material.PBRMaterial(baseColorTexture=Image.new("RGB", (4, 4), "blue"))
+    uv = tm.visual.TextureVisuals(uv=[[0, 0], [1, 0], [0, 1]] * 2, material=mat)
+    src = tmp_path / "original.glb"
+    split = tm.Trimesh(
+        original.triangles.reshape(-1, 3), np.arange(6).reshape(2, 3), visual=uv, process=False
+    )
+    split.export(src)
+    transfer_texture(src, original, changed, tmp_path / "out.glb")
+    with pytest.raises(ValueError, match="face order"):
+        transfer_texture(src, changed, original, tmp_path / "no.glb")
 
 
 def test_study_requires_exact_independent_review(tmp_path, monkeypatch):
