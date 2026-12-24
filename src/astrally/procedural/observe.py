@@ -74,7 +74,17 @@ def query(root, world, t, camera, *, limit=20, object_id=None, near=None, radius
                 velocity=v.tolist(),
                 hidden=p["hidden"],
                 material={
-                    k: p[k] for k in ("color", "metal", "transmission", "emission", "roughness")
+                    k: p[k]
+                    for k in (
+                        "color",
+                        "metal",
+                        "transmission",
+                        "emission",
+                        "roughness",
+                        "textures",
+                        "weather",
+                    )
+                    if k in p
                 },
             )
             if (p["motion"] or {}).get("kind") == "wave":

@@ -14,6 +14,7 @@ from .botany import canopy, falling_drop, habit, litter, thickets
 from .railway import station, train
 from .schooling import sardine, school_cloud
 from .shapes import Mesh, grid
+from .shopfront import Shopfront, shopfront
 
 Extent = Annotated[list[Positive], Field(min_length=3, max_length=3)]
 Footprint = Annotated[
@@ -532,6 +533,7 @@ def path(g, s):
 
 
 _BUILD = {
+    Shopfront: shopfront,
     Gothic: gothic,
     District: district,
     Station: station,

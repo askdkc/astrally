@@ -80,6 +80,7 @@ class Weather(Record):
     target: Name
     exposure_years: float = Field(default=50, ge=0, le=5000)
     moisture: Unit = 0.6
+    localized: bool = False
 
 
 class Sound(Record):
@@ -138,6 +139,19 @@ class WorldV2(Record):
         if math.hypot(*self.environment.sun) < 1e-6:
             raise ValueError("invalid sun direction")
         list(self.order())
+        localized = set()
+        for rule in self.generators.values():
+            if not isinstance(rule, Weather):
+                continue
+            target = self.generators[rule.target]
+            if rule.localized:
+                if not target.type.startswith("architecture."):
+                    raise ValueError("localized weathering requires an architecture target")
+                if rule.target in localized:
+                    raise ValueError("duplicate localized weathering target")
+                localized.add(rule.target)
+            elif getattr(target, "textures", None):
+                raise ValueError("mapped surfaces require localized weathering")
         for sound in self.sounds:
             if (
                 sound.kind == "impact"

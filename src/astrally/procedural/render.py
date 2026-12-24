@@ -21,6 +21,7 @@ from .compiler import check_approval, load
 def _sources(hybrid):
     package = Path(__file__).resolve().parent
     names = [
+        "architecture_blender.py",
         "blender_procedural.py",
         "checkpoints.py",
         "runtime.py",

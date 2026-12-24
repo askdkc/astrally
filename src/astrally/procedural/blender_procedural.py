@@ -15,6 +15,7 @@ from mathutils import Vector
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "harness")]
+from architecture_blender import bind_maps, project, weather  # noqa: E402
 from blender_world import link_material, point  # noqa: E402
 from checkpoints import Checkpoints, publish  # noqa: E402
 from cycles_device import configure, require_metal  # noqa: E402
@@ -98,7 +99,7 @@ def water_interface(material):
     links.new(mix.outputs[0], nodes["Material Output"].inputs["Surface"])
 
 
-def build(scene, key, proto, rows):
+def build(scene, key, proto, rows, archive):
     mesh = bpy.data.meshes.new(key)
     mesh.from_pydata(proto["vertices"], [], proto["faces"])
     if mesh.validate():
@@ -107,7 +108,15 @@ def build(scene, key, proto, rows):
         mesh.shade_smooth()
     finish = {k: proto[k] for k in ("color", "metal", "roughness", "transmission", "emission")}
     mesh.materials.append(link_material(key, {"coat": 0, "bump_mm": 0, **finish}))
-    shade_mesh(mesh, proto)
+    timber = proto.get("surface") == "timber"
+    if timber or "textures" in proto:
+        project(mesh, proto.get("textures", {}).get("repeat_m", 1), timber)
+    if "textures" in proto:
+        bind_maps(mesh, proto, archive)
+    else:
+        shade_mesh(mesh, proto)
+    if "weather" in proto:
+        weather(mesh, proto)
     if proto["motion"] and proto["motion"]["kind"] == "wave":
         water_interface(mesh.materials[0])
     source = link(scene, key, mesh)
@@ -341,7 +350,7 @@ def main(request):
         scene = studio(world, spec, rows)
         for key in keys:
             proto = world["prototypes"][key]
-            build(scene, key, proto, rows[key])
+            build(scene, key, proto, rows[key], root / world.get("archive", ""))
             if proto["hidden"]:
                 bpy.data.objects[key].visible_camera = False
         first = spec["jobs"][0]

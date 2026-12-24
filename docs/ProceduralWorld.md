@@ -393,11 +393,12 @@ authoring keys are validated. The examples give editable dimensions and cameras.
 | `cameras` | World harness lens, target, eased endpoints, f-stop and focus controls |
 | `sounds` | Scene node source, onset, duration, tone, rail or rain signal, gain and frequency |
 | `architecture.gothic`, `architecture.district` | Pier sections, pointed ribs, traceries, partial glazing, masonry and floor loss, or apartment bays and balconies |
+| `architecture.shopfront` | [Timber facade](#timber-shopfront) with 3, 5 or 7 bays, stonework, lattice screens and tiled eaves |
 | `transport.station`, `mechanical.train` | Y-axis railway with shared railhead at Z=0. Parent the train to the station for wheel gauge and route checks |
 | `solid.sculta` | Pinned local static source, measured XYZ extent, tolerance, linear material and repeated positions. Sculta must pass solid checks |
 | `terrain.heightfield`, `ecology.temperate` | Terrain with an optional level footprint, root clearance, rectangular planting exclusion and age-based growth |
 | `path.road`, `path.waterway` | Cross-sections swept along editable point lists with mitered bends |
-| `surface.weathering` | Targeted material response to moisture and age. No erosion or runoff solver |
+| `surface.weathering` | Targeted material response to moisture and age. Set `localized` for spatial wear on architecture in Cycles |
 | `water.surface`, `particles.rain`, `particles.dust` | Animated vertex waves, wind-drift drops and suspended particles |
 | `fauna.school` | Shared fish mesh, swept spacing constraints and coordinated phase motion. No predator response or neighbour steering |
 | `physics.body` | Axis-aligned metric proxy with optional gravity and an inelastic floor. Hidden by default |
@@ -419,6 +420,90 @@ Pass `"seconds":[0,0.25,0.75]` to sample one compiled revision in request order.
 The response returns `samples` with a shared revision, wind and `materials`
 keyed by object ID. Use up to 16 times. Without an object ID, keep the number
 of times multiplied by the per-sample `limit` at or below 160.
+
+## Timber shopfront
+
+[Daniel’s modeling notes](https://x.com/Daniu_Ai_/status/2135960401426964845)
+suggest inspecting the construction, material and age in separate passes.
+[shopfront.json](../examples/procedural/shopfront.json) is an offline
+demonstration. It builds a facade facing −Y, with one central entrance,
+2.1 m bays and a short projecting roof. The back is a wall. There is no
+interior or working door.
+
+```sh
+astrally world generate examples/procedural/shopfront.json --plan
+astrally world generate examples/procedural/shopfront.json -o build/shop
+astrally world inspect build/shop --backend cycles-metal --all-views --times 0 --out build/shop-review
+astrally world check-take build/shop build/shop-review
+astrally world query build/shop --time 0 --id shop/timber/0
+```
+
+1. **Construction.** Use `--coarse` to check placement. Regenerate at full
+   detail and inspect a neutral material override on a copy of the saved
+   scene. [Blender’s Bevel Edges introduction](https://docs.blender.org/manual/en/2.83/modeling/meshes/editing/edge/bevel.html)
+   explains why a narrow cut catches grazing light. Look for that highlight
+   at the post foot and lattice. The roof uses a 300 mm pan on a 264 mm
+   pitch along Y. Inspect the 36 mm lap and the raised longitudinal covers
+   from above, following [3D Tudor’s overlap guidance](https://3dtudor.com/guides/geometry-nodes/creating-roof-tiles-in-blender).
+   Flush, overlapping faces can [compete for the same depth](https://blenderartists.org/t/how-to-deal-with-overlapping-objects/1415378/2).
+   Check every bearing, sill and cap when changing the section sizes.
+2. **Clean materials.** Set `age.exposure_years` to zero in the example.
+   Check the grain direction on both posts and rails, the stone joints
+   and the highlights on the roof. The clean stone uses distinct pigment
+   and bump scales as in [the worked stone material](https://cgheven.com/blog/procedural-textures-blender).
+   The supplied procedural shaders need no downloads.
+3. **Exposure.** Restore the age and compare the same three views at the
+   same time, exposure, samples and dimensions. Check that joints darken,
+   projecting edges wear, dust collects on upward faces and streaks run
+   vertically. Inspect the screens for unintended changes.
+
+### Local texture sets
+
+Under `generators.shop`, add a `textures` dictionary keyed by any of
+`timber`, `tile`, `plaster` and `stone`. Each entry replaces that material's
+procedural base with three matching PNG or JPEG files. Here is the timber
+entry for the 1K JPEG maps of [Dark Wood](https://polyhaven.com/a/dark_wood)
+([CC0](https://polyhaven.com/license)). Save the diffuse, roughness and
+OpenGL normal files beside your copy of the recipe using the names below.
+
+```json
+{
+  "textures": {
+    "timber": {
+      "repeat_m": 2,
+      "base_color": {"file": "Diffuse.jpg", "sha256": "d68da31655bf47024af893156a6a01a6c95bb60f55d97e2dc9bdd47be320e5b5"},
+      "roughness": {"file": "Rough.jpg", "sha256": "47ea12dbf649109b02eaa164dde9732a74e839957f29ad0ec7f5266b575d1835"},
+      "normal_gl": {"file": "nor_gl.jpg", "sha256": "c42541f1bda0a14b39f120c24407eeba699af8ac85b371c7cef98ffd7d7b13bf"}
+    }
+  }
+}
+```
+
+For other maps record source, license and [physical repeat](https://docs.polyhaven.com/en/technical-standards/textures).
+Use square seamless sets and horizontal wood grain. Obtain each digest with
+`shasum -a 256 FILE`. Planning validates the images and pins. Generation
+archives them for checkout. Blender packs them into the saved file with
+sRGB color and Non-Color roughness and +Y tangent normals. The projected
+UVs repeat across parts and align grain with each member's longest axis.
+Use a separate non-overlapping UV layout for baking. Check curved surfaces
+for seams, especially on the tile covers.
+
+### Localized weathering
+
+Set `"localized": true` on one `surface.weathering` rule per architecture
+target. This option works on district and Gothic geometry too. The original
+uniform response remains the default. Mapped shopfronts need the localized
+option if weathering is used. Query results include the pins and layer
+parameters. The spatial effect is evaluated by Cycles.
+
+The [Ambient Occlusion node’s Inside option](https://docs.blender.org/manual/en/latest/render/shader_nodes/input/ao.html)
+isolates exposed edges over 12 mm. A separate 160 mm exterior probe finds
+joints, including contact with other objects. [Edge wear and gravity-driven
+dirt](https://www.strayspark.studio/blog/procedural-weathering-blender-geometry-nodes)
+inform the noise breakup and normal masks. Each layer mixes color and
+roughness while keeping the original normal input. Moisture increases
+streaking and suppresses dust. These are shading approximations. They add
+ray cost and do not simulate drainage, erosion or roof shelter.
 
 ## Inspection and revision
 

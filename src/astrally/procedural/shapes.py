@@ -58,6 +58,34 @@ class Mesh:
             ]
         )
 
+    def chamfered_box(self, center, size, bevel):
+        """Cut all twelve edges inside the specified envelope, in metres."""
+        if not 0 < bevel < min(size) / 2:
+            raise ValueError("bevel must fit inside the smallest dimension")
+        x, y, z = center
+        w, d, h = (v / 2 for v in size)
+
+        def ring(t, inset):
+            a, b = w - inset, d - inset
+            # Leave a small diagonal at each end so every ring has eight
+            # distinct points, including the caps after fan triangulation.
+            c = bevel - inset * 0.75
+            return [
+                (x + u, y + v, z + t)
+                for u, v in (
+                    (-a + c, -b),
+                    (a - c, -b),
+                    (a, -b + c),
+                    (a, b - c),
+                    (a - c, b),
+                    (-a + c, b),
+                    (-a, b - c),
+                    (-a, -b + c),
+                )
+            ]
+
+        self.loft([ring(-h, bevel), ring(-h + bevel, 0), ring(h - bevel, 0), ring(h, bevel)])
+
     def stem(self, a, b, r, s=None, n=8):
         axis = _unit(tuple(y - x for x, y in zip(a, b, strict=True)))
         u = _unit(_cross(axis, (0, 0, 1) if abs(axis[2]) < 0.95 else (0, 1, 0)))

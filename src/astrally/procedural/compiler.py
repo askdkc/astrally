@@ -21,6 +21,7 @@ from astrally.movie.project import fingerprint, read_json, sha256
 from . import dynamics, generators, profiles
 from .schema import Body, Solid, Weather, WorldV2
 from .shapes import Mesh
+from .shopfront import Shopfront
 from .spatial import PAGE_SIZE, read_block
 
 
@@ -203,6 +204,14 @@ def _weather(prototypes, spec):
     for key, p in prototypes.items():
         if key.split("/")[0] != spec.target or p["emission"] or p["transmission"]:
             continue
+        if spec.localized:
+            if (
+                age
+                and key.split("/")[1] != "window"
+                and p.get("surface") not in ("glass", "glazing", "leaf", "bark")
+            ):
+                p["weather"] = dict(age=age, moisture=wet)
+            continue
         stain = [0.27, 0.075, 0.026] if p["metal"] > 0.4 else [0.049, 0.11, 0.028]
         amount = wet * age * (0.25 + 0.40 * int(fingerprint(key)[:4], 16) / 65535)
         p["color"] = [
@@ -280,6 +289,14 @@ def load_query(root):
     return load(root, verify_cells=False)
 
 
+def _assets(spec):
+    if isinstance(spec, (Solid, profiles.Packet)):
+        yield spec.source
+    if isinstance(spec, Shopfront):
+        for texture in spec.textures.values():
+            yield from texture.maps()
+
+
 def check_approval(root, data):
     if "archive" not in data:
         return
@@ -288,8 +305,8 @@ def check_approval(root, data):
     if archive.resolve() != root.resolve() / "inputs" / fingerprint(data["recipe"]):
         raise ValueError("linked input archive")
     for g in spec.generators.values():
-        if isinstance(g, (Solid, profiles.Packet)):
-            g.source.resolve(archive)
+        for asset in _assets(g):
+            asset.resolve(archive)
     if spec.board and _art(spec, archive)[1] != data["art"]:
         raise ValueError("changed artwork or GO record")
 
@@ -345,8 +362,8 @@ def copy_assets(source, root, target):
         return path
 
     for spec in world.generators.values():
-        if isinstance(spec, (Solid, profiles.Packet)):
-            copy(spec.source, root)
+        for asset in _assets(spec):
+            copy(asset, root)
     if world.board:
         design, _ = _art(world, root)
         base = copy(world.board, root).parent
@@ -429,6 +446,9 @@ def build(path: Path, root: Path | None = None, *, detail=True):
         solid = None
         engine = None
         packet = None
+        if isinstance(spec, Shopfront):
+            for texture in spec.textures.values():
+                texture.check(path.parent)
         if isinstance(spec, profiles.Packet):
             from astrally.harness.runner import _mesh
 
@@ -494,7 +514,7 @@ def build(path: Path, root: Path | None = None, *, detail=True):
     )
     if art:
         data["art"] = art
-    if art or any(isinstance(g, (Solid, profiles.Packet)) for g in specs.values()):
+    if art or any(asset for g in specs.values() for asset in _assets(g)):
         data["archive"] = "inputs/" + fingerprint(source)
         archive = root / data["archive"]
         if archive.is_symlink():

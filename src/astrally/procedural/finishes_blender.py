@@ -83,10 +83,12 @@ def finish(mesh, p):
         link(bsdf.outputs[0], mix.inputs[1])
         link(thin.outputs[0], mix.inputs[2])
         link(mix.outputs[0], nodes["Material Output"].inputs["Surface"])
-    if kind not in ("limestone", "glass", "bark", "deck", "concrete", "enamel", "ballast", "water"):
-        return
     # Low-frequency pigment and roughness vary separately from surface pores.
-    scale, grain, depth = {
+    recipes = {
+        "timber": (5, 70, 0.001),
+        "stone": (4, 86, 0.003),
+        "plaster": (3, 82, 0.0015),
+        "tile": (3, 125, 0.0013),
         "limestone": (1.4, 62, 0.008),
         "bark": (17, 89, 0.007),
         "glass": (4, 32, 0.0006),
@@ -95,14 +97,19 @@ def finish(mesh, p):
         "enamel": (8, 140, 0.000018),
         "ballast": (7, 27, 0.031),
         "water": (0.7, 2.3, 0.01),
-    }[kind]
+    }
+    if kind not in recipes:
+        return
+    scale, grain, depth = recipes[kind]
     coord = nodes.new("ShaderNodeTexCoord")
     coord.location = (-1220, 0)
     coordinates = coord.outputs["Object"]
-    if kind == "enamel":
+    if kind == "timber":
+        coordinates = coord.outputs["UV"]
+    if kind in ("enamel", "timber"):
         flow = nodes.new("ShaderNodeVectorMath")
         flow.operation = "MULTIPLY"
-        flow.inputs[1].default_value = (1, 1, 0.061)
+        flow.inputs[1].default_value = (0.2, 3, 1) if kind == "timber" else (1, 1, 0.061)
         link(coordinates, flow.inputs[0])
         coordinates = flow.outputs[0]
     if kind == "deck":
@@ -123,11 +130,20 @@ def finish(mesh, p):
         tint.location = (-670, 380)
         shade = tint.color_ramp
         base = np.asarray(p["color"])
-        dark = {"deck": 0.55, "glass": 0.58, "enamel": 0.965, "bark": 0.35}.get(kind, 0.24)
+        # Keep the clean substrate distinct from the later deposit masks.
+        dark, light = {
+            "stone": (0.72, 1.18),
+            "plaster": (0.83, 1.08),
+            "tile": (0.63, 1.27),
+            "deck": (0.55, 1.38),
+            "glass": (0.58, 1.38),
+            "enamel": (0.965, 1.02),
+            "bark": (0.35, 1.38),
+        }.get(kind, (0.24, 1.38))
         shade.elements[0].position = 0.33
         shade.elements[0].color = (*(base * dark), 1)
         shade.elements[1].position = 0.62
-        shade.elements[1].color = (*(base * (1.02 if kind == "enamel" else 1.38)), 1)
+        shade.elements[1].color = (*(base * light), 1)
         if kind == "limestone":
             shade.elements.new(0.39).color = (0.053, 0.074, 0.021, 1)
         link(patch, tint.inputs[0])
