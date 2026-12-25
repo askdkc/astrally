@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import subprocess
 import sys
@@ -230,6 +231,44 @@ def _report(data: dict[str, Any], hashes: list[bytes], fps: int) -> dict[str, An
         "video_time_base": stream["time_base"],
         "video_duration_ts": stream["duration_ts"],
     }
+
+
+def encode_preview(pattern: str, movie: Path, *, frames: int, fps: int) -> None:
+    """Encode a zero-based PNG sequence for silent playback at the scene clock."""
+    # A millisecond movie clock can truncate a fractional final frame in the edit list.
+    timescale = 1000 if frames * 1000 % fps == 0 else math.lcm(1000, fps)
+    _run(
+        [
+            *_FFMPEG,
+            "-protocol_whitelist",
+            "file",
+            "-f",
+            "image2",
+            "-threads",
+            DECODE_THREADS,
+            "-framerate",
+            str(fps),
+            "-start_number",
+            "0",
+            "-start_number_range",
+            "1",
+            "-i",
+            pattern,
+            "-frames:v",
+            str(frames),
+            "-vf",
+            "setsar=1",
+            "-an",
+            *preview_video(14),
+            "-fps_mode",
+            "passthrough",
+            "-movie_timescale",
+            str(timescale),
+            "-movflags",
+            "+faststart",
+            str(movie),
+        ]
+    )
 
 
 def inspect_clip(path: Path, *, frames: int, fps: int, width: int, height: int) -> dict[str, Any]:

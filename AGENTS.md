@@ -154,6 +154,12 @@ Check `mcp.astrally` on the plan and both `mcp.astrally` and `mcp.blender`
 on the saved stage. Stop on failure. Preserve an explicit local-only choice.
 Inspect the reopened revision and complete all production reviews.
 
+For self-contained Blender shots, use the [Codex visual review loop](docs/3D-CREATION-WORKFLOW.md#codex-とヘッドレス-blender-で画を詰める).
+Rebuild from reviewed Python or a copy of the approved master. Open the
+individual PNGs from `astrally blender --blend shot.blend --preview look-r01`.
+Repair the source and recheck the same frames. Keep the timed draft and
+blind review gates before the full-quality sequence. Resume only unchanged takes.
+
 ## Sculta modeling
 
 Use Sculta by default for procedural solids and assemblies. Author a local

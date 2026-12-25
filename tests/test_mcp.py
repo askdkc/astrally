@@ -574,7 +574,12 @@ def test_stdio(tmp_path):
             assert blocked_path.isError
             await check_context_pages(call, result.contents[0].text)
             await check_japanimation(call, client)
+            plan = json.loads(
+                await call("astrally_plan", brief="ヘッドレスBlenderで目視修正ループ")
+            )
+            assert "--preview" in plan["blender-loop"]["build"]
             guide = await call("astrally_guide", name="3d-creation")
+            assert "Codex" in guide and "--preview" in guide and "--resume" in guide
             assert "人物の比較と部分レンダー" in guide
             assert "astrally board overlay" in guide and "astrally detail compare" in guide
             assert "肌の地色に影を焼き込まない" in guide

@@ -133,6 +133,15 @@ Preserve evidence and keep blocked work open.
 Do not advance to animation, final rendering or delivery until all views
 match and independent visual and geometry checks pass.
 
+## Codex and headless Blender
+
+For reproducible local Blender shots, follow the [Codex review loop](../../../docs/3D-CREATION-WORKFLOW.md#codex-とヘッドレス-blender-で画を詰める).
+Keep a reviewed scene.py and a fresh editable copy. Run `astrally blender --blend shot.blend --preview look-r01`.
+Codex opens each PNG, records frame-specific defects, edits one cause and compares the same
+frames after rebuilding. Preserve required MCP checks, full timed drafts, matching and
+blind review budgets. Reserve the full-quality `--sequence` for the accepted revision.
+Resume only unchanged inputs. Inspect the decoded output before reporting results.
+
 ## Production setup
 
 For films, interactive scenes and shot revisions, open `astrally docs studio`

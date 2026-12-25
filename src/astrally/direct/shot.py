@@ -383,40 +383,7 @@ def _device(recipe: Recipe, out: Path) -> str:
 
 def _encode(recipe: Recipe, out: Path) -> None:
     pattern = str(out / recipe.backend).replace("%", "%%") + "/%03d.png"
-    # A millisecond movie clock can truncate a fractional final frame in the edit list.
-    timescale = 1000 if len(recipe.yaw) * 1000 % recipe.fps == 0 else math.lcm(1000, recipe.fps)
-    media._run(
-        [
-            *media._FFMPEG,
-            "-protocol_whitelist",
-            "file",
-            "-f",
-            "image2",
-            "-threads",
-            media.DECODE_THREADS,
-            "-framerate",
-            str(recipe.fps),
-            "-start_number",
-            "0",
-            "-start_number_range",
-            "1",
-            "-i",
-            pattern,
-            "-frames:v",
-            str(len(recipe.yaw)),
-            "-vf",
-            "setsar=1",
-            "-an",
-            *media.preview_video(14),
-            "-fps_mode",
-            "passthrough",
-            "-movie_timescale",
-            str(timescale),
-            "-movflags",
-            "+faststart",
-            str(out / "movie.mp4"),
-        ]
-    )
+    media.encode_preview(pattern, out / "movie.mp4", frames=len(recipe.yaw), fps=recipe.fps)
 
 
 def _compare_motion(recipe: Recipe, out: Path, *, capture: bool) -> list[Path]:

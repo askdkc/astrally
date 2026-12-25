@@ -2,6 +2,22 @@
 
 The steps and tests below are local adaptations. Sources include the [pinned collection](sources.md) and directly supplied examples. Their claims are unverified. Each recipe link goes to the curator’s interpretation.
 
+## blender-loop
+
+**Review headless Blender frames with Codex and repair the editable source**
+
+Cues · headless-blender blender-headless codex-blender 3d-cg-creation-workflow ヘッドレスBlender 裏Blender 目視修正ループ 時短3D動画 2135743374787227777
+
+**Use** Choose this for local, self-contained Blender shots after the required artwork and setup checks. Keep live edits and mandatory MCP or supervised stages on their established routes.
+
+**Build** Read astrally_guide(name="3d-creation"). Codex maintains the reviewed scene.py and saves a fresh editable revision. Run `astrally blender --blend shot.blend --preview look-r01` in a clean process.
+
+**Check** Open the individual PNGs and preview.png. Compare foreground, contacts, distant repetition and lighting at fixed times. Review timed playback and obtain independent still acceptance before the full-quality `--sequence`. Decode and inspect the MP4.
+
+**Repair** Record the frame, location, protected detail and predicted change. Edit the shared source, rebuild separately and inspect the same frames and the whole model. Use `--resume` only for an interrupted, unchanged take.
+
+- [@29meat_ai](https://x.com/29meat_ai/status/2135743374787227777) describes visual iteration in background Blender. Timing depends on the scene and device.
+
 ## settei
 
 **Build or repair one JAPANIMATION character reference pack**

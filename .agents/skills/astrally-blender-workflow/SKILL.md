@@ -30,6 +30,10 @@ description: Astrally の Blender 制作工程。MakeHuman の体型設計、Tri
 以下の6件は設計手法の出典。外部アドオンの有無、実行環境、素材の利用条件を確認する。導入は勝手に行わない。
 実際に使った実装とバージョンを記録する。代替手順を使った場合はその手順を明記する。
 
+保存版からの反復描画には [Codex とヘッドレス Blender](../../../docs/3D-CREATION-WORKFLOW.md#codex-とヘッドレス-blender-で画を詰める)
+を使う。`astrally blender --blend shot.blend --preview look-r01` で代表画像を作り、
+Codex が各画像を開く。同じフレームで修正前後を比較し、独立審査と全尺確認を引き継ぐ。
+
 ## 1. 体型を決め、後から変更できるようにする
 
 [MakeHuman の設計](https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/apps/human.py)を参考に、

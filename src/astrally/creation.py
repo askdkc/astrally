@@ -302,6 +302,17 @@ def plan(recipe: Creation) -> dict:
     }
     if recipe.shorts:
         report["shorts_workflow"] = shorts_workflow.plan(recipe.shorts, recipe.parts)
+    if recipe.shorts or any(part.kind == "shot" for part in recipe.parts.values()):
+        report["blender_review"] = {
+            "guide": "3d-creation",
+            "workflow": "blender-loop",
+            "preview": "astrally blender --blend shot.blend --preview look-r01",
+            "review": (
+                "For self-contained Blender shots, Codex inspects each PNG and rechecks "
+                "matched frames after rebuilding. Preserve required checks and timed playback. "
+                "Obtain independent still acceptance before a full-quality sequence."
+            ),
+        }
     if recipe.pixel_source:
         report["pixel_plan"] = split_plan(recipe.pixel_source)
     if recipe.pixel_layers:

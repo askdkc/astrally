@@ -1,5 +1,88 @@
 # 3D creation workflow
 
+## Codex とヘッドレス Blender で画を詰める
+
+[にくさんの制作例](https://x.com/29meat_ai/status/2135743374787227777)から、少数の静止画を
+自分で見て 3D の生成元を直す手順を取り入れた。Codex が Python の編集、描画、画像の確認、
+再検査まで担当する。端末ごとの速度は実測する。CLI では `astrally docs astra --plan blender-loop`、
+MCP では `astrally_plan(ids=["blender-loop"])` と `astrally_guide(name="3d-creation")` を読む。
+このリポジトリでは `source .venv/bin/activate` を実行するか、以下の `astrally` を
+`.venv/bin/astrally` として呼び出す。
+
+Codex への依頼例
+
+> 承認済みのカメラと尺を保ち、夕方の街の遠景が単調に見える原因を調べて。
+> 冒頭、屋根を越える瞬間、最接近、逆光、着地を同じ時刻で比較して、街並みの生成元を直す。
+> 変更前後の PNG、採用理由、未解決点、1 枚あたりの実測秒数を残して。
+
+### 1. 保存版を再現できるようにする
+
+- 対象はローカルで再現できる Blender のショット。原画、監督の GO、部品計画、人物や原動画の
+  必須照合を維持する。[初回設定](WorldHarness.md#blender-mcp-setup)を引き継ぐ。
+  保存版のバッチ描画に常駐 Blender MCP は不要。未保存の編集は確認済みの対話セッションで扱う。
+  MCP 必須の検査や登録・署名案件の指定経路は変えない。
+- 新規なら Codex が案件内の `scene.py` に構築処理をまとめる。空シーンから始め、部品 ID、
+  配置、乱数シード、光源、カメラ、フレーム範囲と fps を固定する。既存作は承認済みマスターの
+  複製から必要な層だけを更新する。版ごとにスクリプト、入力と編集可能な .blend を残す。
+  下例はコードを確認済みで、末尾の出力先を `sys.argv[-1]` から読み、新規保存する場合。
+  macOS の Codex では Blender を起動するコマンドごとに最初から `require_escalated` を使う。
+
+```sh
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P scene.py -- "$PWD/shot-r01.blend"
+astrally blender --blend shot-r01.blend --tool env_report -- --limit 20
+astrally blender --blend shot-r01.blend --preview look-r01 --backend cycles-metal --samples 16
+```
+
+### 2. Codex が同じ時刻の PNG を見て直す
+
+`--preview` は保存範囲の先頭、1/4、中間、3/4、末尾を半解像度で描く。短い範囲は重複を除く。
+接触、最接近、遮蔽の切り替わりが抜けたら `--at 1 53 120 189 240` のように実際の
+Blender フレームを昇順で指定する。1 始まりの 8 秒・30 fps なら最終は 240。
+`shorts_workflow.capture_frames` は 0 始まりなので保存版の開始フレームを足し、必須時刻を全て残す。
+
+1. Codex が `preview.png` と各 `frame-*.png` を開く。まず構図、奥行き、背景の反復を調べる。
+   次に原寸で接地、貫通、反射、白飛び、暗部の輪郭を確認する。最後に別角度と動きで回帰を探す。
+   3 回の確認を初期試作の目安にし、改善根拠のない編集は加えない。
+2. 影響順に最大 5 件を記録する。例えば「F120 で手前の屋根と奥の壁が同化する」なら、
+   単色の形状でも重なるかを見て、配置と照明を切り分ける。モデリングの問題は
+   [最初の修正前に調査](#モデリングの問題を調べる)する。共有部品と隠面を含めて全体を調べる。
+3. 変更する要因を一つに絞り、`scene.py` や元の編集層を直し、新しい保存版から同条件で再描画する。
+   変更対象以外のカメラ、時刻、露出、解像度、シード、表示変換を固定し、元版・修正版・原画を並べる。
+   各版の作業メモに「版とフレーム／画面位置／症状／保護する細部／変更と予測／再検査結果／未解決」を残す。
+   同一問題で検証済みの修正が 3 回連続で外れたら[再設計](../AGENTS.md#zero-based-repair-after-three-consecutive-misses)に移る。
+
+### 3. 動きと独立審査を経て連番を作る
+
+承認済みの演出に沿って低コストの全尺を納品速度で再生し、音、視差、接触、ちらつきを調べる。
+[独立した静止画審査](../.agents/skills/astrally-cinematic-review/SKILL.md#before-the-full-render)
+には同じ時刻の 720p または 1080p の 2〜3 枚を使う。審査用には中立名の画像だけを渡し、
+作業メモやフレーム番号入りの一覧は渡さない。審査の予算を引き継ぎ、未合格なら本番を保留する。
+
+```sh
+# 例は 1920×1080 の保存版。低コストの全尺と審査用の静止画を別に作る
+astrally blender --blend shot-r03.blend --sequence draft-r03 --percent 50 --samples 8
+astrally blender --blend shot-r03.blend --preview review-r03 --percent 100 --at 53 120 189
+# 必要な審査を通過した同じ版を本番設定で一度だけ描く
+astrally blender --blend shot-r03.blend --sequence take-r03
+# 中断した場合だけ、同じ引数と出力先で再開する
+astrally blender --blend shot-r03.blend --sequence take-r03 --resume
+```
+
+- 各出力先は新規ディレクトリ。`world.blend` は保存版のコピー。`--resume` はシーン、描画コード、
+  設定、Blender の版、デバイス情報と完了 PNG のハッシュを照合する。記録済みの連続区間を再利用し、
+  未確定の画像は退避する。入力を変えたら新しい出力先で始める。新たに描いたフレームは
+  GPU の演算差で別実行と画素値が異なる場合がある。再開の境界を含めて出力を再検査する。
+- macOS の既定は `cycles-metal`。実行ログで Metal を確認し、失敗時に CPU へ切り替えない。
+  他の OS の既定は `cycles-cpu`。必要に応じて `--backend eevee` を選ぶ。エンジン変更は別試験にする。
+  `--samples` 省略時は保存版の値を使い、プレビューだけ Cycles は最大 32、EEVEE は最大 16 に抑える。
+  審査で本番と同じサンプル数が必要なら明示する。`--sequence` の既定は縦横 100%。
+- 自己完結し、任意フレームを独立に描ける信頼済みのシーン用。整数 fps、正方画素、ステップ 1、
+  全画面、単眼、MP4 は偶数寸法。外部依存、未ベイクの物理、コンポジター、VSE、EXR 合成や
+  原動画照合が必要な作品には既存の [world](WorldHarness.md) や [仕上げ工程](Finishing.md)を使う。
+- `report.json` で画像と時刻の対応、描画秒数、デバイス、復号結果を確認する。`movie.mp4` は
+  FFmpeg で作った無音の確認用。必要な音を合わせて再生し、変更点、出力先、実測秒数と残る問題を報告する。
+  `visual_review` は目視待ちのまま。技術検査と監督の最終承認を別に記録する。
+
 ## モデリングの問題を調べる
 
 問題に気づいた時点で、最初の修正に入る前に無料公開のチュートリアルをWeb検索する。

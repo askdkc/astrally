@@ -14,6 +14,7 @@ Choose a method by the hardest observable requirement in the brief. A similar su
 
 | Need | Cards |
 | --- | --- |
+| Codex visual iteration on saved Blender shots | [blender-loop](references/workflows.md#blender-loop) |
 | JAPANIMATION character design and repair | [settei](references/workflows.md#settei) |
 | Recreate a walk or run in 3D and time the drawings | [gait](references/workflows.md#gait) |
 | Text-driven motion on an approved skeleton | [unimate](references/workflows.md#unimate) |
