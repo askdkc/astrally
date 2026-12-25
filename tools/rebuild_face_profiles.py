@@ -25,10 +25,12 @@ REGISTRATIONS = {
 
 
 class Head:
+    registrations = REGISTRATIONS
+
     def __init__(self, src, k):
         self.k = k
         self.src = src
-        if sha256(src / "registration.json") != REGISTRATIONS[k]:
+        if sha256(src / "registration.json") != self.registrations[k]:
             raise ValueError(f"Expected the original registration for {k}")
         self.reg = json.loads((src / "registration.json").read_text())
         if sha256(src / "look.glb") != self.reg["source"]["sha256"]:
