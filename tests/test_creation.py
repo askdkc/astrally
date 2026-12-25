@@ -167,6 +167,20 @@ assert len(items[0].instance_collection.objects) == 2
     assert sha256(master) == before
 
 
+def test_anyhair_is_optional_and_keeps_blender_ownership():
+    parts = {
+        "locks": {"kind": "hair", "authoring": "anyhair", "objects": ["Locks"]},
+        "existing": {"kind": "hair", "authoring": "humanoit"},
+        "plain": {"kind": "hair"},
+    }
+    result = creation.plan(Creation(version="astrally.creation/1", parts=parts))["parts"]
+    assert all(row["geometry"] == "Blender" for row in result.values())
+    assert "handoff" not in result["plain"]
+    assert result["existing"]["handoff"]["authoring"] == "Humanoit"
+    assert result["locks"]["handoff"]["status"] == "review_required"
+    assert "astrally anyhair" in result["locks"]["handoff"]["tool"]
+
+
 def test_unimate_keeps_blender_ownership_and_other_handoffs():
     parts = {
         "actor": {"kind": "character", "authoring": "humanoit", "performance": "unimate"},
@@ -204,6 +218,8 @@ def test_humanoit_and_performance_handoff_is_operational_plan():
 @pytest.mark.parametrize("row", [
     {"kind": "architecture", "authoring": "humanoit"},
     {"kind": "cloth", "authoring": "humanoit-hands"},
+    {"kind": "character", "authoring": "anyhair"},
+    {"kind": "prop", "authoring": "anyhair"},
     {"kind": "prop", "performance": "dialogue-cues"},
     {"kind": "face", "performance": "unimate"},
     {"kind": "prop", "performance": "unimate"},

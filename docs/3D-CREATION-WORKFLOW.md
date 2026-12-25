@@ -283,6 +283,9 @@ Lispect で四角面率、UV の有効数、予算、指定時の PBR 4種とス
 衣装の布シミュレーション後、内外の関係が一定な布面に限って [ThreadFit の3Dレイヤー接触仕上げ](ThreadFitContact.md) を適用できる。候補は別の .blend へ戻し、元の衣装と全コマを比較してから採否を決める。
 承認済みの身体やリグは保存済みのマスターを再利用する。
 体・顔・毛束・衣装をHumanoitで作る場合は[Humanoit→Blenderの制作ルート](HumanoitCharacterWorkflow.md)を選べる。
+承認済みの髪メッシュから毛束を生成する場合は、`hair` に `"authoring": "anyhair"` を指定する。
+[AnyHair](AnyHair.md) で Alembic の毛髪と頭皮 OBJ、または軽量なヘアカード GLB（ベータ）を作り、
+Blender の複製で生え際、分け目、背面の輪郭、首を振ったときの接触を比較する。
 手の造形やポーズをHumanoitで作る場合は、[両手のリグ付きGLBの取り込み](HumanoitHands.md)を使う。
 原画・モデル・適合・リグの承認後、人物・動物・多関節の小道具の動作案には
 [UniMate の骨格モーション生成](UniMateMotion.md)を選べる。公開重みは CC BY-NC 4.0。

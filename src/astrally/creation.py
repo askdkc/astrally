@@ -56,7 +56,7 @@ class Component(Record):
     game_mesh: game_checks.GameMesh | None = None
     source: Text | None = None
     objects: list[Text] = Field(default_factory=list)
-    authoring: Literal["humanoit", "humanoit-hands"] | None = None
+    authoring: Literal["humanoit", "humanoit-hands", "anyhair"] | None = None
     performance: Literal["dialogue-cues", "unimate"] | None = None
     positions_m: list[Position] = Field(default_factory=list)
     size_m: Annotated[list[Extent], Field(min_length=3, max_length=3)] | None = None
@@ -78,6 +78,8 @@ class Component(Record):
             raise ValueError("Humanoit is a character authoring route")
         if self.authoring == "humanoit-hands" and self.kind not in {"character", "rig"}:
             raise ValueError("The Humanoit hand route requires a character or rig")
+        if self.authoring == "anyhair" and self.kind != "hair":
+            raise ValueError("AnyHair requires a hair component")
         if self.performance == "unimate" and self.kind not in {"character", "rig"}:
             raise ValueError("UniMate motion requires a character or rig")
         if self.performance == "dialogue-cues" and self.kind not in DIALOGUE_PARTS:
@@ -195,7 +197,21 @@ def _part_plan(part: Component) -> dict:
             "status": "pending",
             "scope": "Two-view diagnostic. Keep the actor's own signed face policy and references.",
         }
-    if part.authoring:
+    if part.authoring == "anyhair":
+        row["handoff"] = {
+            "authoring": "AnyHair",
+            "editable_source": "Approved polygon hair shell in the Blender master",
+            "tool": "astrally anyhair HAIR.glb -o NEW_DIR --target groom --plan",
+            "transfer": "Alembic groom and scalp OBJ, or beta GLB cards into a Blender copy",
+            "guide": "astrally docs prompts anyhair",
+            "checks": (
+                "source selection, scale, axes and scalp UVs",
+                "manifest hashes and reopened eight-view silhouette",
+                "roots, clump separation, penetration and highlights through a turn",
+            ),
+            "status": "review_required",
+        }
+    elif part.authoring:
         hands = part.authoring == "humanoit-hands"
         row["handoff"] = {
             "authoring": "Humanoit",

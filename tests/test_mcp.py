@@ -677,6 +677,10 @@ def test_stdio(tmp_path):
             assert 'astrally_guide(name="candid")' in plan["candid"]["build"]
             guide = await call("astrally_guide", name="candid")
             assert guide == (production_root() / "docs/CandidFootage.md").read_text()
+            plan = json.loads(await call("astrally_plan", brief="AnyHair hair cards"))
+            assert "astrally anyhair" in plan["anyhair"]["build"]
+            guide = await call("astrally_guide", name="anyhair")
+            assert guide == (production_root() / "docs/AnyHair.md").read_text()
             plan = json.loads(await call("astrally_plan", brief="UniMate text-to-motion"))
             assert "CC BY-NC 4.0" in plan["unimate"]["build"]
             guide = await call("astrally_guide", name="unimate")
@@ -780,6 +784,7 @@ def test_batch_scope_and_pins(tmp_path):
                 "parts": {
                     "base": {"kind": "prop"},
                     "hero": {"kind": "character", "performance": "unimate"},
+                    "fringe": {"kind": "hair", "authoring": "anyhair"},
                 },
             }
         )
@@ -791,6 +796,7 @@ def test_batch_scope_and_pins(tmp_path):
     assert world["technical_only"] and world["shots"] == 2
     assert plan["parts"]["hero"]["geometry"] == "Blender"
     assert plan["parts"]["hero"]["performance"]["source"] == "UniMate"
+    assert plan["parts"]["fringe"]["handoff"]["authoring"] == "AnyHair"
     assert plan["parts"]["base"]["geometry"] == "Sculta"
     (tmp_path / "world/banner.jpg").write_bytes(b"changed")
     (tmp_path / "linked.json").symlink_to(parts)

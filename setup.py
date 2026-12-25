@@ -13,6 +13,7 @@ GUIDES = [
     "AnimeEyes",
     "AnimeCharacterStudio",
     "Anime3DShortcuts",
+    "AnyHair",
     "FaceEdges",
     "AstrallyCostume",
     "AstrallyStudio",

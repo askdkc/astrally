@@ -50,6 +50,22 @@ Cues · motion-recreation gait-motion-lab walk-cycle run-cycle recreate-this-wal
 
 - [@nabe_ai_dev_pt](https://x.com/nabe_ai_dev_pt/status/2135025955135721672) · [gait-motion-lab](https://github.com/na-bey/gait-motion-lab) provides synthetic, in-place examples. Astrally adds continuous travel.
 
+## anyhair
+
+**Convert a polygon hair shell to strands or beta hair cards with AnyHair**
+
+Cues · any-hair mesh-to-groom hair-grooming hair-cards hair-mesh hair-creation hair-creating ヘアカード 髪メッシュ 毛髪生成 髪の生成 ヘアグルーミング
+
+**Use** Choose this for a reviewed polygon hairstyle. Keep the original silhouette, hairline, parting and editable Blender master.
+
+**Build** Read astrally_guide(name="anyhair") or `astrally docs prompts anyhair`. Set `"authoring": "anyhair"` on a hair part. Run `astrally anyhair hair.glb -o hair-r01 --plan` and inspect the selected mesh before converting into a new directory.
+
+**Check** Verify the manifest, reopen the groom or GLB cards on a Blender copy, and compare all eight views, root attachment, contacts, highlights and movement. Keep independent review pending.
+
+**Repair** Check units, axes, node selection and scalp UVs before adjusting density. Repair gaps or penetrations at the source and repeat the same views and turn.
+
+- [AnyHair](https://github.com/baitouwuya/any-hair) · [Standalone CLI](https://github.com/baitouwuya/any-hair/blob/v1.4.1/docs/cli.md)
+
 ## unimate
 
 **Try UniMate motion on an approved character, animal or articulated object**

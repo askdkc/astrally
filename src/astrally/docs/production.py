@@ -11,6 +11,7 @@ PROMPTS = {
     "walkthrough": "PhotorealWalkthrough.md",
     "candid": "CandidFootage.md",
     "unreal-background": "UnrealBackground.md",
+    "anyhair": "AnyHair.md",
     "unimate": "UniMateMotion.md",
     "camera": "CameraRequest.md",
     "face": "PortraitTurntablePrompt.md",
@@ -161,7 +162,7 @@ def register(commands: argparse._SubParsersAction) -> None:
         nargs="?",
         choices=PROMPTS,
         default="walkthrough",
-        help="Walkthrough (default), candid footage, Unreal, UniMate, camera or portrait",
+        help="Walkthrough (default), candid footage, Unreal, AnyHair, UniMate, camera or portrait",
     )
     for command in (skills, prompts):
         command.add_argument("--path", action="store_true", help="Print file paths only")

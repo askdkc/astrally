@@ -11,6 +11,8 @@ metadata:
 
 Choose a deliverable before setting density. Native curves keep editable guides and children. Cards trade strand detail for a texture atlas and explicit overdraw cost. Decide how close the nearest camera gets and whether the hair must follow deformation, simulate, or remain static.
 
+If the hairstyle already exists as a polygon shell, [AnyHair](../../../docs/AnyHair.md) can generate an Alembic groom and scalp OBJ or beta GLB cards. Preserve the editable shell. Check scale, roots and the silhouette on a separate Blender copy before refining the groom.
+
 ## Start with the scalp
 
 The emitter needs usable UVs and a density mask. Paint a scalp or beard vertex group with soft boundaries. Check non-overlap, head scale and normals. Inspect the topology before attaching guides. Changing the emitter after grooming can detach roots.

@@ -69,6 +69,17 @@ def test_single_scene(direction, genre):
     assert catalog()[genre].body in result["applications"][genre]
 
 
+def test_anyhair_guide_only_follows_named_shots():
+    shots = {"a": "ＡｎｙＨａｉｒで髪を作る", "b": "any-hair", "c": "avoid any hair movement"}
+    report = scene_skills(shots)
+    assert report["anyhair"]["shots"] == ["a", "b"]
+    guide = run("docs", "prompts", "anyhair")
+    assert guide.returncode == 0, guide.stderr
+    assert "astrally --json anyhair hair.glb" in guide.stdout
+    assert report["anyhair"]["guide"] == guide.stdout.strip()
+    assert guide.stdout.strip() in run("docs", "scene", "--task", "Use AnyHair").stdout
+
+
 def test_unimate_guide_only_follows_named_shots_and_reaches_agent():
     shots = {"a": "ＵｎｉＭａｔｅで歩く", "b": "IK rig", "c": "UniMate", "d": "unimated"}
     report = scene_skills(shots, ["action"])

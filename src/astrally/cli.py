@@ -656,6 +656,7 @@ def main() -> int:
     docs_audit = docs_sub.add_parser("audit", help="Run accessibility and compliance audit")
     docs_audit.set_defaults(func=cmd_docs_audit)
 
+    from astrally.anyhair import register as register_anyhair
     from astrally.body.posture import register as register_posture
     from astrally.body.sam3d import register as register_sam3d
     from astrally.body.studio.cli import register as register_character_study
@@ -704,6 +705,7 @@ def main() -> int:
     register_tooncrafter(subparsers)
     register_liteca(subparsers)
     register_unimate(subparsers)
+    register_anyhair(subparsers)
     register_hand(subparsers)
     register_catalog(subparsers)
     register_surface(subparsers)
@@ -748,7 +750,7 @@ def main() -> int:
         "hand", "manga", "humanoit", "sam-3d-body", "tooncrafter", "face-actor", "face-avatar",
         "face-train", "posture-fix", "character-study", "motion", "director", "music",
         "upscale", "threadfit-contact", "liteca",
-    }:
+    } or (args.command == "anyhair" and not args.plan):
         from astrally.project_instructions import ensure_project
 
         try:
