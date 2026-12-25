@@ -83,7 +83,7 @@ class Glb:
             raise ValueError("Decompress geometry before transferring a rig")
         dtype = {5121: "u1", 5123: "<u2", 5125: "<u4"} if kind == "SCALAR" else {5126: "<f4"}
         dt = np.dtype(dtype[acc["componentType"]])
-        width = {"SCALAR": 1, "VEC3": 3, "VEC4": 4}[kind]
+        width = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}[kind]
         step = width * dt.itemsize
         stride = view.get("byteStride", step)
         start, n = acc.get("byteOffset", 0), acc["count"]

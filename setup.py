@@ -39,6 +39,7 @@ GUIDES = [
     "FootageReconstruction",
     "CinematicLandscapes",
     "ImageBoard",
+    "Img2ThreeJS",
     "HumanoitHands",
     "GaitReferences",
     "HumanoitCharacterWorkflow",

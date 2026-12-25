@@ -77,6 +77,7 @@ def guide_lookup(root: Path, name: str, query: str) -> str:
     paths["shot-lighting"] = root / "docs/ShotLighting.md"
     paths["color-quality"] = root / "docs/ColorQuality.md"
     paths["3d-creation"] = root / "docs/3D-CREATION-WORKFLOW.md"
+    paths["img2threejs"] = root / "docs/Img2ThreeJS.md"
     paths["finishing"] = root / "docs/Finishing.md"
     paths["motion"] = root / "docs/Motion.md"
     paths["tooncrafter"] = root / "docs/ToonCrafter.md"
@@ -642,6 +643,8 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
             "Check project_resources and ZIP entries before requesting missing artwork. "
             "For anime characters read astrally_guide(name='character-pack') and request "
             "astrally_japanimation with plan=['model-sheet'] or ['character-modeling']. "
+            "For img2threejs, 8方向から3D化 or a textured 360° character GLB, start with "
+            "astrally_img2threejs({}) or read astrally_guide(name='img2threejs'). "
             "Atlas, event and cut reviews save evidence only with out. "
             "For per-part timing, reusable motion curves and director controls, read "
             "astrally_guide(name='motion'). Preserve source pins and approval gates."
@@ -1175,6 +1178,34 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
         return compact(
             await asyncio.to_thread(atlas_summary, root, layout, views, holdout or [], out)
         )
+
+    @server.tool(annotations=evidence, structured_output=False)
+    async def astrally_img2threejs(
+        views: Annotated[list[str], Field(min_length=8, max_length=8)] | None = None,
+        model: str | None = None,
+        head: str | None = None,
+        out: str | None = None,
+    ) -> str:
+        """8方向の画像から3D化 · img2threejs hybrid texturing and 360° Three.js review.
+
+        Call {} for the workflow. Supply front-first PNG/JPEG paths at 0,45,...315°,
+        a self-contained GLB from the artist or img2threejs, and optionally its head
+        mesh node name (local +Z front) to check for open edges and repeated face UVs.
+        Only out writes a new editable bake/viewer project. No downloads, external
+        execution, automatic modeling or approval. Read astrally_guide(name='img2threejs').
+        """
+        from astrally.production.img2threejs import study
+
+        report = await asyncio.to_thread(
+            study,
+            views=[local(root, name) for name in views] if views is not None else None,
+            model=local(root, model) if model is not None else None,
+            head=head,
+            out=project_path(root, out) if out is not None else None,
+        )
+        if out:
+            report["project"] = str(Path(out) / "index.html")
+        return compact(report)
 
     @server.tool(annotations=evidence, structured_output=False)
     async def astrally_turntable(

@@ -1,5 +1,10 @@
 # 3D creation workflow
 
+画像や回転動画から、8方向の形を保ったまま細部を加えるときは、
+[img2threejs と Three.js による360度確認](Img2ThreeJS.md)を使う。
+MCP の `astrally_img2threejs({})` で入力と手順を確認し、
+`astrally_plan(ids=["hybrid-turntable"])` で工程と検査方法を取得する。
+
 ## Codex とヘッドレス Blender で画を詰める
 
 [にくさんの制作例](https://x.com/29meat_ai/status/2135743374787227777)から、少数の静止画を

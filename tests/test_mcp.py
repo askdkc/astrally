@@ -490,6 +490,7 @@ def test_stdio(tmp_path):
                 "astrally_director_revise",
                 "astrally_atlas",
                 "astrally_turntable",
+                "astrally_img2threejs",
                 "astrally_review_events",
                 "astrally_cut_report",
                 "astrally_finish_estimate",
@@ -514,6 +515,7 @@ def test_stdio(tmp_path):
                 "astrally_director_revise",
                 "astrally_atlas",
                 "astrally_turntable",
+                "astrally_img2threejs",
                 "astrally_review_events",
                 "astrally_cut_report",
             }
@@ -542,6 +544,15 @@ def test_stdio(tmp_path):
                 assert not response.isError, response.content
                 assert response.structuredContent is None and len(response.content) == 1
                 return response.content[0].text
+
+            tool = "astrally_img2threejs"
+            assert "8方向" in next(t.description for t in tools if t.name == tool)
+            route = json.loads(await call("astrally_plan", brief="img2threejsで360度回転"))
+            assert tool in route["hybrid-turntable"]["build"]
+            assert "襟足" in await call("astrally_guide", name="img2threejs")
+            assert json.loads(await call(tool))["angles"] == list(range(0, 360, 45))
+            for invalid in ({"model": "../bad"}, {"views": ["x"]}, {"out": "../study"}):
+                assert (await client.call_tool(tool, invalid)).isError
 
             (tmp_path / "output-spec.json").write_text(
                 json.dumps(

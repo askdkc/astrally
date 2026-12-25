@@ -101,6 +101,13 @@ Keep the briefing and working notes out of blind review.
    `astrally board fit` for saved overlays and a receipt. Retain required Metal,
    playback, source comparison and independent review steps.
 
+   For img2threejs, 8方向から3D化 or an interactive 360° character GLB,
+   call `astrally_img2threejs({})` for the input contract and next steps.
+   Read `astrally_guide(name="img2threejs")`. Check the saved head with
+   `{"model":"study.glb","head":"Head"}` and inspect the nape from below.
+   A fresh `out` creates an editable Three.js study project. Preserve the
+   approved art, rig and production reviews.
+
    For an existing 360° character reference, inspect the original panel
    first with `astrally_turntable` and `{"plan":"turn.json","out":"reference-01"}`.
    Follow [turntable diagnostics](../../../../docs/ImageBoard.md#turntable-diagnostics)

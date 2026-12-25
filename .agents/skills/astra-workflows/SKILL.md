@@ -15,6 +15,7 @@ Choose a method by the hardest observable requirement in the brief. A similar su
 | Need | Cards |
 | --- | --- |
 | Codex visual iteration on saved Blender shots | [blender-loop](references/workflows.md#blender-loop) |
+| Turn 8 views into a textured 360° GLB via `astrally_img2threejs` | [hybrid-turntable](references/workflows.md#hybrid-turntable) |
 | JAPANIMATION character design and repair | [settei](references/workflows.md#settei) |
 | Recreate a walk or run in 3D and time the drawings | [gait](references/workflows.md#gait) |
 | Convert a polygon hair shell to a groom or hair cards | [anyhair](references/workflows.md#anyhair) |

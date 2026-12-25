@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' blob: data:">
+<title>Astrally · 360°</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#171923;color:#edf3ff;font:14px system-ui}
+header,footer{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;padding:12px 3vw}
+strong{font-size:18px;margin-right:auto}button,input,a{font:inherit;padding:.5em .9em;border:0;border-radius:6px;color:#142134;background:#9ee7ec}
+button{cursor:pointer}button:disabled{opacity:.45}main{display:flex;height:70vh;background:#dce0ed}
+figure{flex:1;position:relative;margin:0;min-width:0}canvas{width:100%;height:100%;display:block}
+img{width:34%;object-fit:contain;background:#292c3a}#status{padding:0 3vw 1em;overflow-wrap:anywhere}
+input{background:white;width:min(28em,90vw)}small{color:#bec8de}
+</style>
+<header><strong>Astrally　360°</strong><button id="spin">自動回転</button><button id="back">襟足</button>
+<button id="clay">白模型</button><button id="home">全身</button><button id="ref">資料</button></header>
+<main><img alt="参照画像"><figure></figure></main>
+<footer><label>焼き込む衣装のメッシュ　<input id="parts" placeholder="名前をカンマで区切る"></label>
+<button id="bake" disabled>8方向の細部を合成</button><a id="download" download="study.glb" hidden>GLB保存</a>
+<small>ドラッグで回転 ・ 右ドラッグで移動 ・ ホイールで拡大</small></footer>
+<div id="status">読み込み中</div>
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as T from 'three'
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js'
+
+const $ = s => document.querySelector(s)
+const status = $('#status')
+const read = async (file, hash) => {
+  const data = await (await fetch(file)).arrayBuffer()
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256',data))
+  if (Array.from(digest,b=>b.toString(16).padStart(2,'0')).join('') !== hash)
+    throw Error('Input changed: '+file)
+  return data
+}
+const load = data => new GLTFLoader().parseAsync(data,'').then(asset=>asset.scene)
+const radians = Math.PI/180
+
+// Project all opaque parts, including those that will not receive new detail.
+function geometry(root) {
+  root.updateMatrixWorld(true)
+  const parts = []
+  root.traverse(mesh=>{
+    if (!mesh.isMesh || mesh.material.opacity===0) return
+    if (mesh.isSkinnedMesh || mesh.isInstancedMesh || mesh.morphTargetInfluences)
+      throw Error('Use a static, unposed study copy')
+    const g = mesh.geometry
+    const pos = g.attributes.position.clone().applyMatrix4(mesh.matrixWorld)
+    const normal = g.attributes.normal?.clone().applyNormalMatrix(new T.Matrix3().getNormalMatrix(mesh.matrixWorld))
+    const idx = g.index?.array ?? Uint32Array.from({length:pos.count},(_,i)=>i)
+    parts.push({mesh,pos,normal,idx,uv:g.attributes.uv})
+  })
+  return parts
+}
+
+// The same barycentric rasterizer serves orthographic depth and the UV chart.
+function raster(x,y,idx,w,h,write) {
+  for (let k=0;k<idx.length;k+=3) {
+    const a=idx[k], b=idx[k+1], c=idx[k+2]
+    const dx=x[b]-x[a], dy=y[b]-y[a], ex=x[c]-x[a], ey=y[c]-y[a]
+    const det=dx*ey-dy*ex
+    if (Math.abs(det)<1e-8) continue
+    const x0=Math.max(0,Math.ceil(Math.min(x[a],x[b],x[c])))
+    const x1=Math.min(w-1,Math.floor(Math.max(x[a],x[b],x[c])))
+    const y0=Math.max(0,Math.ceil(Math.min(y[a],y[b],y[c])))
+    const y1=Math.min(h-1,Math.floor(Math.max(y[a],y[b],y[c])))
+    for(let j=y0;j<=y1;j++) for(let i=x0;i<=x1;i++) {
+      const u=((i-x[a])*ey-(j-y[a])*ex)/det, v=((j-y[a])*dx-(i-x[a])*dy)/det
+      if(u>=-1e-6 && v>=-1e-6 && u+v<=1.000001) write(j*w+i,a,b,c,1-u-v,u,v)
+    }
+  }
+}
+function canvas(w,h) {
+  const c=document.createElement('canvas')
+  c.width=w; c.height=h
+  return c.getContext('2d',{willReadFrequently:true})
+}
+function project(parts,view,center,height) {
+  const h=Math.min(view.image.height,1600), w=Math.round(h*view.image.width/view.image.height)
+  if (w<1 || w*h>4000000) throw Error('Use portrait views')
+  const ctx=canvas(w,h)
+  ctx.drawImage(view.image,0,0,w,h)
+  const pixels=ctx.getImageData(0,0,w,h).data
+  ctx.filter='blur(5px)';ctx.drawImage(view.image,0,0,w,h)
+  const low=ctx.getImageData(0,0,w,h).data
+  const s=Math.sin(view.yaw*radians), c=Math.cos(view.yaw*radians)
+  const scale=h*(view.fill??0.97)/height
+  const X=(x,z)=>w*(view.cx??0.5)+scale*((x-center.x)*c-(z-center.z)*s)
+  const Y=y=>h*(view.cy??0.5)-scale*(y-center.y)
+  const depth=new Float32Array(w*h).fill(-Infinity)
+  for (const {pos,idx} of parts) {
+    const x=new Float32Array(pos.count), y=new Float32Array(pos.count), z=new Float32Array(pos.count)
+    for(let i=0;i<pos.count;i++) {
+      x[i]=X(pos.getX(i),pos.getZ(i)); y[i]=Y(pos.getY(i))
+      z[i]=pos.getX(i)*s+pos.getZ(i)*c
+    }
+    raster(x,y,idx,w,h,(p,a,b,d,u,v,t)=>{depth[p]=Math.max(depth[p],u*z[a]+v*z[b]+t*z[d])})
+  }
+  return {X,Y,w,h,s,c,scale,depth,pixels,low,used:0}
+}
+function bake(part,views) {
+  const {mesh,uv,normal,pos,idx}=part
+  if (!uv || !normal || Array.isArray(mesh.material) || mesh.material.transparent)
+    throw Error('Need opaque single material, normals and unique UV0: '+mesh.name)
+  const size=512, ctx=canvas(size,size), data=ctx.createImageData(size,size)
+  const mat=mesh.material=mesh.material.clone()
+  ctx.fillStyle='#fff'
+  ctx.fillRect(0,0,size,size)
+  if(mat.map) {
+    const map=mat.map, {x,y}=map.repeat
+    if(map.channel!==0 || map.offset.lengthSq() || map.rotation || map.flipY ||
+        ![x,y].every(n=>Number.isInteger(n)&&n>=1&&n<=16) ||
+        (x>1 && map.wrapS!==T.RepeatWrapping) || (y>1 && map.wrapT!==T.RepeatWrapping))
+      throw Error('Apply UV transforms before baking: '+mesh.name)
+    for(let j=0;j<y;j++) for(let i=0;i<x;i++)
+      ctx.drawImage(map.image,i*size/x,j*size/y,size/x,size/y)
+  }
+  const base=ctx.getImageData(0,0,size,size).data
+  data.data.set(base)
+  const x=new Float32Array(pos.count), y=new Float32Array(pos.count)
+  for(let i=0;i<pos.count;i++) {
+    x[i]=uv.getX(i)*(size-1); y[i]=uv.getY(i)*(size-1)
+    if(Math.min(x[i],y[i])<0 || Math.max(x[i],y[i])>size-1) throw Error('Unwrap UV0 first: '+mesh.name)
+  }
+  let covered=0
+  raster(x,y,idx,size,size,(p,a,b,d,u,v,t)=>{
+    const sample=(attr,key)=>u*attr[key](a)+v*attr[key](b)+t*attr[key](d)
+    const px=sample(pos,'getX'), py=sample(pos,'getY'), pz=sample(pos,'getZ')
+    const nx=sample(normal,'getX'), nz=sample(normal,'getZ')
+    let energy=0, weight=0
+    for(const view of views) {
+      const {X,Y,w,h,s,c,scale,depth,pixels,low}=view
+      const incidence=nx*s+nz*c
+      if(incidence<0.18) continue
+      const i=Math.round(X(px,pz)), j=Math.round(Y(py))
+      if(i<0 || j<0 || i>=w || j>=h) continue
+      const k=i+w*j, delta=(depth[k]-px*s-pz*c)*scale
+      if(!Number.isFinite(delta) || Math.abs(delta)>3 || pixels[4*k+3]<245) continue
+      const luma=buf=>.25*buf[k*4]+.55*buf[k*4+1]+.2*buf[k*4+2]
+      const smooth=luma(low), mass=incidence**6
+      energy+=mass*T.MathUtils.clamp((luma(pixels)-smooth)/Math.max(50,smooth),-.32,.32)
+      weight+=mass; view.used++
+    }
+    if(weight>0) {
+      covered++
+      const gain=1+.44*energy/weight
+      for(let k=p*4;k<p*4+3;k++) data.data[k]=base[k]*gain
+    }
+  })
+  if(!covered) throw Error('No visible UV samples: '+mesh.name)
+  // Preserve the original base pigment and PBR bindings. Add only local contrast.
+  ctx.putImageData(data,0,0)
+  mat.map=new T.CanvasTexture(ctx.canvas)
+  mat.map.flipY=false; mat.map.colorSpace=T.SRGBColorSpace
+
+}
+
+async function start() {
+  const plan=await (await fetch('study.json')).json()
+  const seed=await read('seed.glb',plan.model.sha256)
+  let root=await load(seed)
+  for (const view of plan.views) {
+    const bytes=await read(view.file,view.sha256)
+    view.image=new Image()
+    view.image.src=URL.createObjectURL(new Blob([bytes],{type:view.file.endsWith('.png')?'image/png':'image/jpeg'}))
+    await view.image.decode()
+  }
+  const scene=new T.Scene(), renderer=new T.WebGLRenderer({alpha:true,antialias:true})
+  const key=new T.DirectionalLight(0xfff5ea,2.1)
+  key.position.set(2,4,4)
+  scene.add(root,key,new T.HemisphereLight(0xf5f5ff,0xffeeee,1.9))
+  const box=new T.Box3().setFromObject(root,true), center=box.getCenter(new T.Vector3())
+  const height=box.getSize(new T.Vector3()).y
+  const cam=new T.OrthographicCamera(-1,1,1,-1,.001*height,20*height)
+  const stage=$('figure')
+  stage.append(renderer.domElement)
+  const controls=new OrbitControls(cam,renderer.domElement)
+  controls.autoRotateSpeed=4
+  const clay=new T.MeshStandardMaterial({color:0xb9b5b8})
+  function frame(back) {
+    controls.autoRotate=false
+    controls.target.copy(center)
+    if(back) controls.target.y+=height*.41
+    cam.position.setFromSphericalCoords(3*height,(back?137:90)*radians,back?Math.PI:0).add(controls.target)
+    cam.zoom=back?4:1;cam.updateProjectionMatrix();controls.update()
+  }
+  frame(false)
+  new ResizeObserver(()=>{
+    const w=stage.clientWidth,h=stage.clientHeight, half=Math.max(.54*height,box.getSize(new T.Vector3()).x*.56*h/w)
+    Object.assign(cam,{left:-half*w/h,right:half*w/h,top:half,bottom:-half})
+    cam.updateProjectionMatrix();renderer.setSize(w,h,false)
+  }).observe(stage)
+  $('#ref').onclick=()=>{$('img').hidden=!$('img').hidden}
+  $('#home').onclick=()=>frame(false)
+  $('#back').onclick=()=>frame(true)
+  $('#spin').onclick=()=>{controls.autoRotate=!controls.autoRotate}
+  $('#clay').onclick=()=>{scene.overrideMaterial=scene.overrideMaterial?null:clay}
+  renderer.setAnimationLoop(()=>{
+    controls.update()
+    const view=plan.views[(Math.round(controls.getAzimuthalAngle()*4/Math.PI)+8)%8]
+    if($('img').src!==view.image.src) $('img').src=view.image.src
+    renderer.render(scene,cam)
+  })
+  const names=geometry(root).map(p=>p.mesh.name)
+  status.textContent='候補　'+names.slice(0,18).join(', ')+' …'
+  $('#bake').disabled=false
+  $('#bake').onclick=async()=>{
+    $('#bake').disabled=true
+    const link=$('#download')
+    if(!link.hidden) URL.revokeObjectURL(link.href)
+    link.hidden=true
+    try {
+      status.textContent='8方向の深度を計算中'
+      const copy=await load(seed), parts=geometry(copy)
+      const chosen=[...new Set($('#parts').value.split(',').map(n=>n.trim()))]
+      if(chosen.length>64) throw Error('Choose at most 64 parts')
+      const targets=chosen.map(n=>{
+        const same=parts.filter(p=>p.mesh.name===n)
+        if(!n || n===plan.head?.node || same.length!==1) throw Error('Choose a unique garment mesh: '+n)
+        return same[0]
+      })
+      const views=plan.views.map(v=>project(parts,v,center,height))
+      for(const target of targets) bake(target,views)
+      const output=await new GLTFExporter().parseAsync(copy,{binary:true})
+      const reopened=await load(output)
+      scene.remove(root); root=reopened;scene.add(root)
+      link.href=URL.createObjectURL(new Blob([output],{type:'model/gltf-binary'}))
+      link.hidden=false
+      status.textContent='GLB再読込済み　方向別の寄与数　'+views.map(v=>v.used).join(' / ')
+    } catch(error) {status.textContent=error.message}
+    finally {$('#bake').disabled=false}
+  }
+}
+start().catch(error=>{status.textContent=error.message; console.error(error)})
+</script></html>

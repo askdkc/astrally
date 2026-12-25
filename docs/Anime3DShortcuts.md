@@ -27,6 +27,12 @@ See [the evidence format](FaceEdges.md). Retain the stricter production checks.
 
 ## Turntable references and hair texture · 回転資料と髪の質感
 
+For img2threejs, 8方向から3D化 or an interactive textured character GLB,
+offer the [hybrid workflow](Img2ThreeJS.md). Start with `astrally_img2threejs({})`
+or `astrally_plan(ids=["hybrid-turntable"])`. Keep the part-based seed separate
+from the finish. Check for a second face by looking up at the nape, with and
+without pigment. A clean horizontal turn can hide a duplicated mouth.
+
 Before modeling from a turn, inspect the ideal 360° sample. Use
 [`board turntable`](ImageBoard.md#turntable-diagnostics) or
 `astrally_turntable` for a registered clip. Pin the original panel alone.

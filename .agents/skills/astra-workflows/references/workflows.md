@@ -18,6 +18,22 @@ Cues · headless-blender blender-headless codex-blender 3d-cg-creation-workflow 
 
 - [@29meat_ai](https://x.com/29meat_ai/status/2135743374787227777) describes visual iteration in background Blender. Timing depends on the scene and device.
 
+## hybrid-turntable
+
+**img2threejs · 8方向の画像から3D化して360度回転できるGLBを作る**
+
+Cues · img2threejs image-to-3d images-to-3d multiview-texturing eight-view 8-view 360-degree-character 360-viewer turntable-to-glb 8方向から3D 8方向の画像 8方向の写真 8方向で3D 画像から3D化 イラストを3D化 動画から3D化 360度回転 360°回転 後頭部が透け 襟足の裏
+
+**Use** For an interactive character turn from registered drawings or a video panel. Keep raw img2threejs trials separate from a hybrid study. Preserve artwork and rig approvals.
+
+**Build** Call astrally_img2threejs({}) and read astrally_guide(name="img2threejs"). Pin eight actual views, build one editable parts spec and GLB, test in clay, then bake only visible material details into stable UVs. Keep the face, nape, hair and costume separate.
+
+**Check** Reopen the same GLB. Inspect full body and head every 45°, between references, above and below. At 135°, 180° and 225° look up at the nape. Check closure, secondary lips or eyes, moving light and manual orbit.
+
+**Repair** Compare clay and pigment without hair. Close boundary loops and separate rear UVs or materials from the portrait. Preserve the best baseline and retest all views. A study cannot grant approval.
+
+- [img2threejs](https://github.com/img2threejs/img2threejs) · [UV seams and material groups](https://threejsresources.com/guides/custom-buffergeometry). The hybrid finish is a separate local workflow.
+
 ## settei
 
 **Build or repair one JAPANIMATION character reference pack**
