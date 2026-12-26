@@ -15,6 +15,7 @@ import numpy as np
 from astrally.movie.project import read_json, sha256
 from astrally.scripts.compute import available, dispatch
 
+from . import gravity_preload as preload
 from . import groom_ir
 
 
@@ -34,6 +35,9 @@ def frames(
     guides_only=False,
     device="auto",
     report=None,
+    elastic_rest=None,
+    gravity_preload=False,
+    preload_tolerance_m=None,
 ):
     if not (
         2 <= count <= 120 and 12 <= fps <= 120 and 1 <= substeps <= 12 and 2 <= iterations <= 24
@@ -56,7 +60,14 @@ def frames(
         if len(sphere) != 4 or not all(math.isfinite(x) for x in sphere) or not 0 < sphere[-1] <= 3:
             raise ValueError("expected sphere X Y Z radius in metres")
         center, radius = np.asarray(sphere[:3]), sphere[-1]
-    rest = p.sim_guides[..., :3].astype(np.float64)
+    initial = p.sim_guides[..., :3].astype(np.float64)
+    rest = initial if elastic_rest is None else np.asarray(elastic_rest, dtype=np.float64)
+    if (
+        rest.shape != initial.shape
+        or not np.isfinite(rest).all()
+        or not np.array_equal(rest[:, :2], initial[:, :2])
+    ):
+        raise ValueError("invalid elastic rest shape or pinned roots")
     dt = 1.0 / (fps * substeps)
     rad = p.sim_guides[..., 3]
     if center is not None and np.any(
@@ -65,6 +76,49 @@ def frames(
         raise ValueError("collision sphere intersects a pinned guide root")
     if device not in ("auto", "metal", "cpu"):
         raise ValueError("Expected auto, cpu or metal")
+    if preload_tolerance_m is not None and (
+        not gravity_preload or not math.isfinite(preload_tolerance_m) or preload_tolerance_m <= 0
+    ):
+        raise ValueError("preload tolerance must be positive, finite and used with gravity preload")
+    if gravity_preload:
+        if not guides_only or elastic_rest is not None:
+            raise ValueError(
+                "gravity preload requires guides-only motion and the authored starting pose"
+            )
+        # Calibrate the requested span using the same backend and solver settings,
+        # but isolate gravitational sag from wind and head acceleration.
+        backend = (
+            "metal"
+            if device == "metal" or (device == "auto" and len(initial) >= 32 and available())
+            else "cpu"
+        )
+
+        def simulate(candidate):
+            return frames(
+                p,
+                count=count,
+                fps=fps,
+                substeps=substeps,
+                iterations=iterations,
+                wind=(0.0, 0.0, 0.0),
+                gravity=gravity,
+                sphere=sphere,
+                damping=damping,
+                rest_strength=rest_strength,
+                guides_only=True,
+                device=backend,
+                elastic_rest=candidate,
+            )
+
+        rest, result = preload.fit(p.sim_guides, simulate, sphere)
+        result.update(calibration_frames=count, fps=fps, device=backend)
+        if preload_tolerance_m is not None:
+            result["tolerance_m"] = preload_tolerance_m
+            if result["max_after_m"] > preload_tolerance_m:
+                raise ValueError("gravity preload tolerance not reached")
+        if report is not None:
+            report["gravity_preload"] = result
+        elastic_rest, device = rest, backend
     phases = np.arange((count - 1) * substeps) * dt * (2 * math.pi * 1.25)
     acceleration = np.asarray(gravity) + np.sin(phases[:, None]) * wind
     if head_translation is not None:
@@ -87,9 +141,13 @@ def frames(
         origin = rest[0, 0] if center is not None else rest[:, :1]
         local = p.sim_guides.astype(np.float32, copy=True)
         local[..., :3] = rest - origin
+        if elastic_rest is not None:
+            start = p.sim_guides.astype(np.float32, copy=True)
+            start[..., :3] = initial - origin
+            local = np.concatenate((local.reshape(-1, 4), start.reshape(-1, 4)))
         contact = (*(center - origin), radius) if center is not None else (0, 0, 0, 0)
         params = struct.pack(
-            "5I7f",
+            "5I7fI12x",
             points,
             guides,
             count - 1,
@@ -99,6 +157,7 @@ def frames(
             (1 - damping) / dt,
             1 - (1 - rest_strength) ** dt,
             *contact,
+            int(elastic_rest is not None),
         )
         poses = dispatch(
             "guides",
@@ -118,9 +177,9 @@ def frames(
                 report["device"] = "metal"
             yield p.sim_guides if guides_only else p
             for pose in poses:
-                yield _pose(p, pose + origin, rest, guides_only)
+                yield _pose(p, pose + origin, initial, guides_only)
             return
-    x = rest.copy()
+    x = initial.copy()
     speed = np.zeros_like(x)
     inv_mass = np.ones(x.shape[1])
     inv_mass[:2] = 0
@@ -165,7 +224,7 @@ def frames(
             speed = (x - prev) * ((1 - damping) / dt)
         if not np.isfinite(x).all():
             raise ValueError("nonfinite guide state")
-        yield _pose(p, x, rest, guides_only)
+        yield _pose(p, x, initial, guides_only)
 
 
 def _pose(p, x, rest, guides_only):
@@ -216,8 +275,12 @@ def run(args):
         raise ValueError("unsupported motion operation")
     manifest, p, path = groom_ir.verified(args.groom)
     compact = getattr(args, "guides_only", False)
-    preserve = compact and "anyhair" in manifest
+    compensate = getattr(args, "gravity_preload", False)
+    tolerance_mm = getattr(args, "preload_tolerance_mm", None)
+    preserve = compact and ("anyhair" in manifest or compensate)
     inspect = getattr(args, "check_collisions", False)
+    if compensate and not (compact and inspect and args.sphere is not None):
+        raise ValueError("gravity preload requires --guides-only --check-collisions --sphere")
     if inspect and args.sphere is None:
         raise ValueError("--check-collisions requires --sphere")
     track = None
@@ -243,6 +306,8 @@ def run(args):
         rest_strength=args.rest_strength,
         damping=args.damping,
         guides_only=compact,
+        gravity_preload=compensate,
+        preload_tolerance_m=None if tolerance_mm is None else tolerance_mm / 1000,
     )
     first = next(process)
     args.out.mkdir(parents=True, exist_ok=False)
@@ -262,6 +327,8 @@ def run(args):
         "scope": "guide-only XPBD, without cloth coupling or self-contact",
     }
 
+    if compensate:
+        data["gravity_preload"] = report["gravity_preload"]
     if preserve:
         data["strand_transfer"] = "preserve-segments"
     if track is not None:
@@ -370,6 +437,16 @@ def register(ops: argparse._SubParsersAction) -> None:
         "--head-translation",
         type=Path,
         help="Head displacements in metres per frame (JSON, --guides-only)",
+    )
+    p.add_argument(
+        "--gravity-preload",
+        action="store_true",
+        help="Fit gravity-loaded authored rest directions before motion",
+    )
+    p.add_argument(
+        "--preload-tolerance-mm",
+        type=float,
+        help="Reject if static preload peak residual exceeds this tolerance",
     )
     p.add_argument("--rest-strength", type=float, default=0.0)
     p.add_argument("--damping", type=float, default=0.16)

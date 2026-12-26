@@ -128,6 +128,7 @@ struct Motion {
     uint points, guides, frames, substeps, iterations;
     float dt, decay, restore;
     float4 sphere;
+    uint has_initial;
 };
 kernel void guides(device const float4 *rest, device const float4 *forces,
                    device packed_float3 *out, constant Motion &m,
@@ -136,10 +137,11 @@ kernel void guides(device const float4 *rest, device const float4 *forces,
     threadgroup float3 pos[128];
     uint index = guide * m.points + i;
     float4 base = rest[index];
-    float3 x = base.xyz, speed = 0;
+    float3 x = m.has_initial ? rest[index + m.points*m.guides].xyz : base.xyz;
+    float3 speed = 0;
     float target[2] = {0,0};
     for (uint step=1; step<=2; ++step)
-        if (i+step < m.points) target[step-1] = distance(x, rest[index+step].xyz);
+        if (i+step < m.points) target[step-1] = distance(base.xyz, rest[index+step].xyz);
     for (uint f=0; f<m.frames; ++f) {
         for (uint sub=0; sub<m.substeps; ++sub) {
             float3 prev = x;

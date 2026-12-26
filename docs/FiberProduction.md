@@ -143,6 +143,32 @@ astrally surface groom blender groom motion-blend --model HUANG --motion motion
 
 `--motion` はガイド専用の出力を読み、元のパケットと変位のハッシュ、初期姿勢と根元の固定を確認する。Blender の「Guide displacement in metres」にシェイプキーとして格納し、フレーム間は線形補間する。「Follow guide displacement」の Geometry Nodes が、ガイドと描画用の各点を `guide_point` で対応付ける。保存後は外部の変位ファイルなしで再生できる。点を増減した場合は再構築する。保存後の座標検査は全フレームで行う。画像のちらつきや物理モデルの妥当性は別の検査になる。
 
+<a id="gravity-preload"></a>
+
+### 重力下のデザイン形状を維持する
+
+[Disney の SIGGRAPH 2022 の重力初期補償の研究](https://www.disneyanimation.com/publications/gravity-preloading-for-maintaining-hair-shape-using-the-simulator-as-a-closed-box-function/)
+を参考に、原画に合わせた静止髪型が既に重力下の形状として造形されている場合だけ、
+`--gravity-preload` を指定する。元のガイドと毛束は変更せず別の弾性拘束の静止形状を推定する。
+
+```sh
+astrally surface motion simulate groom-r01 motion-preload-r01 --device metal --guides-only \
+  --frames 12 --fps 30 --substeps 10 --iterations 16 --rest-strength 0.85 --damping 0.15 \
+  --wind 0.8 0 0 --sphere 0.01147 0.79222 0.19409 0.10 --check-collisions --gravity-preload
+```
+
+- 球は例の値。実際の頭部に合わせる。初めの 2 点と各弾性静止区間の長さを維持し、
+  無風・頭部静止・同じ重力で指定全フレームを試算する。最大位置誤差が減るガイドのみ更新し、
+  球への貫通、ガイドの総弧長変化が元の試算値または 1% の大きい方を超える候補を拒否する。
+  描画毛には元の区間長を維持する転送を使う。8 回までの候補試算後、全ガイドを再試算する。
+- `motion.json.gravity_preload` の最大・95 パーセンタイル・中央値、改善ガイド数、根元・区間長、
+  試算フレーム数とデバイスを確認する。出力は元の形状から開始し、重力・風・頭部の慣性を維持する。
+  仕上げの許容差は画角・原画に合わせて `--preload-tolerance-mm` で指定でき、未達なら
+  動作キャッシュを発行しない。指定なしでは診断用候補であり、映像品質の合格を示さない。
+- 形状の完全な平衡、ねじり・毛同士・衣装・実際の頭部メッシュの衝突はこの方法では保証しない。
+  長いショットにはその尺の比較を行い、無風・風あり・急停止で毛束の自然さを別途検査する。
+  元から重力のかかっていない造形に対して一律に補償しない。
+
 <a id="anyhair-motion"></a>
 
 ### AnyHair の毛先の遅れと衝突を検査する

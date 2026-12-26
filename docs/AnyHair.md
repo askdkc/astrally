@@ -99,5 +99,6 @@ astrally surface groom blender groom-r01 check-r01 --motion motion-r01 --model H
   元の毛根との差が 10 µm を超えたら止める。描画毛の UV、毛束番号、三角形番号、
   重心座標は `roots.f32` に残す。メラニン 0.5 は試験値で、元の RGB の再現は未検証。
 - [動作と検査の範囲](FiberProduction.md#anyhair-motion)を確認する。
+  静止髪型に重力が二重に掛かる場合は、[重力初期補償](FiberProduction.md#gravity-preload)の比較を行う。
   この経路では `--guides-only` を使う。従来の全姿勢パケットは親の変位を直接加えるため、
   長さが異なる毛の伸縮補正や頭部移動の保存には使わない。原画との照合と動きの目視確認は別に行う。
