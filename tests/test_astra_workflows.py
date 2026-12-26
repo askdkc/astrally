@@ -137,3 +137,19 @@ def test_incomplete_or_duplicate_card_stops_loading(tmp_path: Path) -> None:
         path.write_text(damaged, encoding="utf-8")
         with pytest.raises(ValueError):
             read_cards(path)
+
+
+def test_game_model_guide_examples_route_to_the_documented_checks() -> None:
+    guide = (production_root() / "docs/GameModelDetail.md").read_text(encoding="utf-8")
+    examples = re.findall(r"^\| ([^|]+) \| ([a-z][a-z-]*) \|", guide, re.MULTILINE)
+    assert len({key for _, key in examples}) == 14
+    cards = read_cards(CARDS)
+    for symptom, key in examples:
+        assert next(iter(search(cards, symptom)), None) == key, symptom
+        assert "starwakelabs-sketch/game-model-detail/blob/" in cards[key]["sources"]
+    result = cli("--plan", "window-reveal", "game-model-detail")
+    assert result.returncode == 0, result.stderr
+    plan = json.loads(result.stdout)
+    assert "ガラス" in plan["window-reveal"]["build"]
+    assert "手前の枠" in plan["window-reveal"]["check"]
+    assert "実機" in plan["game-model-detail"]["check"]

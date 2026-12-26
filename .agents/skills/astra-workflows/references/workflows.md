@@ -165,6 +165,230 @@ Cues · timelapse phases construction floorplan cutaway walkthrough architecture
 - [@krishnerkar](https://x.com/krishnerkar/status/2131877531280347304) · [recipe](https://github.com/flowith-ai/awesome-gpt-6.3-astra/blob/52562efa62984ae97dfba7bb0278827cbffe75e1/skills/gpt-6-3-astra-cases/recipes/krishnerkar-347304.md) — Reports gathering plans and archival imagery to model construction history in Blender.
 - [@adrianabelarde](https://x.com/adrianabelarde/status/2131606865507414464) · [recipe](https://github.com/flowith-ai/awesome-gpt-6.3-astra/blob/52562efa62984ae97dfba7bb0278827cbffe75e1/skills/gpt-6-3-astra-cases/recipes/adrianabelarde-414464.md) — A plan opens into a house. The post does not establish a toolchain.
 
+## street-profile
+
+**街並みの反復を用途と断面から見直す**
+
+Cues · 街並みが単調 建物が同じ 家が同じ コピペ感 コピペのような街 同じ建物 同じ家 建物の反復 repetitive-buildings identical-houses copy-paste-buildings
+
+**Use** 屋根や入口の繰り返しが目につく街区。
+
+**Build** world の配置 ID と通路幅を保ち、隣接区画の用途を照合する。荷揚げ口と梁、店舗の庇と支柱など、用途が決める断面を一棟の生成元で試す。
+
+**Check** 街の両端から同じ灰色で描画し、棟線と入口だけで用途を区別できるか、扉の可動域が残るか確認する。
+
+**Repair** 反復が残れば配置規則と共通部品を分けて調べる。建物全体の拡縮は避ける。
+
+- [starwakelabs-sketch/game-model-detail · 01](https://github.com/starwakelabs-sketch/game-model-detail/blob/bb7b777a93132b1c386cbc18ee8e62c457323e15/skills/game-model-detail/references/streets.md)
+
+## window-reveal
+
+**窓と扉の奥行きを斜めから確かめる**
+
+Cues · 窓が平面 窓が薄 窓が貼 窓が壁 窓がのっぺり 窓の奥行き 窓枠 窓がシール ドアが平面 flat-windows flat-window window-depth
+
+**Use** 正面では成立する開口部が斜めから見ると壁と一体に見える場合。
+
+**Build** Sculta の壁断面で開口寸法を固定し、見込み、枠、押縁、ガラスの位置を別々に定義する。開閉する建具は蝶番の軸も保存する。
+
+**Check** 正面と壁沿いの灰色表示で、手前の枠が奥の面を隠す幅の変化を追う。開放時の壁との干渉も見る。
+
+**Repair** 断面に段差があれば法線と裏面の表示を調べ、欠けた側面を生成元で閉じる。
+
+- [starwakelabs-sketch/game-model-detail · 02](https://github.com/starwakelabs-sketch/game-model-detail/blob/bb7b777a93132b1c386cbc18ee8e62c457323e15/skills/game-model-detail/references/streets.md)
+
+## roof-edge
+
+**屋根の厚みと瓦の重なりを確認する**
+
+Cues · 屋根が薄 屋根が紙 瓦屋根 瓦が 屋根瓦 軒先 thin-roof roof-tiles roof-eaves
+
+**Use** 見上げたときに屋根が一枚板に見える場合。
+
+**Build** 屋根勾配を保存し、Sculta で垂木と鼻隠しを含む軒先一間を切り出す。水が下段へ流れる重なりを作り、棟とけらばに端部材を置く。
+
+**Check** 軒下を移動して逆光で空が漏れないか調べる。煙突との交点と隅棟でも瓦の支持を確認する。
+
+**Repair** 反復部と端部の切断位置を合わせる。遠景の簡略版でも軒の厚みは残す。
+
+- [starwakelabs-sketch/game-model-detail · 03](https://github.com/starwakelabs-sketch/game-model-detail/blob/bb7b777a93132b1c386cbc18ee8e62c457323e15/skills/game-model-detail/references/streets.md)
+
+## arch-passage
+
+**門の内側と通行範囲を検査する**
+
+Cues · 城門 アーチの裏 アーチの内 門をくぐ アーチ門 archway gatehouse arch-soffit
+
+**Use** 門を通る途中で壁や天井が消える場合。
+
+**Build** world の通行領域を確保し、Sculta の同じ内周曲線から表裏の輪郭とアーチ下面を生成する。くさび形の石を左右の支点までつなぐ。
+
+**Check** 低い視点で下面の継ぎ目を見て、実際の衝突形状で往復する。光漏れと移動を妨げる箇所を別々に記録する。
+
+**Repair** 裏面の向き、石の端点、衝突用メッシュを順に分離し、該当する生成規則を直す。
+
+- [starwakelabs-sketch/game-model-detail · 04](https://github.com/starwakelabs-sketch/game-model-detail/blob/bb7b777a93132b1c386cbc18ee8e62c457323e15/skills/game-model-detail/references/streets.md)
+
+## stone-road
+
+**石畳の凹凸と歩きやすさを両立させる**
+
+Cues · 石畳 敷石 石板路 轍 cobblestone cobblestones paving-stones wheel-ruts
+
+**Use** 近距離で舗装が平面に見える場合。
+
+**Build** world の路面断面に排水勾配と車幅に合う轍を置く。近景の敷石には側面を与え、目地の底に下地を通す。歩行用の面は別に保つ。
+
+**Check** 地面すれすれの横移動で目地の遮蔽を見て、通常速度で歩いたときの上下動とちらつきを調べる。
+
+**Repair** 段差でつまずくときは衝突面を調整する。模様の反復だけが残る場合は surface の繰り返し幅を検査する。
+
+- [starwakelabs-sketch/game-model-detail · 05](https://github.com/starwakelabs-sketch/game-model-detail/blob/bb7b777a93132b1c386cbc18ee8e62c457323e15/skills/game-model-detail/references/streets.md)
+
+## basket-weave
+
+**籠の編み目の前後関係を検査する**
+
+Cues · 編み籠 籐籠 籐かご 籐カゴ 籠の かごの カゴの 編み目 果物かご wicker-basket woven-basket basket-weave
+
+**Use** 籠の側面が輪の積み重ねに見える場合。
+
+**Build** 口と底の輪郭を保つ。平織りの閉じた一周なら縦骨を偶数本にし、骨番号と段番号の和の偶奇で帯の通る側を決める。Blender のカーブに扁平な断面を与える。
+
+**Check** 縁に沿って横移動し、交点の隠れ方、最後の骨と最初の骨の間、持ち手の固定、底と中身の接触を見る。
+
+**Repair** 継ぎ目だけが乱れれば周回の位相を、帯が交差すれば厚みと逃げ量を再計算する。
+
+- [starwakelabs-sketch/game-model-detail · 06](https://github.com/starwakelabs-sketch/game-model-detail/blob/bb7b777a93132b1c386cbc18ee8e62c457323e15/skills/game-model-detail/references/props.md)
+
+## cart-contact
+
+**車輪と支脚の接地を測る**
+
+Cues · 車輪が 車輪の 荷車 タイヤが浮 車軸 浮いた車輪 floating-wheels floating-wheel cart-wheel wheel-contact
+
+**Use** 坂道や不整地で車体が浮く場合。
+
+**Build** world の同じ時刻で左右の輪と支脚の直下を採取する。車軸とハブの同心を保ち、車体の高さと傾きを一体で調整する。
+
+**Check** 左右別に輪の最下部と路面の高さの差を単位付きで記録する。地表から一回転を追い、振れと荷台への干渉も見る。
+
+**Repair** 支持点が合わなければ軸の原点、実半径、描画面と衝突面の差を切り分ける。片輪の引き伸ばしは避ける。
+
+- [starwakelabs-sketch/game-model-detail · 07](https://github.com/starwakelabs-sketch/game-model-detail/blob/bb7b777a93132b1c386cbc18ee8e62c457323e15/skills/game-model-detail/references/props.md)
+
+## barrel-rope
+
+**樽のたがと巻き綱の支持を確認する**
+
+Cues · 木樽 樽の 巻き綱 巻きロープ ロープが 樽が barrel-hoops wooden-barrel coiled-rope
+
+**Use** たがや綱が樽から浮く、または胴に埋まる場合。
+
+**Build** Sculta で側板の膨らみを高さごとの半径として共有し、各たがの内径を決める。綱は Blender で蓋から続く一本の経路に沿わせる。
+
+**Check** 斜め後ろからたがの上下端と板の隙間を見て、綱の各周と末端が何に載るか追う。
+
+**Repair** 曲がりで撚りが反転すればカーブの傾きと断面方向を調べる。木目は板の長手に合わせる。
+
+- [starwakelabs-sketch/game-model-detail · 08](https://github.com/starwakelabs-sketch/game-model-detail/blob/bb7b777a93132b1c386cbc18ee8e62c457323e15/skills/game-model-detail/references/props.md)
+
+## awning-tension
+
+**日よけの固定点と張力を確認する**
+
+Cues · 日よけ 日除け 天幕 オーニング テントが硬 awning canopy-cloth
+
+**Use** 布が板のように見える、または支えが見えない場合。
+
+**Build** Blender で壁の金具、前桁、綱の端を固定し、支持点間だけにたるみを与える。縁の折り返しを別断面で確認する。
+
+**Check** 格子模様で伸びを確認し、真下と通りの向かいから裏面、支柱の貫通、ドアの開閉、雨水の流れを見る。
+
+**Repair** しわの向きが引張方向から外れれば固定範囲と布の余長を見直す。
+
+- [starwakelabs-sketch/game-model-detail · 09](https://github.com/starwakelabs-sketch/game-model-detail/blob/bb7b777a93132b1c386cbc18ee8e62c457323e15/skills/game-model-detail/references/props.md)
+
+## fruit-stack
+
+**果物の山の支持関係を調べる**
+
+Cues · 果物が 果物の山 果物の配置 青果 果物売り場 fruit-pile fruit-stack fruit-stall
+
+**Use** 陳列が格子状に見える場合。
+
+**Build** 容器と棚板を固定し、へたのくぼみや肩の異なる少数の形を安定した ID で配置する。底から順に下段の隙間へ積む。
+
+**Check** 真上と横から最上段の一個を選び、支持点と重心の関係を確認する。容器の縁、皿、棚受けにも隙間がないか見る。
+
+**Repair** 浮きや貫通は配置時の半径と接触判定を直し、同じ乱数シードで再生成する。
+
+- [starwakelabs-sketch/game-model-detail · 10](https://github.com/starwakelabs-sketch/game-model-detail/blob/bb7b777a93132b1c386cbc18ee8e62c457323e15/skills/game-model-detail/references/props.md)
+
+## edge-finish
+
+**素材ごとの面取りと法線を見分ける**
+
+Cues · プラスチック感 プラスチックっぽ プラスチックに見 プラっぽ 面取りが 角が鋭 ベベルが plastic-looking plastic-look sharp-edges bevel-artifacts
+
+**Use** 石、木、金属の縁に同じ光沢が出る場合。
+
+**Build** 実寸の灰色モデルを斜光で比べる。石の欠け、木の丸み、薄板の曲げをそれぞれ加工法に合わせ、面取り幅だけを段階的に変える。
+
+**Check** 横移動で平面のうねりと縁の反射を追う。材質を戻したときだけ出る筋は UV 境界と法線マップで照合する。
+
+**Repair** 灰色でも歪む場合は薄い箇所の自己交差と分割法線を先に調べる。
+
+- [starwakelabs-sketch/game-model-detail · 11](https://github.com/starwakelabs-sketch/game-model-detail/blob/bb7b777a93132b1c386cbc18ee8e62c457323e15/skills/game-model-detail/references/review.md)
+
+## wet-road
+
+**雨上がりの路面で水の分布を検査する**
+
+Cues · 雨上がりの路面 雨上がりの石 雨後の路面 濡れた路面 濡れた石 水たまり 路面がテカ wet-road wet-pavement puddles
+
+**Use** 路面全体が均一に光る場合。
+
+**Build** surface の色、粗さ、法線を個別に表示する。高さと排水経路から濡れのマスクを作り、乾いた頂部、湿った斜面、水面で粗さと微細法線を分ける。
+
+**Check** マスクを路面断面と照合し、順光と逆光で同じ経路を歩く。水際の反射が地形からずれないか見る。
+
+**Repair** 石の金属度、データ用テクスチャの色空間、法線の向きを確認する。光源を変えても残る影は地色から分離する。
+
+- [starwakelabs-sketch/game-model-detail · 12](https://github.com/starwakelabs-sketch/game-model-detail/blob/bb7b777a93132b1c386cbc18ee8e62c457323e15/skills/game-model-detail/references/review.md)
+
+## lod-transition
+
+**遠景の出現と細部の切り替わりを切り分ける**
+
+Cues · LOD ポップイン 遠景が突然 遠景の建物 建物が突然 建物が急に 急に出現 pop-in popping-buildings
+
+**Use** 接近時や振り向きで表示が跳ぶ場合。
+
+**Build** 対象 ID とカメラ経路を固定する。建物全体なら読み込みと可視判定、輪郭なら各 LOD の投影、表面だけならミップと影を別々に記録する。
+
+**Check** 実機で往復と急旋回を再現し、初回とキャッシュ後で発生位置、最大フレーム時間、メモリ使用量を分ける。
+
+**Repair** 全体の消失は境界ボックスと代理形状の範囲を、輪郭のずれは原点と縮尺を照合する。録画だけなら原因は未確定とする。
+
+- [starwakelabs-sketch/game-model-detail · 13](https://github.com/starwakelabs-sketch/game-model-detail/blob/bb7b777a93132b1c386cbc18ee8e62c457323e15/skills/game-model-detail/references/review.md)
+
+## game-model-detail
+
+**ゲーム背景と小道具の変更を同じ条件で比較する**
+
+Cues · ゲームモデル ゲーム背景の細部 モデルの細部 モデリングの細部 同一視点 同じカメラで比較 同一カメラで比較 モデルの比較 mesh-comparison game-props 游戏建模
+
+**Use** 画像診断、作業指示、編集のどれを求められたか確認する。共通手順は astrally_guide(name="game-model-detail") を参照。
+
+**Build** 画像だけなら観察と仮説に分ける。編集時は事前調査を済ませ、同じ world の複製で対象 ID の形状だけを入れ替える。カメラ、画角、光、露出、材質、解像度を固定する。
+
+**Check** 保存版を開き直し、通常視点と斜めの近景を比較する。横移動と接近で遮蔽と接触を追い、実機のフレーム時間と書き出し動画の fps を区別する。
+
+**Repair** 条件が複数変わった比較は版全体の差として記録する。共有元を使う全箇所を再検査し、測れなかった項目は未検証とする。
+
+- [starwakelabs-sketch/game-model-detail · 14](https://github.com/starwakelabs-sketch/game-model-detail/blob/bb7b777a93132b1c386cbc18ee8e62c457323e15/skills/game-model-detail/references/review.md)
+
 ## route
 
 **Audit a dense environment along its entire route**

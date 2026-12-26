@@ -14,6 +14,9 @@ Choose a method by the hardest observable requirement in the brief. A similar su
 
 | Need | Cards |
 | --- | --- |
+| Street and building details | [street-profile](references/workflows.md#street-profile), [window-reveal](references/workflows.md#window-reveal), [roof-edge](references/workflows.md#roof-edge), [arch-passage](references/workflows.md#arch-passage), [stone-road](references/workflows.md#stone-road) |
+| Prop construction and contact | [basket-weave](references/workflows.md#basket-weave), [cart-contact](references/workflows.md#cart-contact), [barrel-rope](references/workflows.md#barrel-rope), [awning-tension](references/workflows.md#awning-tension), [fruit-stack](references/workflows.md#fruit-stack) |
+| Edges, wet surfaces, LOD and matched model review | [edge-finish](references/workflows.md#edge-finish), [wet-road](references/workflows.md#wet-road), [lod-transition](references/workflows.md#lod-transition), [game-model-detail](references/workflows.md#game-model-detail) |
 | Codex visual iteration on saved Blender shots | [blender-loop](references/workflows.md#blender-loop) |
 | Turn 8 views into a textured 360° GLB via `astrally_img2threejs` | [hybrid-turntable](references/workflows.md#hybrid-turntable) |
 | JAPANIMATION character design and repair | [settei](references/workflows.md#settei) |

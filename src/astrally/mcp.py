@@ -69,6 +69,7 @@ def guide_lookup(root: Path, name: str, query: str) -> str:
     paths = skill_paths(root)
     paths["event-review"] = root / "docs/EventReview.md"
     paths["gait"] = root / "docs/GaitReferences.md"
+    paths["game-model-detail"] = root / "docs/GameModelDetail.md"
     paths["output-review"] = root / "docs/OutputReview.md"
     paths["face-to-face"] = root / "docs/FaceEdges.md"
     paths["anime-3d-shortcuts"] = root / "docs/Anime3DShortcuts.md"

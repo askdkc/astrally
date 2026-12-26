@@ -1,5 +1,9 @@
 # 3D creation workflow
 
+ゲーム背景や小道具の違和感を調べるときは、[モデルの細部と比較手順](GameModelDetail.md)から
+症状を選ぶ。CLI では `astrally docs astra --search "車輪が浮く"`、MCP では
+`astrally_plan(brief="車輪が浮く")` で該当する検査を探せる。
+
 画像や回転動画から、8方向の形を保ったまま細部を加えるときは、
 [img2threejs と Three.js による360度確認](Img2ThreeJS.md)を使う。
 MCP の `astrally_img2threejs({})` で入力と手順を確認し、

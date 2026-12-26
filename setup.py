@@ -42,6 +42,7 @@ GUIDES = [
     "Img2ThreeJS",
     "HumanoitHands",
     "GaitReferences",
+    "GameModelDetail",
     "HumanoitCharacterWorkflow",
     "JAPANIMATION-WORKFLOW",
     "LiteCa",

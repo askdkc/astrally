@@ -545,6 +545,11 @@ def test_stdio(tmp_path):
                 assert response.structuredContent is None and len(response.content) == 1
                 return response.content[0].text
 
+            detail = json.loads(await call("astrally_plan", brief="車輪が浮く", full=True))
+            assert "接地" in detail["cart-contact"]["title"]
+            assert "game-model-detail" in detail["cart-contact"]["sources"]
+            assert "cart-contact" in await call("astrally_guide", name="game-model-detail")
+
             tool = "astrally_img2threejs"
             assert "8方向" in next(t.description for t in tools if t.name == tool)
             route = json.loads(await call("astrally_plan", brief="img2threejsで360度回転"))
