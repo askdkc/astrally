@@ -52,6 +52,10 @@ astrally face-workflow fit-head examples/face-benchmark/tilt.json work/head-01 \
 
 必要なものは C コンパイラー、OpenCV、Astrally MCP、Humanoit、Rust Blender MCP、
 Cycles Metal、Lispect と Z3。各出力には新規のディレクトリを指定する。
+[OpenCV Metal ブリッジ](Metal.md#optional-opencv-metal) が入っている Mac では、
+通常のフィットと `--primary-from` の輪郭補正に自動で使う。
+`--contour-device metal` はブリッジを必須にし、`--contour-device cpu` は従来の距離変換を選ぶ。
+`report.json` の `contour_backend` に選択した経路を記録する。
 終了値0は技術的な形状基準を通過、1は照合が完了し未達、2は実行エラー。
 目視レビューを完了するまでは終了値0でもテクスチャーを適用できない。
 `shape_passed` と `texture_blocked` を確認する。検証器の `proved` は不合格の

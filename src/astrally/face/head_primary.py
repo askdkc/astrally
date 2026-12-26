@@ -5,6 +5,7 @@ import json
 import numpy as np
 
 from .head_check import anchors, measure
+from .head_contour import distances
 from .head_template import frame
 
 MASTERS = ("front", "oblique")
@@ -112,20 +113,6 @@ def edges(actual, z, ids):
         yield yy, xx, dy, dx, ids[yy, xx]
 
 
-def targets(labels):
-    import cv2
-
-    out = {}
-    for k in (0, 1, 2, 3, 4, 5, 6):
-        m = (labels == k).astype("uint8")
-        if not m.any():
-            continue
-        a = cv2.distanceTransform(1 - m, cv2.DIST_L2, 5)
-        b = cv2.distanceTransform(m, cv2.DIST_L2, 5)
-        out[k] = a - b
-    return out
-
-
 def constraints(m, cam, name, cap, ref, fields, scale):
     import cv2
 
@@ -149,8 +136,9 @@ def constraints(m, cam, name, cap, ref, fields, scale):
             # Distance to the nearer side of each reference boundary. Signed
             # offsets are positive when this edge ought to move into the part.
             da, db = fields[inside], fields[outside]
-            e1 = 0.5 * (da[i, j] + da[p, q])
-            e2 = -0.5 * (db[i, j] + db[p, q])
+            rows, cols = np.stack((i, p)), np.stack((j, q))
+            e1 = da[rows, cols].mean(axis=0)
+            e2 = -db[rows, cols].mean(axis=0)
             delta = np.where(abs(e1) < abs(e2), e1, e2)
             # Exterior contour is independent of the class on its inner side.
             if outside == 0:
@@ -302,8 +290,8 @@ def shoulder(v, owner):
     return v
 
 
-def optimize(m, v, pack, labels, schedule, steps, out):
-    target = {n: targets(labels[n]) for n in MASTERS}
+def optimize(m, v, pack, labels, schedule, steps, out, *, contour_backend="cpu"):
+    target = {n: distances(labels[n], backend=contour_backend, codes=range(7)) for n in MASTERS}
     history = []
     base = v
     v = shoulder(v, m.owner)

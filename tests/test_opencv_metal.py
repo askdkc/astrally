@@ -43,3 +43,55 @@ def test_optional_bridge_absent(monkeypatch):
     assert opencv_accel.probe() is None
     assert opencv_accel.orient(np.zeros((10, 11), np.uint8), 6) is None
     assert opencv_accel.distances(np.ones((300, 300), bool), np.arange(20)) is None
+
+
+def test_selected_bridge_cannot_silently_fall_back(tmp_path, monkeypatch):
+    bridge = tmp_path / "opencv.dylib"
+    monkeypatch.setattr(opencv_accel, "_path", lambda: bridge)
+    monkeypatch.setattr(opencv_accel, "probe", lambda: None)
+    assert opencv_accel.contour_backend("auto") == "cpu"
+    bridge.touch()
+    assert opencv_accel.contour_backend("cpu") == "cpu"
+    for device in ("auto", "metal"):
+        with pytest.raises(ValueError, match="working OpenCV Metal bridge"):
+            opencv_accel.contour_backend(device)
+
+
+def test_head_fields_sample_signed_distances_on_small_crops(bridge):
+    from astrally.face.head_contour import distances
+
+    labels = np.ones((28, 36), np.uint8)
+    labels[10:22, 10:24] = 2
+    rows = np.array([[9, 10, 9], [8, 13, 9]])
+    cols = np.array([[9, 10, 9], [8, 13, 10]])
+    fields = distances(labels, backend="opencv-metal")
+    expected = [[np.sqrt(2), -1, np.sqrt(2)], [np.sqrt(8), -4, 1]]
+    np.testing.assert_allclose(fields[2][rows, cols], expected)
+
+
+def test_reconstruction_uses_metal_contours_for_vertex_repair(bridge, tmp_path, monkeypatch):
+    from test_reconstruct import fixture
+
+    from astrally.movie.project import read_json
+    from astrally.production import reconstruct
+
+    sample = opencv_accel.signed_distances
+    calls = []
+
+    def record(mask, y, x):
+        result = sample(mask, y, x)
+        calls.append(result.size)
+        return result
+
+    monkeypatch.setattr(opencv_accel, "signed_distances", record)
+    lock, setup, out = fixture(tmp_path, ring=False)
+    result = reconstruct.reconstruct(lock, setup, out, contour_device="metal")
+    assert result["contour_backend"] == "opencv-metal"
+    initial = read_json(out / "part/r000000/report.json")
+    trial = read_json(out / "part/r000001/report.json")
+    assert trial["method"].endswith("contours=opencv-metal")
+    assert calls and trial["accepted"] and initial["minimum"] < 0.9 <= trial["minimum"]
+    assert min(result["subjects"]["part"]["scores"].values()) == trial["minimum"]
+    assert reconstruct.reconstruct(lock, setup, out) == result
+    with pytest.raises(ValueError, match="Different contour backend"):
+        reconstruct.reconstruct(lock, setup, out, contour_device="cpu")

@@ -184,6 +184,7 @@ def command(args):
                 args.iterations,
                 args.base,
                 args.primary_from,
+                contour_device=args.contour_device,
             )
             print(json.dumps(result, indent=2, ensure_ascii=False))
             return 0 if result["shape_passed"] else 1
@@ -250,6 +251,12 @@ def register(commands):
         help="Studio v1.4.1 female sculpt or legacy custom head",
     )
     shape.add_argument("--iterations", type=int, default=10)
+    shape.add_argument(
+        "--contour-device",
+        choices=("auto", "cpu", "metal"),
+        default="auto",
+        help="Use the installed OpenCV Metal bridge automatically, or require it with metal",
+    )
     shape.set_defaults(func=command)
     local = actions.add_parser("match", help="Compare five fixed views of a local Blender portrait")
     local.add_argument("lock", type=Path)

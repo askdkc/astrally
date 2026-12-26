@@ -434,6 +434,11 @@ for a matching detail. The camera registration is fixed before scoring begins.
 - Reconstruction then adjusts shared geometry until every registered view
   simultaneously reaches 90%. A high score cannot distinguish symmetric
   camera poses. Inspect unseen angles separately.
+- When the [OpenCV Metal bridge](Metal.md#optional-opencv-metal) is installed,
+  vertex repair uses signed contour distances from the bridge. The run stops
+  if the installed bridge fails. Use `--contour-device metal` to require the
+  bridge on a new run or `--contour-device cpu` for the CPU solver. Resuming
+  keeps the backend recorded with the checkpoint.
 
 An orthographic projection does not determine physical size or distance along
 the viewing axis. The longest estimated dimension is normalized to 0.8 units.

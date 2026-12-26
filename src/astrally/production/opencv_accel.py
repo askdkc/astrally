@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 
 _BASE = Path(__file__).resolve().parent
+_EDGE_INLINE_PIXELS = 8192  # 32 KiB of int32 data
 
 
 def _path() -> Path:
@@ -78,7 +79,7 @@ def orient(pixels: np.ndarray, tag: int) -> np.ndarray | None:
 def distances(mask: np.ndarray, indices: np.ndarray) -> np.ndarray | None:
     """Transpose the horizontal distance map on Metal before the exact column search."""
     h, w = mask.shape
-    if max(h, w) > 32767 or mask.size <= 8192 or not 0 < indices.size <= mask.size:
+    if max(h, w) > 32767 or mask.size <= _EDGE_INLINE_PIXELS or not 0 < indices.size <= mask.size:
         return None
     lib = _installed()
     if lib is None:
@@ -107,6 +108,39 @@ def _verify(lib):
 def probe() -> str | None:
     """Verify transpose, flip and readback above OpenCV's inline CPU threshold."""
     return _verify(_installed())
+
+
+def contour_backend(device: str) -> str:
+    """Select the local bridge for new fits when it has been installed."""
+    if device == "cpu" or (device == "auto" and not _path().is_file()):
+        return "cpu"
+    if device not in ("auto", "metal"):
+        raise ValueError("Expected auto, cpu or metal for contour fitting")
+    if probe() is None:
+        raise ValueError("Contour fitting needs a working OpenCV Metal bridge; see docs/Metal.md")
+    return "opencv-metal"
+
+
+def signed_distances(mask: np.ndarray, y: np.ndarray, x: np.ndarray) -> np.ndarray:
+    """Sample signed distances to the opposite class on the local OpenCV bridge."""
+    result = np.empty(x.shape, dtype=np.float32)
+    inside = mask[y, x]
+    h, w = mask.shape
+    for selected, target, sign in ((inside, ~mask, -1), (~inside, mask, 1)):
+        if not selected.any():
+            continue
+        if not target.any():
+            raise ValueError("A signed contour sample requires foreground and background")
+        if target.size <= _EDGE_INLINE_PIXELS:
+            # The int32 transpose runs inline at 32 KiB or below.
+            target = np.pad(target, ((0, _EDGE_INLINE_PIXELS // w + 1 - h), (0, 0)))
+        indices = y[selected] * w + x[selected]
+        unique, inverse = np.unique(indices, return_inverse=True)
+        squared = distances(target, unique)
+        if squared is None:
+            raise ValueError("OpenCV Metal contour distance failed")
+        result[selected] = sign * np.sqrt(squared[inverse])
+    return result
 
 
 def main() -> None:

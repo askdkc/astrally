@@ -355,6 +355,12 @@ def register(sub: argparse._SubParsersAction) -> None:
     model.add_argument("input", type=Path)
     model.add_argument("setup", type=Path, nargs="?", help="Omit to estimate cameras from artwork")
     model.add_argument("out", type=Path)
+    model.add_argument(
+        "--contour-device",
+        choices=("auto", "cpu", "metal"),
+        default="auto",
+        help="Use the installed OpenCV Metal bridge automatically, or require it with metal",
+    )
     check = ops.add_parser(
         "turnaround", help="Re-render one shared mesh per character at eight angles"
     )
@@ -481,7 +487,9 @@ def main(args: argparse.Namespace) -> int:
                 from .reconstruct import reconstruct
 
                 setup = args.setup.resolve(strict=True) if args.setup else None
-                result = reconstruct(path, setup, args.out.absolute())
+                result = reconstruct(
+                    path, setup, args.out.absolute(), contour_device=args.contour_device
+                )
             elif op == "turnaround":
                 from .turnaround import verify_turnaround
 

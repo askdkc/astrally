@@ -21,6 +21,7 @@ from astrally.movie.project import Name, Record, fingerprint, read_json, sha256
 from astrally.repair_policy import REPAIR_MISSES, reconstruction_brief, stop_for_reconstruction
 
 from . import appearance as looks
+from . import opencv_accel
 from .board import Board, TurnaroundBoard, checked, write_once
 from .fit import INITIAL_TARGET, _compare, measure
 from .overlay import _still
@@ -104,7 +105,7 @@ def _rebuild(views, masks, center, span):
     return mesh, f"independent volume {resolution}"
 
 
-def _candidate(subject, masks, base, iteration, seed):
+def _candidate(subject, masks, base, iteration, seed, contour_backend="cpu"):
     if not base:
         if seed:
             _mesh(seed)
@@ -126,9 +127,14 @@ def _candidate(subject, masks, base, iteration, seed):
     # Change topology at increasing resolutions. Alternate with local vertex fitting.
     if iteration % 2:
         gain, radius = (0.85, 1.0) if iteration == 1 else (0.45, 2.0)
-        adjusted = deform(model, subject.views, masks, rendered, gain, radius)
+        adjusted = deform(
+            model, subject.views, masks, rendered, gain, radius, contour_backend=contour_backend
+        )
         if adjusted["vertices"] != model["vertices"]:
-            return adjusted, f"vertex update gain={gain} radius={radius}"
+            method = f"vertex update gain={gain} radius={radius}"
+            if contour_backend == "opencv-metal":
+                method += " contours=opencv-metal"
+            return adjusted, method
     corrections = {k: 0.45 * (masks[k] - rendered[k]) for k in masks}
     resolution = min(112, 24 + iteration * 8)
     return fuse(
@@ -174,13 +180,19 @@ def _improved(current, previous):
     return sorted(current.values()) > sorted(previous.values())
 
 
-def _solve(name, subject, panels, root, recipe, folder, pin):
+def _solve(name, subject, panels, root, recipe, folder, pin, contour_backend):
     artwork, masks, color = _targets(subject, panels, root)
     seed = subject.seed.resolve(recipe.parent) if subject.seed else None
     closed = folder / "state.json"
-    state = read_json(closed) if closed.exists() else dict(pin=pin, iteration=0, scores={})
+    state = (
+        read_json(closed)
+        if closed.exists()
+        else dict(pin=pin, iteration=0, scores={}, contour_backend=contour_backend)
+    )
     if state["pin"] != pin:
         raise ValueError("Different artwork or cameras: use a fresh reconstruction directory")
+    if state.get("contour_backend", "cpu") != contour_backend:
+        raise ValueError("Different contour backend: resume with the original --contour-device")
     resumed = bool(state["scores"])
     while True:
         if state["scores"]:
@@ -238,7 +250,7 @@ def _solve(name, subject, panels, root, recipe, folder, pin):
             mesh, method = _rebuild(subject.views, masks, subject.center, subject.span)
             state["rebuilt"] = True
         else:
-            mesh, method = _candidate(subject, masks, base, i, seed)
+            mesh, method = _candidate(subject, masks, base, i, seed, contour_backend)
         if method != "seed":
             mesh = calibrate(mesh, subject.views, masks, artwork, color)
         with TemporaryDirectory(dir=folder) as temp:
@@ -325,7 +337,7 @@ def _assembly(out, lock, setup, results, pin, state):
     return str(path)
 
 
-def reconstruct(lock: Path, recipe: Path | None, out: Path):
+def reconstruct(lock: Path, recipe: Path | None, out: Path, *, contour_device="auto"):
     from .gates import guard_work
 
     state = checked(lock)
@@ -359,13 +371,23 @@ def reconstruct(lock: Path, recipe: Path | None, out: Path):
                 )
         geometry = setup.model_dump(exclude={"subjects": {"__all__": {"appearance"}}})
         pin = fingerprint([state.digest, geometry])
+        if contour_device == "auto":
+            for name in setup.subjects:
+                checkpoint = out / name / "state.json"
+                if not checkpoint.parent.is_symlink() and checkpoint.is_file():
+                    previous = read_json(checkpoint).get("contour_backend", "cpu")
+                    contour_device = "metal" if previous == "opencv-metal" else "cpu"
+                    break
+        contour_backend = opencv_accel.contour_backend(contour_device)
         results = {}
         for name, subject in setup.subjects.items():
             folder = out / name
             if folder.is_symlink():
                 raise ValueError("Linked reconstruction directory")
             folder.mkdir(exist_ok=True)
-            results[name] = _solve(name, subject, panels, lock.parent, recipe, folder, pin)
+            results[name] = _solve(
+                name, subject, panels, lock.parent, recipe, folder, pin, contour_backend
+            )
         if checked(lock).digest != state.digest or Setup.model_validate(read_json(recipe)) != setup:
             raise ValueError("Artwork or camera setup changed during reconstruction")
         assembly = _assembly(out, lock, setup, results, pin, state)
@@ -384,6 +406,7 @@ def reconstruct(lock: Path, recipe: Path | None, out: Path):
             )
         return dict(
             **registration,
+            contour_backend=contour_backend,
             subjects=results,
             threshold=INITIAL_TARGET,
             initial_fit=True,

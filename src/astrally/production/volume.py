@@ -14,6 +14,8 @@ from astrally.harness.contracts import Vec
 from astrally.movie.project import Record
 from astrally.scripts.compute import available, dispatch
 
+from . import opencv_accel
+
 
 class EmptyVolumeError(ValueError):
     """No occupied cell at this sampling density."""
@@ -360,7 +362,7 @@ def render(mesh, view, size, color):
     return image, alpha
 
 
-def deform(mesh, views, masks, rendered, gain, radius):
+def deform(mesh, views, masks, rendered, gain, radius, *, contour_backend="cpu"):
     """Back-project signed contour errors, retaining vertex indices and UVs."""
     from PIL import ImageFilter
 
@@ -382,6 +384,25 @@ def deform(mesh, views, masks, rendered, gain, radius):
         strength = np.linalg.norm(grad, axis=1)
         weight = np.clip(strength * radius * 4, 0, 1)
         displacement = -_sample(residual, xy) / (strength**2 + 0.005 / radius**2)
+        if contour_backend == "opencv-metal":
+            reference = masks[key] >= 0.5
+            capture = rendered[key] >= 0.5
+            active = (weight > 0.1) & ((xy >= 0) & (xy < (w, h))).all(axis=1)
+            if (
+                active.any()
+                and reference.any()
+                and not reference.all()
+                and capture.any()
+                and not capture.all()
+            ):
+                x, y = xy[active].astype(int).T
+                target = opencv_accel.signed_distances(reference, y, x)
+                current = opencv_accel.signed_distances(capture, y, x)
+                # Retain the subpixel coverage cue while adding a bounded
+                # correction from the actual distance between the outlines.
+                shift = target - current - 0.5 * (np.sign(target) - np.sign(current))
+                normal = shift.clip(-3 * radius, 3 * radius) / strength[active]
+                displacement[active] = 0.5 * (displacement[active] + normal)
         # Undo the local perspective magnification for screen-plane updates.
         if isinstance(view, TurnCamera) and view.focal_px is not None:
             displacement /= view.inverse_depth(vertices, (w, h))

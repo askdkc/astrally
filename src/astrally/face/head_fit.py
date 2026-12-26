@@ -8,6 +8,7 @@ import numpy as np
 from PIL import Image
 
 from astrally.movie.project import sha256
+from astrally.production import opencv_accel
 
 from . import head_template, studio_head
 from .head_check import anchors, conflicts, load_pack, measure, prove
@@ -276,7 +277,7 @@ def draft(out, model, values, pack, labels, pin):
     return report
 
 
-def solve(out, pack, labels, pin, start, iterations, kind="custom"):
+def solve(out, pack, labels, pin, start, iterations, kind="custom", *, contour_backend="cpu"):
     begin = time.monotonic()
     model = Model(kind)
     values = model.read_values(start) if start else np.zeros_like(model.limit)
@@ -287,9 +288,11 @@ def solve(out, pack, labels, pin, start, iterations, kind="custom"):
         from .head_contour import distances, refine
 
         start_contour = min(16, iterations - iterations // 2)
+        if contour_backend == "opencv-metal":
+            start_contour = min(start_contour, iterations - 1)
         for iteration in range(iterations):
             if iteration == start_contour:
-                fields = {k: distances(a) for k, a in labels.items()}
+                fields = {k: distances(a, backend=contour_backend) for k, a in labels.items()}
             if iteration < start_contour:
                 changed = step(model, values, pack, labels, guides)
             else:
@@ -399,7 +402,9 @@ def reopen(out, pack, labels, model, values, pin):
     return report
 
 
-def fit(path, pin, out, start=None, iterations=10, kind="studio", prior=None):
+def fit(
+    path, pin, out, start=None, iterations=10, kind="studio", prior=None, *, contour_device="auto"
+):
     import asyncio
 
     from astrally import creation, creation_mcp
@@ -418,6 +423,7 @@ def fit(path, pin, out, start=None, iterations=10, kind="studio", prior=None):
         and live["fit_proof"]["result"]["ok"]
     ):
         raise ValueError("Failed live face preflight")
+    contour_backend = opencv_accel.contour_backend(contour_device)
     out = out.resolve()
     out.mkdir(parents=True)
     (out / "preflight.json").write_text(json.dumps(live, indent=2))
@@ -477,14 +483,18 @@ def fit(path, pin, out, start=None, iterations=10, kind="studio", prior=None):
             raise ValueError("Prior controls do not reproduce the saved head")
         draft(out / "initial", model, values, pack, labels, pin)
         begin = time.monotonic()
-        corrected = optimize(model, v, pack, labels, schedule(iterations), [], out)
+        corrected = optimize(
+            model, v, pack, labels, schedule(iterations), [], out, contour_backend=contour_backend
+        )
         model.corrected = (values.copy(), corrected)
         trial = draft(out / "fitted", model, values, pack, labels, pin)
         (out / "timing.json").write_text(
             json.dumps(dict(fit_and_checks_s=time.monotonic() - begin))
         )
     else:
-        model, values, trial = solve(out, pack, labels, pin, start, iterations, kind)
+        model, values, trial = solve(
+            out, pack, labels, pin, start, iterations, kind, contour_backend=contour_backend
+        )
         initial = read_json(out / "initial/shape.json")
     result = run_blender_script(
         Path(__file__).with_name("head_blender.py"),
@@ -504,6 +514,7 @@ def fit(path, pin, out, start=None, iterations=10, kind="studio", prior=None):
         raise ValueError("Changed inputs after layer verification")
     passed = not (set(guard["blockers"]) - {"review"})
     summary = dict(
+        contour_backend=contour_backend,
         shape_passed=passed,
         texture_blocked=not guard["texture_allowed"],
         primary_passed=guard["primary_passed"],

@@ -2,18 +2,33 @@
 
 import numpy as np
 
+from astrally.production import opencv_accel
+
 from .head_template import frame
 
 
-def distances(labels):
+class _MetalField:
+    def __init__(self, mask):
+        self.mask = mask
+
+    def __getitem__(self, coordinates):
+        y, x = coordinates
+        return opencv_accel.signed_distances(self.mask, np.asarray(y), np.asarray(x))
+
+
+def distances(labels, *, backend="cpu", codes=range(1, 6)):
     import cv2
 
     result = {}
-    for code in range(1, 6):
-        mask = (labels == code).astype("uint8")
-        if mask.any():
-            outside = cv2.distanceTransform(1 - mask, cv2.DIST_L2, 5)
-            inside = cv2.distanceTransform(mask, cv2.DIST_L2, 5)
+    for code in codes:
+        mask = labels == code
+        if not mask.any() or mask.all():
+            continue
+        if backend == "opencv-metal":
+            result[code] = _MetalField(mask)
+        else:
+            outside = cv2.distanceTransform((~mask).astype("uint8"), cv2.DIST_L2, 5)
+            inside = cv2.distanceTransform(mask.astype("uint8"), cv2.DIST_L2, 5)
             result[code] = outside - inside
     return result
 
