@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
-from astrally.movie.project import sha256
+from astrally.movie.project import read_json, sha256
 from astrally.scripts.compute import available, dispatch
 
 from . import groom_ir
@@ -28,6 +28,7 @@ def frames(
     wind=(0.8, 0.0, 0.0),
     gravity=(0.0, -9.81, 0.0),
     sphere=None,
+    head_translation=None,
     damping=0.16,
     rest_strength=0.0,
     guides_only=False,
@@ -64,15 +65,24 @@ def frames(
         raise ValueError("collision sphere intersects a pinned guide root")
     if device not in ("auto", "metal", "cpu"):
         raise ValueError("Expected auto, cpu or metal")
+    phases = np.arange((count - 1) * substeps) * dt * (2 * math.pi * 1.25)
+    acceleration = np.asarray(gravity) + np.sin(phases[:, None]) * wind
+    if head_translation is not None:
+        # Solve in the translating head frame. A stopped head has zero initial velocity.
+        track = groom_ir.head_track(head_translation, count)
+        velocity = np.diff(track, axis=0) * fps
+        inertia = -np.diff(velocity, axis=0, prepend=np.zeros((1, 3))) * fps
+        if np.abs(inertia).max() > 40:
+            raise ValueError("head acceleration exceeds 40 m/s^2 per axis")
+        acceleration += np.repeat(inertia, substeps, axis=0)
     if report is not None:
         report["device"] = "cpu"
     if device == "metal" or (device == "auto" and len(rest) >= 32 and available()):
         guides, points = rest.shape[:2]
         if not (guides >= 1 and 4 <= points <= 128 and p.sim_guides.shape == (guides, points, 4)):
             raise ValueError("Invalid guide dimensions")
-        phases = np.arange((count - 1) * substeps) * dt * (2 * math.pi * 1.25)
         forces = np.zeros((len(phases), 4), dtype=np.float32)
-        forces[:, :3] = (np.asarray(gravity) + np.sin(phases[:, None]) * wind) * dt**2
+        forces[:, :3] = acceleration * dt**2
         # Simulate in local space to preserve short edges far from the world origin.
         origin = rest[0, 0] if center is not None else rest[:, :1]
         local = p.sim_guides.astype(np.float32, copy=True)
@@ -128,8 +138,7 @@ def frames(
     for frame in range(1, count):
         for sub in range(substeps):
             prev = x.copy()
-            phase = ((frame - 1) * substeps + sub) * dt
-            accel = np.asarray(gravity) + np.asarray(wind) * math.sin(2 * math.pi * 1.25 * phase)
+            accel = acceleration[(frame - 1) * substeps + sub]
             x += speed * dt + accel * dt * dt * inv_mass[None, :, None]
             # Per-second fraction restored before distance and contact projection.
             if rest_strength:
@@ -169,11 +178,55 @@ def _pose(p, x, rest, guides_only):
     return replace(p, sim_guides=sim, strands=strands)
 
 
+def _clearance(curves, ids, sphere, *, parents=None, delta=None, preserve=None):
+    """Conservative sphere gap for each segment capsule, including both ends."""
+    center = np.asarray(sphere[:3], dtype=float)
+    worst = {"gap_m": math.inf}
+    drift = 0.0
+    for start in range(0, len(curves), 4096):
+        block = slice(start, start + 4096)
+        xyz = curves[block, :, :3]
+        if preserve is not None:
+            rest_length = np.linalg.norm(np.diff(xyz, axis=1), axis=2).sum(axis=1)
+            xyz = groom_ir.follow_segments(preserve, block, delta)
+            length = np.linalg.norm(np.diff(xyz, axis=1), axis=2).sum(axis=1)
+            drift = max(drift, float(np.max(np.abs(length / rest_length - 1))))
+        elif parents is not None:
+            xyz = xyz + delta[parents[block]]
+        rel = xyz - center
+        a = rel[:, :-1]
+        edge = np.diff(rel, axis=1)
+        length2 = (edge * edge).sum(axis=2)
+        t = (-(a * edge).sum(axis=2) / np.maximum(length2, 1e-30)).clip(0, 1)
+        radius = curves[block, :, 3]
+        gap = np.linalg.norm(a + t[..., None] * edge, axis=2) - sphere[3]
+        gap -= np.maximum(radius[:, :-1], radius[:, 1:])
+        i, j = np.unravel_index(gap.argmin(), gap.shape)
+        if not np.isfinite(gap[i, j]):
+            raise ValueError("nonfinite sphere clearance")
+        if gap[i, j] < worst["gap_m"]:
+            worst = dict(gap_m=float(gap[i, j]), curve_id=int(ids[start + i]), segment=int(j))
+    if preserve is not None:
+        worst["max_length_drift"] = drift
+    return worst
+
+
 def run(args):
     if args.motion_op != "simulate":
         raise ValueError("unsupported motion operation")
-    _, p, path = groom_ir.verified(args.groom)
+    manifest, p, path = groom_ir.verified(args.groom)
     compact = getattr(args, "guides_only", False)
+    preserve = compact and "anyhair" in manifest
+    inspect = getattr(args, "check_collisions", False)
+    if inspect and args.sphere is None:
+        raise ValueError("--check-collisions requires --sphere")
+    track = None
+    if getattr(args, "head_translation", None):
+        if not compact:
+            raise ValueError("--head-translation requires --guides-only")
+        track = groom_ir.head_track(
+            read_json(args.head_translation)["translation_m"], args.frames
+        ).tolist()
     report = {}
     process = frames(
         p,
@@ -186,6 +239,7 @@ def run(args):
         gravity=args.gravity,
         wind=args.wind,
         sphere=args.sphere,
+        head_translation=track,
         rest_strength=args.rest_strength,
         damping=args.damping,
         guides_only=compact,
@@ -208,6 +262,13 @@ def run(args):
         "scope": "guide-only XPBD, without cloth coupling or self-contact",
     }
 
+    if preserve:
+        data["strand_transfer"] = "preserve-segments"
+    if track is not None:
+        data["head_translation_m"] = track
+    if inspect:
+        data["collision_check"] = "head-local sphere vs guide and strand capsules at output frames"
+
     def lengths(guides):
         return np.linalg.norm(np.diff(guides[..., :3], axis=1), axis=-1).sum(axis=1)
 
@@ -228,13 +289,40 @@ def run(args):
             groom_ir.write_packet(f, g)
             entry = dict(file=f.name, sha256=sha256(f))
             root_error = np.linalg.norm(g.strands[:, 0, :3] - first.strands[:, 0, :3], axis=-1)
+        if inspect:
+            entry["guide_clearance"] = _clearance(guides, p.sim_ids, args.sphere)
+            entry["strand_clearance"] = (
+                _clearance(
+                    p.strands,
+                    p.strand_ids,
+                    args.sphere,
+                    parents=p.render_parent,
+                    delta=offsets[idx],
+                    preserve=p if preserve else None,
+                )
+                if compact
+                else _clearance(g.strands, p.strand_ids, args.sphere)
+            )
+        tips = guides[:, -1, :3] - p.sim_guides[:, -1, :3]
         data["frames"].append(
             dict(
                 **entry,
+                max_tip_displacement_m=float(np.linalg.norm(tips, axis=1).max()),
                 max_root_error_m=float(root_error.max()),
                 max_guide_length_drift=float(np.max(np.abs(lengths(guides) / initial - 1))),
             )
         )
+    if inspect:
+        gap, frame, layer = min(
+            (row[layer]["gap_m"], frame, layer)
+            for frame, row in enumerate(data["frames"], 1)
+            for layer in ("guide_clearance", "strand_clearance")
+        )
+        if gap < -1e-7:
+            groom_ir._save(args.out / "collision-failure.json", data)
+            raise ValueError(
+                f"sphere penetration at frame {frame}, {layer} {gap} m; see collision-failure.json"
+            )
     if compact:
         cache = args.out / "guide-offsets.f32"
         with cache.open("xb") as stream:
@@ -252,7 +340,7 @@ def _prepend(first, iterator):
 def cli(args):
     try:
         result = run(args)
-    except (ValueError, OSError, TypeError) as exc:
+    except (ValueError, OSError, TypeError, KeyError) as exc:
         print(f"astrally surface: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(result, indent=2))
@@ -273,6 +361,16 @@ def register(ops: argparse._SubParsersAction) -> None:
     p.add_argument("--wind", type=float, nargs=3, default=[0.8, 0.0, 0.0])
     p.add_argument("--gravity", type=float, nargs=3, default=[0.0, -9.81, 0.0])
     p.add_argument("--sphere", type=float, nargs=4)
+    p.add_argument(
+        "--check-collisions",
+        action="store_true",
+        help="Reject sphere intersections along guide and render segments",
+    )
+    p.add_argument(
+        "--head-translation",
+        type=Path,
+        help="Head displacements in metres per frame (JSON, --guides-only)",
+    )
     p.add_argument("--rest-strength", type=float, default=0.0)
     p.add_argument("--damping", type=float, default=0.16)
     p.add_argument(

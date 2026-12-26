@@ -203,7 +203,7 @@ def main():
         ):
             raise ValueError("scalp map binding lost after reopen")
     if options.get("motion"):
-        groom_motion_blender.check(dest, data, chosen, offsets)
+        groom_motion_blender.check(dest, data, chosen, offsets, options["motion"])
 
 
 if __name__ == "__main__":

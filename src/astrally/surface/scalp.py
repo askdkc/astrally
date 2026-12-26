@@ -182,6 +182,10 @@ def generate(profile, positions, spec, simulations, strands, phase=0):
 
 
 def store(out, maps, patch):
+    return store_maps(out, maps, patch.triangles, patch.tip_melanin, patch.tip_roughness)
+
+
+def store_maps(out, maps, triangles, tip_melanin, tip_roughness):
     path = out / "roots.f32"
     with path.open("xb") as stream:
         maps.astype("<f4", copy=False).tofile(stream)
@@ -189,9 +193,9 @@ def store(out, maps, patch):
         file=path.name,
         sha256=sha256(path),
         fields=list(FIELDS),
-        tip_melanin=patch.tip_melanin,
-        tip_roughness=patch.tip_roughness,
-        triangles=patch.triangles,
+        tip_melanin=tip_melanin,
+        tip_roughness=tip_roughness,
+        triangles=triangles,
     )
 
 

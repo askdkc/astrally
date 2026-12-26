@@ -143,6 +143,38 @@ astrally surface groom blender groom motion-blend --model HUANG --motion motion
 
 `--motion` はガイド専用の出力を読み、元のパケットと変位のハッシュ、初期姿勢と根元の固定を確認する。Blender の「Guide displacement in metres」にシェイプキーとして格納し、フレーム間は線形補間する。「Follow guide displacement」の Geometry Nodes が、ガイドと描画用の各点を `guide_point` で対応付ける。保存後は外部の変位ファイルなしで再生できる。点を増減した場合は再構築する。保存後の座標検査は全フレームで行う。画像のちらつきや物理モデルの妥当性は別の検査になる。
 
+<a id="anyhair-motion"></a>
+
+### AnyHair の毛先の遅れと衝突を検査する
+
+[取り込みから再読込までのコマンド](AnyHair.md#alembic-を既存の毛髪物理に渡す)では
+既存の CPU / Metal XPBD が各ガイドの先頭 2 点を頭部座標で固定する。
+`--head-translation` は [12 コマの入力例](../examples/fiber/head-translation.json)のように
+先頭をゼロとし、各コマの初期位置からの変位 XYZ を m で与える。初速ゼロで差分から加速度を求め、
+逆向きの加速度を重力と風に加える。各軸 40 m/s² を超える頭部加速度は拒否する。
+Blender では共通の親に平行移動を一度だけ焼く。省略時は頭部が静止する。回転や頭皮の変形には別途リグが必要。
+
+`--guides-only` の AnyHair では `strand_transfer` が `preserve-segments` になる。
+[Restore Curve Segment Length の Reference Position と Pin](https://docs.blender.org/manual/en/3.6/modeling/geometry_nodes/hair/utility/restore_curve_segment_length.html#inputs)
+と [Accumulate Field の Leading と Group ID](https://docs.blender.org/manual/en/latest/modeling/geometry_nodes/utilities/field/accumulate_field.html#examples)
+を参考に、ガイドの隣接点間の変位差に min(子の区間長 / 親の区間長, 1) を掛け、
+描画毛の元の区間長に戻して毛根から毛先まで積算する。
+短い毛の伸びを抑え、長い毛で親の動きを増幅しない。毛束の割当は固定する。
+[Interpolate Hair Curves の Distance to Guides](https://docs.blender.org/manual/en/latest/modeling/geometry_nodes/hair/generation/interpolate_hair_curves.html)
+による近傍の再選択は行わない。
+
+1. `motion.json` で実行デバイス、毛根変位、毛先の最大変位、ガイドの総弧長の相対誤差を確認する。
+   同じ頭部移動で無風と風あり、停止前後を比べる。初期形状への復元とサブステップごとの減衰を分けて調整する。
+2. `--sphere X Y Z R` は頭部座標でガイド点を押し戻す。`--check-collisions` を併用すると
+   全出力コマでガイドと全描画毛の各直線区間を両端の太い方の半径のカプセルとして検査する。
+   `guide_clearance` と `strand_clearance` に最小すき間、毛の ID、区間番号（0 始まり）を記録する。
+   描画毛の `max_length_drift` は全毛の総弧長の相対誤差の最大値。すき間が −0.1 µm 未満なら
+   `collision-failure.json` を残して失敗し、利用可能な動作キャッシュを発行しない。
+   固定点の初期貫通は計算前に拒否する。子の毛の押し戻し、毛同士、コマ間、頭部の実メッシュや衣装との
+   接触は対象外。衣装との連成は既存の `surface hair-cloth` で別途検証する。
+3. `groom.blend` を保存して開き直し、`motion-check.json` に全コマの頭部変換と選択 LOD の全描画点の
+   軸別最大誤差を残す。許容差は座標 1 µm、根元 2 点 0.1 µm。輪郭、毛先のちらつき、動きの自然さは別途再生して判断する。
+
 ## 光輸送と検査
 
 ```sh

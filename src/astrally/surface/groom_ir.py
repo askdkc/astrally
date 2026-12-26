@@ -352,6 +352,44 @@ def verified(directory):
     return manifest, packet, path
 
 
+def strand_edges(packet, ids):
+    """Scale changes in guide direction to the local length of each child edge."""
+    edge = np.diff(packet.strands[ids, :, :3], axis=1)
+    parent = np.diff(packet.sim_guides[packet.render_parent[ids], :, :3], axis=1)
+    ratio = np.linalg.norm(edge, axis=2) / np.linalg.norm(parent, axis=2)
+    # Scale down for shorter children without amplifying motion on longer ones.
+    return edge, np.minimum(ratio, 1.0)
+
+
+def follow_segments(packet, ids, offsets):
+    """CPU reference for the length-preserving Geometry Nodes transfer."""
+    base = packet.strands[ids, :, :3]
+    edge, ratio = strand_edges(packet, ids)
+    change = np.diff(offsets[packet.render_parent[ids]], axis=1) * ratio[..., None]
+    moved = edge + change
+    length = np.linalg.norm(moved, axis=2)
+    _check(np.all(length > 0), "collapsed strand direction")
+    correction = np.linalg.norm(edge, axis=2) / length - 1
+    result = base.copy()
+    result[:, 1:] += np.cumsum(change + moved * correction[..., None], axis=1)
+    return result
+
+
+def head_track(values, count):
+    raw = np.asarray(values)
+    _check(raw.dtype.kind in "iuf", "expected numeric head translations")
+    track = raw.astype(float)
+    _check(
+        2 <= count <= 120
+        and track.shape == (count, 3)
+        and np.isfinite(track).all()
+        and not track[0].any()
+        and np.abs(track).max() <= 1000,
+        "expected one finite head translation per frame in metres, starting at zero",
+    )
+    return track
+
+
 def guide_offsets(packet, digest, control):
     """Verify the compact cache in both the CLI and the Blender process."""
     import hashlib
@@ -367,6 +405,8 @@ def guide_offsets(packet, digest, control):
         and 2 <= len(frames) <= 120,
         "expected --guides-only motion for this groom",
     )
+    if "head_translation_m" in control:
+        head_track(control["head_translation_m"], len(frames))
     shape = (len(frames), *packet.sim_guides.shape[:2], 3)
     file = Path(control["path"])
     _check(
@@ -405,6 +445,11 @@ def blender(args):
     motion = None
     if getattr(args, "motion", None):
         motion = _read(args.motion / "motion.json")
+        if "anyhair" in manifest:
+            _check(
+                motion.get("strand_transfer") == "preserve-segments",
+                "expected length-preserving AnyHair guide motion",
+            )
         motion["path"] = str((args.motion / "guide-offsets.f32").resolve())
         guide_offsets(packet, manifest["sha256"], motion)
     args.out.mkdir(parents=True, exist_ok=False)
@@ -523,6 +568,10 @@ def command(args):
     try:
         if args.groom_op == "generate":
             result = build(args)
+        elif args.groom_op == "import-anyhair":
+            from . import anyhair_groom
+
+            result = anyhair_groom.convert(args)
         elif args.groom_op == "verify":
             result, _, _ = verified(args.groom)
         elif args.groom_op == "extract-styles":
@@ -531,7 +580,7 @@ def command(args):
             result = blender(args)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
-    except (ValueError, OSError, KeyError, subprocess.TimeoutExpired) as exc:
+    except (ValueError, OSError, KeyError, TypeError, subprocess.TimeoutExpired) as exc:
         print(f"astrally surface groom: {exc}", file=sys.stderr)
         return 2
 
@@ -551,6 +600,14 @@ def register(sub: argparse._SubParsersAction) -> None:
     emit.add_argument("--strands", type=int, default=768)
     emit.add_argument(
         "--phase", type=float, default=0.0, help="Guide-bend demonstration, not dynamics"
+    )
+    ingest = ops.add_parser(
+        "import-anyhair", help="Bind a standalone AnyHair UE groom to its scalp"
+    )
+    ingest.add_argument("source", type=Path, help="AnyHair output directory with manifest.json")
+    ingest.add_argument("out", type=Path, help="New groom directory")
+    ingest.add_argument(
+        "--points", type=int, default=24, help="Arc-length samples per curve (4–128)"
     )
     check = ops.add_parser("verify")
     check.add_argument("groom", type=Path)

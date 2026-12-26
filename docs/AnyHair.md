@@ -70,3 +70,34 @@ astrally --json anyhair hair.glb -o cards-r01 --target cards --style ANIME --car
    保存し直して全 8 方向と最接近画角で原画に照合する。首振りと静止までを再生し、
    生え際の滑り、耳・まぶた・衣装への貫通、毛先やハイライトのちらつきを点検する。
    適合検査と独立レビューを終えるまで `visual_review` は保留とする。
+
+## Alembic を既存の毛髪物理に渡す
+
+`--target groom` または `both` の出力ディレクトリを使う。下の球は試験用の値。
+対象の頭部に合わせて中心と半径を m で指定する。各出力先には未作成の名前を選ぶ。
+
+```sh
+astrally surface groom import-anyhair hair-r01 groom-r01 --points 24
+astrally surface groom verify groom-r01
+astrally surface motion simulate groom-r01 motion-r01 --device cpu --guides-only \
+  --frames 12 --fps 30 --substeps 10 --iterations 16 --rest-strength 0.85 --damping 0.15 \
+  --wind 0.8 0 0 --head-translation examples/fiber/head-translation.json \
+  --sphere 0.01147 0.79222 0.19409 0.10 --check-collisions
+astrally surface groom blender groom-r01 check-r01 --motion motion-r01 --model HUANG --lod near
+```
+
+- 対応入力は standalone 1.4.1 の静的な `ue-abc` と `scalp-obj`。
+  `manifest.json` の出力パス、サイズ、SHA-256 を変換の前後に照合する。
+  カードだけの出力、一般の Alembic、複数時刻や未知の書式は対象外。
+- [上流の書き出し処理](https://github.com/baitouwuya/any-hair/blob/v1.4.1/anyhair/export_io.py)
+  に合わせ、UE の (X,Y,Z) cm を (−Y,Z,X) × 0.01 m、直径を半径に変換する。
+  OBJ は (x,z,−y) に `input.meters_per_unit` を掛ける。各カーブの位置と半径を
+  弧長で等間隔に再標本化する（4〜128 点、半径の下限 1 nm）。曲がりの強い箇所は元の輪郭とも比べる。
+- Blender 5.3.1 の標準読込では毛束 ID が欠落したため、静的 Ogawa の属性を直接読む。
+  元のガイドを造形・物理の両方に使い、描画毛を再生成せず `groom_group_id` で親を決める。
+  ガイドの重複や親の欠落はエラー。全毛根の UV と頭皮三角形から位置を復元し、
+  元の毛根との差が 10 µm を超えたら止める。描画毛の UV、毛束番号、三角形番号、
+  重心座標は `roots.f32` に残す。メラニン 0.5 は試験値で、元の RGB の再現は未検証。
+- [動作と検査の範囲](FiberProduction.md#anyhair-motion)を確認する。
+  この経路では `--guides-only` を使う。従来の全姿勢パケットは親の変位を直接加えるため、
+  長さが異なる毛の伸縮補正や頭部移動の保存には使わない。原画との照合と動きの目視確認は別に行う。
