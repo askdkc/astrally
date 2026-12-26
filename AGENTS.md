@@ -390,6 +390,13 @@ record the choice and replay the revised cut. Keep production notes and
 
 ## From approved art to relightable 3D surfaces
 
+For bark, ground, rock, masonry or plaster, consider a matching
+[Matsynth preset](docs/SurfaceProduction.md#matsynth-environment-textures).
+Use `astrally surface matsynth list` and generate candidates with
+`surface matsynth preset NAME NEW_DIR --review`. Check the physical repeat,
+grazing light and 2×2 wrap before comparing on the actual mesh.
+Preserve approved textures and keep lit previews out of the shader.
+
 During model generation, run the [artwork surface pass](docs/SurfaceProduction.md#artwork-to-3d)
 for every character and object. Record the key direction, fill, shadow edge,
 highlight width and material boundaries from the approved views. Set each

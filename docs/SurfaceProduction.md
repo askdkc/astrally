@@ -98,6 +98,45 @@ Native swatches sample color as sRGB and roughness and tangent normal as linear 
 with GPU mipmaps. They are procedural sphere diagnostics, not the authored garment renderer.
 Rotation checks distinguish directional satin from isotropic latex.
 
+## Matsynth environment textures
+
+For stonework, plaster, rock, bark or ground, compare a matching
+[Matsynth](https://github.com/xirtus/Matsynth) preset with the approved
+material. The optional MPL-2.0 generator runs locally on the CPU. Install
+the version matching Astrally's preset names and tile widths with Rust 1.95+
+once. Skip this step if the matching binary is already beside Python or on PATH.
+
+```sh
+cargo install --locked --git https://github.com/xirtus/Matsynth \
+  --rev 43de6b6ff9ce85756360b4a750c2d28e41ec39f0 --bin matsynth matsynth
+astrally surface matsynth list
+astrally surface matsynth preset old_stone_wall output/wall-r01 --size 1024 --review
+```
+
+Use a fresh directory. Sizes are 256, 512, 1024 (default) and 2048 per side
+within the shared texture pixel budget. The offline list reports the
+`size_m` values from the linked preset revision. The CLI records the actual
+executable digest in `matsynth.json` but cannot verify its Git revision.
+Keep the binary and catalog in sync.
+
+Pass `maps.json` to `surface texture` on a UV-mapped, nonmetallic surface.
+Match one UV tile to `repeat_m` metres on the geometry. The UV span option
+does not rescale existing UVs. The sRGB pigment, OpenGL normal, roughness
+and normalized 16-bit height are pinned separately. Leave `height_mm` at
+zero by default because the normal already represents the same relief.
+The PNG does not encode absolute height in metres.
+
+For [shopfronts](ProceduralWorld.md#local-texture-sets), copy the contents
+of `shopfront.json` into the material entry, e.g. `generators.shop.textures.stone`.
+Paths are relative to the output's parent (here `output/`). For nested
+texture directories pass the existing recipe directory as `--recipe-root`.
+
+With `--review`, inspect the 10° and 20° grazing views, the 2×2 wrap and
+the oracle table in `matsynth.json`. Reject conspicuous repeats, grid lines
+or inconsistent highlights. These images stay out of the shader.
+Compare the selected set on the actual mesh at the intended distance and
+under moving light before accepting it.
+
 ## Bind actual texture images on an authored surface
 
 ```sh

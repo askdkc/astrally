@@ -21,6 +21,7 @@ from . import (
     hair_cloth,
     master,
     materials,
+    matsynth,
     metal_curves,
     mount,
     native_materials,
@@ -124,4 +125,5 @@ def register(parsers: argparse._SubParsersAction) -> None:
     metal_curves.register(ops)
     mount.register(ops)
     native_materials.register(ops)
+    matsynth.register(ops)
     textures.register(ops)

@@ -459,6 +459,9 @@ astrally world query build/shop --time 0 --id shop/timber/0
 
 ### Local texture sets
 
+For generated stone and plaster, [Matsynth](SurfaceProduction.md#matsynth-environment-textures)
+can write a ready-to-use entry with the preset's physical repeat and image digests.
+
 Under `generators.shop`, add a `textures` dictionary keyed by any of
 `timber`, `tile`, `plaster` and `stone`. Each entry replaces that material's
 procedural base with three matching PNG or JPEG files. Here is the timber
