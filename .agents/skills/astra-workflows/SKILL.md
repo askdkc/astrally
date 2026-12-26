@@ -22,6 +22,7 @@ Choose a method by the hardest observable requirement in the brief. A similar su
 | JAPANIMATION character design and repair | [settei](references/workflows.md#settei) |
 | Recreate a walk or run in 3D and time the drawings | [gait](references/workflows.md#gait) |
 | Convert a polygon hair shell to a groom or hair cards | [anyhair](references/workflows.md#anyhair) |
+| Joint deformation and moving contacts | [conceptual-smooth-rigging](references/workflows.md#conceptual-smooth-rigging) |
 | Text-driven motion on an approved skeleton | [unimate](references/workflows.md#unimate) |
 | Realistic backgrounds with autonomous activity | [unreal-background](references/workflows.md#unreal-background) |
 | Place, perspective and history | [archive](references/workflows.md#archive), [phases](references/workflows.md#phases), [route](references/workflows.md#route), [painting](references/workflows.md#painting) |

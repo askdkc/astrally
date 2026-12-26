@@ -290,6 +290,8 @@ Lispect で四角面率、UV の有効数、予算、指定時の PBR 4種とス
 同じステージでも、床の反復部材とマイクの筐体は Sculta、歌い手の身体、髪、衣装、口の動きは Blender で作る。
 留め具は Sculta で形を作り、Blender で衣装への取り付けと変形時の接触を確認する。
 衣装の布シミュレーション後、内外の関係が一定な布面に限って [ThreadFit の3Dレイヤー接触仕上げ](ThreadFitContact.md) を適用できる。候補は別の .blend へ戻し、元の衣装と全コマを比較してから採否を決める。
+`create-3d --plan` の `character` と `rig` には `rig_review` が付く。
+[Conceptual Smooth Rigging](ConceptualSmoothRigging.md) に沿って関節の断面と接触を検査し、動作の生成方法とは別に結果を記録する。
 承認済みの身体やリグは保存済みのマスターを再利用する。
 体・顔・毛束・衣装をHumanoitで作る場合は[Humanoit→Blenderの制作ルート](HumanoitCharacterWorkflow.md)を選べる。
 承認済みの髪メッシュから毛束を生成する場合は、`hair` に `"authoring": "anyhair"` を指定する。

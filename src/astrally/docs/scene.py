@@ -63,6 +63,13 @@ RIG_CUES = (
     "重心移動",
     "接地",
     "着地",
+    "conceptual-smooth-rigging",
+    "joint collapse",
+    "knee snap",
+    "moving support",
+    "関節の潰れ",
+    "膝の跳ね",
+    "動く足場",
     "足滑り",
     "支持足",
     "ウェイト塗り",
@@ -214,6 +221,9 @@ def scene_skills(shots: dict[str, str], genres: list[str] | None = None) -> dict
             "shots": rig_shots,
             "guide": _reference("astrally-rigging", "performance.md"),
         }
+        result["rigging"]["smooth_rigging"] = _read_guide(
+            production_root() / "docs" / PROMPTS["conceptual-smooth-rigging"]
+        )
     if anyhair_shots:
         result["anyhair"] = {
             "skill": "blender-hair-grooming",
@@ -254,6 +264,8 @@ def show(args: argparse.Namespace) -> int:
             for section in ("rigging", "anyhair", "unimate", "unreal_background", "candid"):
                 if section in result:
                     output += "\n\n" + result[section]["guide"]
+                    if section == "rigging":
+                        output += "\n\n" + result[section]["smooth_rigging"]
         else:
             result = {key: entry.title for key, entry in catalog().items()}
             output = "\n".join(f"{key} — {title}" for key, title in result.items())

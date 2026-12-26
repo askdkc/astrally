@@ -697,6 +697,14 @@ def test_stdio(tmp_path):
             assert "astrally anyhair" in plan["anyhair"]["build"]
             guide = await call("astrally_guide", name="anyhair")
             assert guide == (production_root() / "docs/AnyHair.md").read_text()
+            rig = "conceptual-smooth-rigging"
+            plan = json.loads(await call("astrally_plan", brief="動く足場で足滑り"))
+            assert "rig-motion-check" in plan[rig]["check"]
+            guide = await call("astrally_guide", name=rig)
+            assert guide == (production_root() / "docs/ConceptualSmoothRigging.md").read_text()
+            sheet = json.loads(await call("astrally_japanimation", plan=[rig]))
+            assert "rig-motion-check" in sheet["techniques"]["rig-contact"]["手順"]
+            assert rig in sheet["sources"]["s73"]["url"]
             plan = json.loads(await call("astrally_plan", brief="UniMate text-to-motion"))
             assert "CC BY-NC 4.0" in plan["unimate"]["build"]
             guide = await call("astrally_guide", name="unimate")

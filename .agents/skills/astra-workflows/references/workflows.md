@@ -82,6 +82,22 @@ Cues · any-hair mesh-to-groom hair-grooming hair-cards hair-mesh hair-creation 
 
 - [AnyHair](https://github.com/baitouwuya/any-hair) · [Standalone CLI](https://github.com/baitouwuya/any-hair/blob/v1.4.1/docs/cli.md)
 
+## conceptual-smooth-rigging
+
+**Inspect joint volume and contact on an editable 3D rig**
+
+Cues · smooth-rigging joint-collapse knee-snap foot-sliding moving-support 足滑り 関節の潰れ 膝の跳ね 動く足場
+
+**Use** Compare a compressed joint or drifting grip in CG or the 3D pass of JAPANIMATION.
+
+**Build** Read `astrally docs prompts conceptual-smooth-rigging` or astrally_guide(name="conceptual-smooth-rigging"). Preserve the master. Compare bind and bent cross-sections from two angles on a copy.
+
+**Check** After rig approval, track evaluated points in support space. Run `astrally rig-motion-check TRACE.json` and review peaks, missing intervals and the uninterrupted action.
+
+**Repair** Separate occlusion from loss of thickness. Check topology and weights before correctives. Check contact ownership before changing keys. Reopen and retest both sides.
+
+- [Conceptual Smooth Rigging](https://github.com/gokayfem/conceptual-smooth-rigging)
+
 ## unimate
 
 **Try UniMate motion on an approved character, animal or articulated object**

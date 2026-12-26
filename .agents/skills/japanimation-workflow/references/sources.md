@@ -547,3 +547,10 @@ s71 はローカルのFirecrawlでFxTwitter経由の投稿と記事本文を確�
 
 - 該当箇所　ff9599b90a14a932f018c80e59bf910113df4df5、MECHANICS.md、engine/records.py と engine/exporter.py
 - 記録　平地の定速直進を5体格で歩行・走行各1周期ずつ生成。詳細骨格の推定値と簡略化した29関節のBVHを分ける。元のBVHは60 fps、cm単位、その場の動き。Astrallyでは経過秒と速度から前進を加える。
+
+### s73
+
+**[gokayfem　Conceptual Smooth Rigging](https://github.com/gokayfem/conceptual-smooth-rigging/tree/82c346fbb85dd340042d879413f193c151f1019a/skills/conceptual-smooth-rigging)**
+
+- 該当箇所　references/deformation.md の Check deformation across the body と references/motion-data.md の Extract useful evidence
+- 記録　変形後の断面と面の伸びを別々に調べる。支持面の移動と回転を除いた座標で、同じ接触点の移動を区間ごとに測る。

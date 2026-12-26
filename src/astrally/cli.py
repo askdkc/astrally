@@ -689,6 +689,7 @@ def main() -> int:
     from astrally.production.initialization import register as register_init
     from astrally.production.output_check import register as register_output_check
     from astrally.production.upscale import register as register_upscale
+    from astrally.smooth_rigging import register as register_smooth_rigging
     from astrally.surface.cli import register as register_surface
     from astrally.tooncrafter import register as register_tooncrafter
     from astrally.unimate import register as register_unimate
@@ -704,6 +705,7 @@ def main() -> int:
     register_character_study(subparsers)
     register_tooncrafter(subparsers)
     register_liteca(subparsers)
+    register_smooth_rigging(subparsers)
     register_unimate(subparsers)
     register_anyhair(subparsers)
     register_hand(subparsers)

@@ -178,6 +178,17 @@ def _part_plan(part: Component) -> dict:
         "review": REVIEWS[part.kind],
         "placements": len(part.positions_m) or 1,
     }
+    if part.kind in {"character", "rig"}:
+        row["rig_review"] = {
+            "guide": "astrally docs prompts conceptual-smooth-rigging",
+            "tool": "astrally rig-motion-check TRACE.json -o NEW_REPORT.json",
+            "checks": (
+                "Check bind, extreme poses and joint cross-sections on a copy",
+                "After rig approval, sample evaluated contacts and rotations through the action",
+                "Reopen and inspect both sides at peak frames and in continuous playback",
+            ),
+            "status": "pending",
+        }
     if part.game_mesh:
         row["game_mesh"] = game_checks.plan(part)
     if part.kind == "face":

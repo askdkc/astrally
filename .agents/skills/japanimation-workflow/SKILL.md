@@ -137,6 +137,8 @@ For the GLB, use the artwork's colors, patterns and textures as directed in Phas
 After model, fit and rig approval, animate a blink, smile and turn to look back
 in a separate test. Render every frame in Cycles and inspect the moving result.
 
+For 3D rig tests use [Conceptual Smooth Rigging](../../../docs/ConceptualSmoothRigging.md) via `astrally docs japanimation --plan conceptual-smooth-rigging`. Preserve Sheet 07 limits and review Sheet 08 after rig approval. Measure the evaluated surface before projection and inspect the drawings separately. Never warp cels to correct a contact.
+
 ## World-first Animation Production
 
 Simulate the world before drawing it. Animate the causes, not just the pixels.

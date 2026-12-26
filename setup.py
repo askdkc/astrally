@@ -78,6 +78,7 @@ GUIDES = [
     "SurfaceProduction",
     "ThreadFitContact",
     "ToonCrafter",
+    "ConceptualSmoothRigging",
     "UniMateMotion",
     "UnrealBackground",
     "Upscale",

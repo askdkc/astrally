@@ -12,6 +12,7 @@ PROMPTS = {
     "candid": "CandidFootage.md",
     "unreal-background": "UnrealBackground.md",
     "anyhair": "AnyHair.md",
+    "conceptual-smooth-rigging": "ConceptualSmoothRigging.md",
     "unimate": "UniMateMotion.md",
     "camera": "CameraRequest.md",
     "face": "PortraitTurntablePrompt.md",
