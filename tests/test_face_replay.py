@@ -180,6 +180,67 @@ def test_visible_replay_required_even_for_exact_fit(registered):
         fit.require_fit(board.checked(lock), lock.parent, source)
 
 
+def test_lower_face_registration_and_crop(registered, tmp_path, monkeypatch):
+    original, _, _ = registered
+    root = tmp_path / "face-border"
+    shutil.copytree(
+        original.parent, root, ignore=shutil.ignore_patterns("replay", "face-edges.json")
+    )
+    reg = root / "registration.json"
+    data = read_json(reg)
+    data["lines"] = "geometry-face-border/1"
+    data["objects"]["jaw"] = "face"
+    for i, view in enumerate(data["views"].values()):
+        view["jaw_start_y"] = 42 + i
+        mask = root / view["reference_parts"]["file"]
+        with Image.open(mask) as im:
+            parts = fe.unpack(np.asarray(im))
+        parts["jaw"] = fe.border(parts["face"])
+        parts["jaw"][: 32 + i] = False  # crop top is 10 in full-panel coordinates
+        Image.fromarray(fe.pack(parts)).save(mask)
+        view["reference_parts"]["sha256"] = sha256(mask)
+
+    def pin():
+        reg.write_text(json.dumps(data))
+        monkeypatch.setenv("ASTRALLY_FACE_PINS", sha256(reg))
+
+    side = data["views"]["left"]
+    start = side.pop("jaw_start_y")
+    for bad in (None, 9, 76, 43.5, True):
+        if bad is not None:
+            side["jaw_start_y"] = bad
+        pin()
+        with pytest.raises(ValueError, match="jaw_start_y"):
+            face_replay.capture(reg)
+    side["jaw_start_y"] = start + 1
+    pin()
+    with pytest.raises(ValueError, match="left: reference jaw"):
+        face_replay.capture(reg)
+    side["jaw_start_y"] = start
+    data["objects"]["jaw"] = "jaw"
+    pin()
+    with pytest.raises(ValueError, match="jaw ink"):
+        face_replay.capture(reg)
+    data["objects"]["jaw"] = "face"
+    data["lines"] = "geometry"
+    pin()
+    with pytest.raises(ValueError, match="jaw_start_y"):
+        face_replay.capture(reg)
+    data["lines"] = "geometry-face-border/1"
+    pin()
+    manifest = face_replay.capture(reg)
+    report = fe.evaluate(manifest)
+    assert report["passed"]
+    record = read_json(manifest)
+    for d, row in report["views"].items():
+        assert row["jaw"]["f1"] == row["texture"]["f1"] == 1
+        assert record["extraction"]["jaw_start_y"][d] == data["views"][d]["jaw_start_y"]
+    record["extraction"]["jaw_start_y"]["left"] += 1
+    manifest.write_text(json.dumps(record))
+    with pytest.raises(ValueError, match="reopened model"):
+        fe.evaluate(manifest)
+
+
 @pytest.mark.parametrize(
     "change", ["black", "angle", "frame", "pass", "reference", "camera", "manifest"]
 )

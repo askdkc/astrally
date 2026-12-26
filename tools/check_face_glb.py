@@ -24,7 +24,7 @@ def raw(folder, direction, ext, dtype, shape, digest):
     return np.fromfile(path, dtype).reshape(shape)
 
 
-def resolve(ids, labels, jaw_y):
+def resolve(ids, labels, jaw_y, *, jaw_start_y=None):
     """Reduce exactly 8 visible samples, independently of the Metal code."""
     roles = [face_passes._members(k) for k in labels]
     lut = np.array([sum(1 << edges.PARTS.index(n) for n in group) for group in roles], np.uint16)
@@ -40,8 +40,12 @@ def resolve(ids, labels, jaw_y):
     owner[varied] = mixed[np.arange(len(mixed)), ranks.argmax(1)]
     m = edges.unpack(mask)
     m["texture"] |= face_passes._strand_lines(m["hair"], owner)
-    lower = np.arange(mask.shape[0])[:, None] >= jaw_y
-    m["jaw"] |= m["face"] & edges.border(m["head"]) & lower
+    if jaw_start_y is None:
+        lower = np.arange(mask.shape[0])[:, None] >= jaw_y
+        m["jaw"] |= m["face"] & edges.border(m["head"]) & lower
+    else:
+        m["jaw"] = edges.border(m["face"])
+        m["jaw"][:jaw_start_y] = False
     return m
 
 
@@ -69,7 +73,9 @@ def audit_view(root, folder, d, row, record, labels, failures):
     require(
         np.array_equal(rgba[..., 3], np.rint((ids != 0).sum(-1) * 255 / 8)), d + " alpha/coverage"
     )
-    masks = resolve(ids, labels, row["camera"]["y"])
+    if "jaw_start_y" in row:
+        face_replay._check_reference_jaw(ref, row, d)
+    masks = resolve(ids, labels, row["camera"]["y"], jaw_start_y=row.get("jaw_start_y"))
     bits = edges.pack(masks)
     require(np.array_equal(bits, pair[..., 1]), d + " visible mask")
     require(np.array_equal(bits & 0x2400, lines), d + " line pass")
@@ -101,6 +107,7 @@ def audit(registration, folder, output):
     root = registration.resolve().parent
     edges._file(root, reg["source"])
     record = read_json(folder / "record.json")
+    require(record.get("lines", "geometry") == reg["lines"], "Line definition changed")
     require(
         record["registration_sha256"] == pin and record["source_sha256"] == reg["source"]["sha256"],
         "Stale inputs",

@@ -25,10 +25,15 @@ from astrally.movie.project import Record, Sha, Text, fingerprint, read_json, sh
 
 from . import face_parts
 from .face_edges import ANGLES, PARTS, VERSION, _file, _image, border, check_camera, unpack
-from .face_passes import extract, read_passes
+from .face_passes import _strand_lines, extract, read_passes
 from .overlay import _still
 
 WORKER = Path(__file__).with_name("_face_blender.py")
+FACE_BORDER = "geometry-face-border/1"
+FACE_BIT = 1 << PARTS.index("face")
+JAW_BIT = 1 << PARTS.index("jaw")
+HAIR_BIT = 1 << PARTS.index("hair")
+TEXTURE_BIT = 1 << PARTS.index("texture")
 
 
 class Camera(Record):
@@ -51,6 +56,7 @@ class View(Record):
     crop: list[int] = Field(min_length=4, max_length=4)
     reference_parts: Mask
     camera: Camera
+    jaw_start_y: int | None = Field(default=None, ge=0)
     hidden: dict[str, Text]
     reviewed: bool
     origin: Literal["original", "approved_design", "generated_draft"]
@@ -67,7 +73,7 @@ class Registration(Record):
     objects: dict[Text, str]
     part_definition: face_parts.Definition | None = None
     projection: Literal["study", "board"]
-    lines: Literal["geometry", "ink"]
+    lines: Literal["geometry", "ink", "geometry-face-border/1"]
     views: dict[str, View]
 
 
@@ -105,6 +111,14 @@ def _registration(path):
         raise ValueError("Missing visible ink geometry")
     if set(data["views"]) != set(ANGLES):
         raise ValueError("Register all eight face views")
+    if registration.lines == FACE_BORDER and "jaw" in labels:
+        raise ValueError("Face border geometry cannot include jaw ink")
+    for direction, view in registration.views.items():
+        if registration.lines == FACE_BORDER:
+            if view.jaw_start_y is None or not view.crop[1] <= view.jaw_start_y < view.crop[3]:
+                raise ValueError(f"{direction}: register jaw_start_y inside the crop")
+        elif "jaw_start_y" in data["views"][direction]:
+            raise ValueError("jaw_start_y requires " + FACE_BORDER)
     if registration.projection == "board" and any(
         view.camera.samples_per_pixel != 1 for view in registration.views.values()
     ):
@@ -125,6 +139,20 @@ def _validate_glb(source):
         data = json.loads(stream.read(size))
     if any("uri" in entry for k in ("images", "buffers") for entry in data.get(k, [])):
         raise ValueError("Only embedded GLB buffers and images are supported")
+
+
+def _lower_face(bits, start):
+    """Four-connected visible face boundary, including the face side of ear seams."""
+    edge = border((bits & FACE_BIT) != 0)
+    edge[:start] = False
+    return edge
+
+
+def _check_reference_jaw(mask, view, direction):
+    # The pinned reference is cropped. The rendered pass is still full-frame.
+    start = view["jaw_start_y"] - view["crop"][1]
+    if not np.array_equal((mask & JAW_BIT) != 0, _lower_face(mask, start)):
+        raise ValueError(f"{direction}: reference jaw differs from registered lower face border")
 
 
 def _job(root, registration, temp):
@@ -156,6 +184,8 @@ def _job(root, registration, temp):
             or view["reference_parts"]["image_sha256"] != view["panel"]["sha256"]
         ):
             raise ValueError("Reference mask must be registered to panel and crop")
+        if registration["lines"] == FACE_BORDER:
+            _check_reference_jaw(mask, view, direction)
         views[direction] = dict(camera=view["camera"], size=panel.size)
     job = {key: registration[key] for key in ("frame", "center", "basis", "objects", "projection")}
     job.update(model=model.name, views=views)
@@ -212,6 +242,12 @@ def _pass(out, direction, temp, layer, registration, receipt, native=None):
         contours=registration["lines"] == "geometry",
         jaw_y=view["camera"]["y"],
     )
+    if registration["lines"] == FACE_BORDER:
+        # Both coverage backends return raw memberships with contours disabled.
+        # Keep legacy geometry and ink extraction (and its pinned digest) unchanged.
+        hair = (bits & HAIR_BIT) != 0
+        bits[_strand_lines(hair, crypto[..., 0].view(np.uint32))] |= TEXTURE_BIT
+        bits[_lower_face(bits, view["jaw_start_y"])] |= JAW_BIT
     raw = out / (direction + "-passes.npz")
     # Preserve all 32-bit channels and IDs, omitting nondeterministic EXR time metadata.
     np.savez_compressed(
@@ -274,7 +310,7 @@ def _capture(root, temp, out, direction, registration, receipt, layer, native=No
         full_pin = _pin(full)
     else:
         full_pin = save("full", beauty)
-    lines = mask & ((1 << PARTS.index("jaw")) | (1 << PARTS.index("texture")))
+    lines = mask & (JAW_BIT | TEXTURE_BIT)
     return dict(
         line_pass=save("lines", Image.fromarray(lines)),
         camera=camera,
@@ -363,6 +399,11 @@ def _generate(root, registration, digest, temp, native=None):
         definition = dict(
             part_definition=registration["part_definition"],
             definition_sha256=sha256(Path(__file__).with_name("face_parts.py")),
+        )
+    if registration["lines"] == FACE_BORDER:
+        definition.update(
+            jaw_start_y={d: v["jaw_start_y"] for d, v in registration["views"].items()},
+            contours_sha256=sha256(Path(__file__)),
         )
     return dict(
         version=VERSION,

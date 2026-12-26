@@ -98,6 +98,7 @@ kernel void partsGLB(device const uint *owner [[buffer(0)]],
                      device ushort2 *masks [[buffer(2)]],
                      constant Camera &cam [[buffer(3)]],
                      device ushort *lines [[buffer(4)]],
+                     constant uint &jawStart [[buffer(5)]],
                      uint i [[thread_position_in_grid]]){
     uint w=uint(cam.frame.x),h=uint(cam.frame.y),x=i%w,y=i/w;
     uint o=owner[i],m=o&0xffff;
@@ -105,9 +106,13 @@ kernel void partsGLB(device const uint *owner [[buffer(0)]],
         uint a=owner[i-1], b=owner[i-w];
         if(((a&4096u) && ((a^o)>>16)) || ((b&4096u) && ((b^o)>>16))) m|=8192u;
     }
-    if((m&2048u) && float(y)>=cam.frame.w &&
+    // The new registration selects the visible face, including face/ear seams.
+    // Only legacy geometry uses the outer head contour and camera origin.
+    bool legacy=jawStart==0xffffffffu;
+    uint region=legacy ? 16384u : 2048u;
+    if((m&2048u) && (legacy ? float(y)>=cam.frame.w : y>=jawStart) &&
        (!x || x+1==w || !y || y+1==h ||
-       !(owner[i-1]&owner[i+1]&owner[i-w]&owner[i+w]&16384u))) m|=1024u;
+       !(owner[i-1]&owner[i+1]&owner[i-w]&owner[i+w]&region))) m|=1024u;
     masks[i]=ushort2(ref[i],m);
     lines[i]=ushort(m&0x2400u);
 }

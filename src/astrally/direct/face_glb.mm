@@ -32,6 +32,7 @@ using Texture = id<MTLTexture>;
 constexpr int views = 8, parts = 15;
 static NSArray *directions, *roles;
 static NSString *engineHash;
+static NSString *const faceBorder = @"geometry-face-border/1";
 
 double elapsed(Clock::time_point start) {
     return chrono::duration<double>(Clock::now() - start).count();
@@ -422,6 +423,7 @@ struct View {
     Camera camera;
     Params params;
     double scale;
+    uint32_t jawStart = UINT32_MAX; // Legacy geometry uses the projection origin.
 };
 struct Actor {
     fs::path root;
@@ -551,6 +553,16 @@ void loadView(Actor &a, int i) {
     uint32_t w = v.art.w, h = v.art.h;
     require(w == v.ref.w && h == v.ref.h && [row[@"crop"] isEqual:@[ @0, @0, @(w), @(h) ]],
             "Expected registered full study frame");
+    if ([reg[@"lines"] isEqual:faceBorder]) {
+        NSNumber *start = row[@"jaw_start_y"];
+        require([start isKindOfClass:NSNumber.class] &&
+                    CFGetTypeID((__bridge CFTypeRef)start) == CFNumberGetTypeID() &&
+                    !CFNumberIsFloatType((__bridge CFNumberRef)start),
+                "Expected integer jaw_start_y");
+        v.jawStart = integer(start, h - 1);
+    } else {
+        require(!row[@"jaw_start_y"], "Unexpected jaw_start_y for legacy geometry");
+    }
     auto *m = reinterpret_cast<const uint16_t *>(v.ref.data.data());
     for (size_t j = 0; j < w * h; ++j) {
         uint16_t bits = m[j];
@@ -558,6 +570,13 @@ void loadView(Actor &a, int i) {
                     (!(bits & 1024) || (bits & 2048)) && (!(bits & 4) || (bits & 1)) &&
                     (!(bits & 8) || (bits & 2)),
                 "Invalid reference part mask");
+        if (v.jawStart != UINT32_MAX) {
+            uint32_t x = j % w, y = j / w;
+            bool jaw = y >= v.jawStart && (bits & 2048) &&
+                       (!x || x + 1 == w || !y || y + 1 == h ||
+                        !(m[j - 1] & m[j + 1] & m[j - w] & m[j + w] & 2048));
+            require(bool(bits & 1024) == jaw, "Reference jaw differs from lower face border");
+        }
     }
     v.scale = number(cam[@"samples_per_pixel"]);
     require(v.scale >= 1 && v.scale <= 8, "Invalid native scale");
@@ -576,10 +595,14 @@ void loadActor(Actor &a, const fs::path &path) {
     require([[allowed componentsSeparatedByString:@","] containsObject:a.pin], "Missing verifier pin");
     Dict reg = a.registration = parse(data);
     require([reg[@"version"] isEqual:@"astrally.face-registration/1"] &&
-                [reg[@"projection"] isEqual:@"study"] && [reg[@"lines"] isEqual:@"geometry"] &&
+                [reg[@"projection"] isEqual:@"study"] &&
+                ([reg[@"lines"] isEqual:@"geometry"] || [reg[@"lines"] isEqual:faceBorder]) &&
                 [reg[@"part_definition"] isEqual:@"eye-opening-mouth-line/1"] &&
                 integer(reg[@"frame"]) == 1 && dict(reg[@"views"]).count == views,
             "Expected a registered static studio study");
+    if ([reg[@"lines"] isEqual:faceBorder])
+        require(![dict(reg[@"objects"]).allValues containsObject:@"jaw"],
+                "Face border geometry cannot include jaw ink");
     require([hashBytes(bytes(readFile(a.root / "front.png"))) isEqual:reg[@"artwork_sha256"]],
             "Changed source artwork");
     auto model = async(launch::async, [&] {
@@ -805,6 +828,7 @@ void Draw::encode(const GPU &gpu, const Actor &a) {
         [e setBuffer:out.paired offset:0 atIndex:2];
         [e setBytes:&cam length:sizeof(cam) atIndex:3];
         [e setBuffer:out.lines offset:0 atIndex:4];
+        [e setBytes:&v.jawStart length:sizeof(v.jawStart) atIndex:5];
         dispatchKernel(e, gpu.partsPass, n);
         for (int stage = 0; stage < 2; ++stage) {
             e = [cmd computeCommandEncoder];
@@ -970,6 +994,7 @@ Dict finish(const Actor &a, const Draw &draw, const fs::path &folder, bool captu
         @"samples" : @8,
         @"frame" : @1,
         @"coverage" : @0.5,
+        @"lines" : a.registration[@"lines"],
         @"threshold" : @0.95,
         @"tolerance_px" : @2,
         @"files" : files,

@@ -41,6 +41,7 @@ CLI、証明発行側、stdio MCP サーバーを同じ設定で起動する。M
   `lines="geometry"` は毛束ごとに独立した形状があり、内部線を毛束同士の境界として審査した場合に限る。
   隣接する可視毛束 ID の境界と投影原点より下の顔の外形を線パスに出す。テクスチャに描いた線や
   ハイライトをこの方法で測定したことにはできない。分離不能な描線は未計測として制作登録しない。
+  耳との境界を含む顔の下部を顎線とした原画には[顔面境界の登録](#顔面境界の登録)を使う。
 - `views` は下記の8方向をすべて含む。各方向に `panel`、`crop`、`reference_parts`、`camera`、
   `hidden`、`reviewed`、`origin` を指定する。`panel` は原画全体の `{file, sha256}`。
   ボードでは同じ方向のパネル、単体審査では正面、study では正面と左斜めを外部の固定値と照合する。
@@ -175,7 +176,8 @@ output/astrally-face-glb --verify evidence A/registration.json B/registration.js
 登録は前述のホスト固定方式。GLB の実ファイルと SHA-256 を `source` に登録し、
 元原画 `front.png` を `artwork_sha256` と照合する。入力の順序と実行ファイルを保持する。
 1体または2体、各8方向。現行の対応範囲は `projection="study"`、`frame=1`、
-`lines="geometry"`、`eye-opening-mouth-line/1`、全方向同じ寸法で全画面の登録。
+`lines="geometry"` または `lines="geometry-face-border/1"`、`eye-opening-mouth-line/1`、
+全方向同じ寸法で全画面の登録。
 GLB 2.0 はワールド座標に適用済みの静止三角形、各ノード1メッシュ・1プリミティブ、
 連続した位置・法線・必要なUV、16/32ビットのインデックス、埋め込みRGB PNG、
 両面不透明の非金属材質を扱う。最大255メッシュ、32テクスチャ。スキン、動的変形、
@@ -248,6 +250,49 @@ python tools/rebuild_face_jaw.py form05/B jaw-r06
 `y >= camera.y` で抽出する。最初の対象行は452、許容半径は原画2pxに相当する
 5サンプル。447行未満の66点は一致できない。適合率が1でも再現率は最大333/399、
 F1は最大90.98%となる。登録と95%の基準は維持し、未達として記録する。
+
+### 顔面境界の登録
+
+原画が顎を「指定行以降の可視顔面の縁」と定義した場合に限り、
+`registration.json` の `lines` に `"geometry-face-border/1"` を指定する。
+毛束の要件は `geometry` と共通。独立した `jaw` メッシュとの併用は拒否する。
+
+1. 原画の注釈から全8方向それぞれの開始行を確認し、`views.<方向>.jaw_start_y` に固定する。
+   切り抜き前のパネル左上を0とする整数の行番号で、開始行を含む。
+   `crop[1] <= jaw_start_y < crop[3]` が必要。B 正面の候補は414。
+   他方向への転記や CG からの推定は行わない。投影原点と倍率は変更しない。
+2. 各原画で `jaw == border(face) & (y >= jaw_start_y)` を全画素検査する。
+   上下左右のいずれかが顔でない顔側の点を採る。顔と耳の境界を含み、耳の外周は含めない。
+   髪や他の遮蔽物との境界も範囲内なら含む。原画の定義が異なる場合は登録を止める。
+   既存の顎線の削除、原画マスクの自動生成、CGとの共通部分への限定は行わない。
+3. 原画、マスク、カメラ、モデルを保ち、別ディレクトリで登録を審査し直す。
+   GLB と Cycles で同じ方向の設定を使い、両登録の新しい SHA-256 をホストに固定する。
+   Metal 実行ファイルを再ビルドし、両経路で全方向を新規取得、再検査する。
+   旧 `geometry` と `ink` の登録に開始行を追加するだけでは移行できない。
+
+CG 側は遮蔽処理後の可視寄与50%以上で顔を確定し、同じ規則で独立に抽出する。
+Cycles CPU と `--metal-check` は全画面で抽出してから切り抜く。
+GLB 直接描画は Metal で抽出し、`tools/check_face_glb.py` が可視 ID から独立に検算する。
+許容半径は原画2px（検査画像で `2 * samples_per_pixel`）、部位別の合格基準は F1 95%。
+
+#### 合成データによる再現
+
+[テスト](../tests/test_face_jaw.py)では正面の顎線を座標で指定し、両耳に接した箱を使う。
+原画相当の399点中66点が447行未満。旧方式では適合率1、再現率333/399、
+F1 は 666/732（90.98%）。新方式では同じ399点で F1 100%。
+倍率2.5で5サンプルの平行移動は許容し、6サンプルでは95%に届かない。
+
+```sh
+python -m pytest -q tests/test_face_jaw.py tests/test_face_replay.py -m "not blender"
+# macOS、Metal、Blender、OpenEXR、Trimesh を使う実機試験
+python tools/build_face_glb.py output/face-glb-jaw
+RUN_BLENDER=1 ASTRALLY_FACE_GLB="$PWD/output/face-glb-jaw" python -m pytest -q tests/test_face_jaw.py
+```
+
+実機試験では全8方向の両エンジンの顎線を相互比較する。正面用の基準を側面に当てた
+不一致も確認する。これは診断用で、8方向の原画に対する合格を示さない。
+非公開の B では原画マスクと定義の一致、各方向の新スコア、既合格19件の維持、
+左右側面の退行、顎下・うなじの形状と面の重なりを別途検査する。
 
 ### 旧版と共通の画素形式
 
