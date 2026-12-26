@@ -158,8 +158,10 @@ def test_box_replay_metal_and_cycles(tmp_path, monkeypatch, legacy):
         reg.write_text(json.dumps(data))
     monkeypatch.setenv("ASTRALLY_FACE_PINS", sha256(reg))
     out = tmp_path / "metal"
-    for action in ("--capture", "--verify"):
-        run(binary, out, [reg], action)
+    monkeypatch.setenv("PATH", str(binary.parent) + os.pathsep + os.environ["PATH"])
+    capture = run(binary.name, out, [reg], "--capture")
+    assert capture["engine_sha256"] == sha256(binary)
+    run(binary, out, [reg], "--verify")
     audit(reg, out / "0", tmp_path / "review.html")
     metal = read_json(out / "0/record.json")
     manifest = face_replay.capture(reg)

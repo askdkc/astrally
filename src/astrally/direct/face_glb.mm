@@ -2,6 +2,7 @@
 #import <Foundation/Foundation.h>
 #import <CommonCrypto/CommonDigest.h>
 #import <Metal/Metal.h>
+#import <mach-o/dyld.h>
 #import <mach-o/getsect.h>
 #import <mach-o/ldsyms.h>
 #import <simd/simd.h>
@@ -1041,7 +1042,13 @@ int execute(int argc, char **argv) {
     fs::path out = fs::absolute(argv[2]).lexically_normal();
     require(capture ? !fs::exists(out) : fs::is_directory(out),
             "Expected fresh output or existing capture");
-    engineHash = hashBytes(bytes(readFile(fs::canonical(argv[0]))));
+    // argv[0] can be a bare command on PATH. Pin the binary chosen by dyld.
+    uint32_t pathSize = 0;
+    _NSGetExecutablePath(nullptr, &pathSize);
+    vector<char> executable(pathSize);
+    require(pathSize && _NSGetExecutablePath(executable.data(), &pathSize) == 0,
+            "Cannot locate running GLB verifier");
+    engineHash = hashBytes(bytes(readFile(fs::canonical(executable.data()))));
     directions = @[
         @"front", @"front_right", @"right", @"back_right", @"back", @"back_left", @"left", @"front_left"
     ];
