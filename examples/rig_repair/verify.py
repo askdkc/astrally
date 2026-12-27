@@ -11,6 +11,12 @@ def require(condition, message):
         raise ValueError(message)
 
 
+def pairs(left, right):
+    # Python 3.9 on macOS lacks zip(strict=True).
+    require(len(left) == len(right), "Mismatched sample counts")
+    return ((value, right[i]) for i, value in enumerate(left))
+
+
 def check(root):
     def read(name):
         return json.loads((root / name).read_text())
@@ -19,6 +25,7 @@ def check(root):
     require(len(ids) == 6, "Missing probe")
     geometry = read("geometry.json")
     base = read("before.trace.json")["samples"]
+    require(len(base) == 33, "Incomplete baseline")
     for stage in ("before", "weights", "shape", "after"):
         report = read(stage + ".report.json")
         points = report["contacts"]
@@ -37,9 +44,9 @@ def check(root):
                 p["normal_abs_m"]["max"],
                 p["net_drift_m"],
             ]
-            require(all(abs(x * 1000 - y) < 0.01 for x, y in zip(actual, expected, strict=True)), p)
+            require(all(abs(x * 1000 - y) < 0.01 for x, y in pairs(actual, expected)), p)
         rows = read(stage + ".trace.json")["samples"]
-        for i, (a, b) in enumerate(zip(base, rows, strict=True)):
+        for i, (a, b) in enumerate(pairs(base, rows)):
             require(a["frame"] == b["frame"] == i, stage)
             for bone in ("Upper", "Lower", "Thigh", "Shin", "Foot"):
                 if stage == "after" and 8 < i < 24 and bone in ("Thigh", "Shin", "Foot"):
@@ -56,7 +63,7 @@ def check(root):
             80,
         ]
         require(
-            all(abs(x - y) < 0.01 for x, y in zip(geo["min_diameters_mm"], expected, strict=True)),
+            all(abs(x - y) < 0.01 for x, y in pairs(geo["min_diameters_mm"], expected)),
             stage,
         )
         print(
