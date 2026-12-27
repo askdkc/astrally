@@ -44,3 +44,9 @@ astrally rig-motion-check trace.json --skill "$SKILL" -o report.json
 滞空の検査には重力と質量配分に基づく重心を指定する。欠測、breaks、null は未検証として残す。
 Blender のサンプル番号は start + tick / substeps で元のフレームに戻す。
 計測だけでは貫通の有無や芝居の良否は判断できない。
+
+## 局所修正の実験
+
+[Blender の診断例](../examples/rig_repair/README.md)では、動く床と関節の試験片を新規作成し、
+ウェイト、補正シェイプキー、IK 目標を順に修正する。各保存版を開き直して同じ頂点を追い、
+4 mm 往復時の累積滑り 8 mm、断面径、保護領域の変位を検証する。実際の人体リグへの適用条件も同ページに記載した。
