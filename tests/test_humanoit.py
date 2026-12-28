@@ -72,6 +72,20 @@ def test_real_skinned_glb_survives_import(tmp_path):
     for hand in saved["hands"].values():
         assert len(hand["fingers"]) == 5
         assert all(r["moved_mm"] > 0.05 for r in hand["fingers"].values())
+    plan = tmp_path / "audit.json"
+    plan.write_text(json.dumps(dict(
+        sha256=saved["blend_sha256"], body=saved["body"], apply=False,
+        start=1, end=9, protected=[1, 9], max_mm=1, tolerance_mm=0.01, clearance_mm=0.1,
+        max_edge_strain=0.05, contacts=[], joints=[], garments=[],
+    )))
+    audit = subprocess.run([
+        sys.executable, "-m", "astrally.cli", "--json", "rig-repair",
+        str(output / "character.blend"), str(plan), str(tmp_path / "audit"),
+    ], capture_output=True, text=True, timeout=120)
+    assert audit.returncode == 0, audit.stderr
+    inspected = json.loads(audit.stdout)
+    assert inspected["rig"] == saved["armature"] and len(inspected["before"]) == 9
+    assert inspected["status"] == "audit" and not inspected["production_approved"]
     # The fixture consists of open triangles. Articulation cannot establish containment.
     review = tmp_path / "hand-evidence"
     result = subprocess.run([

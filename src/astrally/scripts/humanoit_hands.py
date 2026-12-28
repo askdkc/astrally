@@ -42,12 +42,10 @@ def sample_bindings(mesh, watched):
 def positions(mesh, ids):
     bpy.context.view_layer.update()
     obj = mesh.evaluated_get(bpy.context.evaluated_depsgraph_get())
-    evaluated = obj.to_mesh()
-    try:
-        require(len(evaluated.vertices) == len(mesh.data.vertices), "Body topology changed during the hand probe")
-        return [obj.matrix_world @ evaluated.vertices[i].co for i in ids]
-    finally:
-        obj.to_mesh_clear()
+    vertices = obj.data.vertices
+    require(len(vertices) == len(mesh.data.vertices), "Body topology changed during the hand probe")
+    world = obj.matrix_world.copy()
+    return [world @ vertices[i].co for i in ids]
 
 
 def bend_probe(mesh, bone, ids, opposite):

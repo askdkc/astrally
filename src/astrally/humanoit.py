@@ -123,9 +123,26 @@ def _command(args: argparse.Namespace) -> int:
     return 0
 
 
+def _repair(args: argparse.Namespace) -> int:
+    try:
+        _blender("rig_repair.py", args.source.absolute(), args.plan.absolute(), args.out.absolute())
+        result = (args.out / "report.json").read_text(encoding="utf-8")
+    except (OSError, ValueError) as exc:
+        print(f"astrally rig-repair: {exc}", file=sys.stderr)
+        return 1
+    print(result)
+    return 0
+
+
 def register(commands: argparse._SubParsersAction) -> None:
     parser = commands.add_parser("humanoit", help="Import a Humanoit GLB and check both hand rigs")
     parser.add_argument("source", type=Path, help="Embedded Rigged model or Animation rig GLB")
     parser.add_argument("out", type=Path, help="New directory for character.blend and receipt.json")
     parser.add_argument("--body", default="Fitted body", help="Exact imported body mesh name")
     parser.set_defaults(func=_command)
+
+    repair = commands.add_parser("rig-repair", help="Inspect or locally correct a pinned Blender rig")
+    repair.add_argument("source", type=Path, help="Self-contained character.blend")
+    repair.add_argument("plan", type=Path, help="JSON masks, frame range and limits")
+    repair.add_argument("out", type=Path, help="New directory for evidence and optional candidate")
+    repair.set_defaults(func=_repair)

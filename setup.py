@@ -143,6 +143,7 @@ def production_files():
         Path("examples/fiber/impact.py"),
         Path("examples/rig_repair/README.md"),
         Path("examples/rig_repair/lab.py"),
+        Path("examples/rig_repair/bench.py"),
         Path("examples/rig_repair/verify.py"),
         Path("tools/benchmark_fiber_live.py"),
         Path("examples/procedural/sections.json"),

@@ -749,7 +749,7 @@ def main() -> int:
     if args.command in {
         "build", "variants", "model", "create-3d", "board", "world", "direct", "finish",
         "surface", "costume", "faces", "face-workflow", "master", "detail", "eyes",
-        "hand", "manga", "humanoit", "sam-3d-body", "tooncrafter", "face-actor", "face-avatar",
+        "hand", "manga", "humanoit", "rig-repair", "sam-3d-body", "tooncrafter", "face-actor", "face-avatar",
         "face-train", "posture-fix", "character-study", "motion", "director", "music",
         "upscale", "threadfit-contact", "liteca",
     } or (args.command == "anyhair" and not args.plan):

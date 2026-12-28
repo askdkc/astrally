@@ -80,3 +80,93 @@ sample_blender.extract に渡す。フレーム 1〜5 の 33 時点、接地は�
   ウェイトと姿勢依存の残差を分離する。
 - [Blender Corrective Shape Keys の Interface](https://docs.blender.org/manual/en/3.6/addons/animation/corrective_shape_keys.html#interface)。
   ポーズに対する補正の参考。アドオンは使わず試験片の既知の変形を逆算した。
+
+## 既存の人体リグを調べる（追加実装）
+
+12月27日の [65f5d89](https://github.com/askdkc/astrally/commit/65f5d89043e60e227a5b2a8c0b5a0d0c28dd5023)
+の lab.py は診断シーンを生成する。既存の `astrally humanoit` は GLB の検査、変換、
+保存し直したシーンでの両手の変形検査を行う。手の計測で評価メッシュの複製を省いた。
+新しい [rig_repair.py](../../src/astrally/scripts/rig_repair.py) は別コマンドで呼び出す。
+コピーを作る場合も元の handoff の判定や承認を引き継がない。
+
+```sh
+astrally humanoit actor.glb handoff
+astrally --json rig-repair handoff/character.blend plan.json audit-r01
+# 検査した同一版で apply を true にした計画を使う
+astrally --json rig-repair handoff/character.blend repair.json trial-r01
+```
+
+Blender 5.3.1、1 BU = 1 m。信頼できる単独ファイルで、身体は Armature 1個、
+衣装は Armature のみまたはモディファイアなし。リンクや共有メッシュ、相対参照、
+頂点順が変わる構成には自己完結した作業版を用意する。シーンを編集した場合は
+その版で `shasum -a 256 character.blend` を取り直す。未編集なら receipt.json の
+blend_sha256 と body を使える。以下の値は書式例。頂点番号・体積・時間・上限は流用しない。
+
+```json
+{
+  "sha256": "対象blendのSHA-256",
+  "body": "Fitted body", "apply": false,
+  "start": 1, "end": 3, "protected": [1,3],
+  "max_mm": 1, "max_edge_strain": 0.05, "tolerance_mm": 0.01, "clearance_mm": 0.1,
+  "contacts": [{"support":"FloorFrame","vertices":[101,102],"start":1,"end":4}],
+  "joints": [{"vertices":[201,202,203,204],"cells":[[0,1,2,3]],
+              "min_ratio":0.99,"reference_mm3":{"2":41000}}],
+  "garments": ["Shirt"], "garment_masks": {"Shirt":[501,502]},
+  "self_targets": {}
+}
+```
+
+- start〜end の両端を含む整数フレームで、現在の演技を評価。項目が空配列ならその検査は対象外。
+  身体の自己交差は常に調べる。report.json の contacts と joints のキーは配列の添字。
+- 接地は剛体支持面の原点を表面、+Z を外側として半開区間で登録。踵・前足部の切替は分ける。
+  先頭の XY と高さゼロからのずれ、累積移動を各点で測る。意図した滑走は含めない。
+  複数点の差分が一致しない場合は停止。補正は足底表面だけに効き、脚全体の IK は解かない。
+- 関節は登録頂点を結ぶ正向きの重ならない四面体の合計体積。cells は vertices 内の添字。
+  同角度の基準を与えた時刻だけ測る。比率が下限未満なら重心からの距離を体積比の立方根で補う。
+  体積は局所指標。ケージの妥当性と境界の滑らかさは目視で確認する。
+- 身体と各衣装の自己交差は頂点を共有しない三角形の BVH 交差候補。身体の補正には
+  `"self_targets":{"2":[{"vertices":[301],"world_m":[[0.1,0.2,1.2]]}]}`
+  のように交差面上の頂点と同じ姿勢の承認座標を指定。衣装は身体との面交差と最近傍面の
+  法線方向で調べる。内側の頂点だけを外へ出し、マスク外なら停止。
+  [Shrinkwrap の Options](https://docs.blender.org/manual/en/latest/modeling/modifiers/deform/shrinkwrap.html#options)
+  にある最近傍面とオフセットの考え方を使う。閉じた外向きの面を前提とし、凹部・開口・裏地では
+  誤判定し得る。面だけの交差や衣装同士の貫通は自動修正しない。
+- 補正はスキニング後に Geometry Nodes で加算。フレーム別の属性を持ち前後1フレームで重みゼロ。
+  元の骨、キー、ウェイト、Basis は書き替えない。短い区間向けでメモリは頂点数と時刻数に比例。
+  再読込後に変更量、保護頂点（0.001 mm）、骨行列、面反転、辺長変化率、交差増加と各残差を検査。
+  変更があり検査を通った場合だけ candidate.blend を残す。既存の交差が残ることがある。
+  report.json で before/after と対象外メッシュを確認する。未指定時刻、サブフレーム、別アクション、
+  外見や演技の自然さは保証しない。候補を別アクションに流用しない。
+
+### 再現試験と測定範囲
+
+```sh
+RUN_BLENDER=1 python -m pytest -q tests/test_rig_repair.py tests/test_humanoit.py tests/test_smooth_rigging.py
+blender -b --factory-startup --disable-autoexec src/astrally/master/data/gym-fitness-ladies/master.blend \
+  --python-exit-code 1 -P examples/rig_repair/bench.py
+```
+
+Blender 5.3.1 で同梱 FitnessRig の作業コピーから細分割を外した10,582頂点のケージを使い、
+前腕を動かす3フレームで検証。足底1点に対する床の往復と膝4点の基準体積（実測の1.003倍）は
+試験用に設定した。累積ずれ 0.400000 → 0.000007 mm、体積比 0.997009 → 1.000000、
+保護頂点の最大移動 0 mm、最大辺長変化率 3.09%。各時刻で身体の自己交差候補66組が前後とも残った。
+別の人工試験で中央時刻の自己交差1組、衣装交差1組、内側1頂点が各0になった。
+Humanoit 命名の手の試験 GLB は取込と監査用。実際の Humanoit 全身演技と実衣装は未検証。
+
+bench.py は同じ評価済みメッシュで7回の中央値を比較する。各段階で座標、三角形、距離、
+法線、最大移動を基準計算と照合。下表は7変更を累積した幾何計算の時間。
+基準は比較用の逐次実装。Blender 起動、全交差探索、ファイル入出力、描画は含まない。
+
+| 段階 | 変更 | ms |
+|---|---|---:|
+| 0 | 逐次比較用 | 192.795 |
+| 1 | 評価データを直接参照 | 193.251 |
+| 2 | 頂点座標を一括取得 | 190.981 |
+| 3 | ワールド変換を一括処理 | 183.195 |
+| 4 | 三角形を一括取得 | 178.553 |
+| 5 | 同一時刻の身体 BVH を再利用 | 176.554 |
+| 6 | 面法線の外積を一括処理 | 13.730 |
+| 7 | 保護頂点の変位を一括処理 | 5.272 |
+
+段階1では複製単体 0.00233 → 0.00017 ms、合計時間の改善は確認できなかった。
+全7変更でこの比較は約36.6倍。Astrally 全体の高速化率と品質倍率は未計測。
