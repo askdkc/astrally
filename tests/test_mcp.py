@@ -187,6 +187,9 @@ async def check_japanimation(call, client):
     evidence = json.loads(await call(tool, source="manaimovie"))
     assert evidence["sources"] == {"s70": sheet["sources"]["s70"]}
     assert "CheshireMew/character-3d" in sheet["sources"]["s74"]["url"]
+    vhbm = json.loads(await call(tool, source="VHBM"))
+    assert vhbm["sources"] == {"s76": sheet["sources"]["s76"]}
+    assert vhbm["sources"]["s76"]["url"] in sheet["character_3d"]
     assert "template" not in evidence
     guide = await call("astrally_guide", name="character-modeling")
     assert sheet["template"] in guide and "2132790681056026624" in guide

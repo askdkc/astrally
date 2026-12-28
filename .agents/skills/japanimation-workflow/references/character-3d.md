@@ -37,6 +37,24 @@ For builds and repairs, keep the director's scope and pending decisions.
   cleanup and geometry repair independently. Protect fine splits and skinning.
   Record separate transfer checks for retopology, UV changes and rebaking.
 
+## Style straight hair with VHBM
+
+[slot_asuna_ai’s Virtual Hairdressing-Based Modeling (VHBM)](https://x.com/slot_asuna_ai/status/2137154620938182735)
+starts with straight hair that can be cut, tied and braided in 3D. Try it
+when changing one braid would otherwise require reshaping adjacent locks.
+
+For an Astrally trial, save the straight groom with one curve per strand,
+stable root IDs and uncut lengths. On a copy, record the selected sections,
+cut lengths and tie positions in order. For a three-section braid, pass the
+left section over the center, then the right over the new center. Repeat
+to the tie, recording which section passes over at each crossing.
+
+Reopen the copy and move one tie. Check that the roots and untouched locks
+stay fixed. Trace each section through the crossings from both sides and
+underneath for gaps or penetration. Restore the straight base and replay
+the steps. Compare all eight views with the approved art and time the same
+edit on the existing groom, including setup and rechecks.
+
 ## Inspect parts in the assembled figure
 
 Lock scale, pose, projection, crop and light. Disable simulation and view-driven

@@ -152,6 +152,10 @@ MCP では `astrally_guide` の名前に `character-3d` を指定する。
 `character-modeling` の制作計画には同じ手順が `character_3d` として含まれる。
 作業開始版、比較基準版、新しい候補版を区別し、原画と同じ構図で検査する。
 
+編み込みや結び位置を変える場合は、[VHBM の比較手順](../.agents/skills/japanimation-workflow/references/character-3d.md#style-straight-hair-with-vhbm)
+を試す。ストレートヘアの原型を保存し、複製でカットの長さ、毛束の交差順、結び位置を記録する。
+結び目を一つ動かし、毛根と対象外の毛束が動かないか、編み目の裏側で毛束が貫通しないかを調べる。
+
 [vastxie の制作例](https://x.com/vastxie/status/2135561185093460075)について提供された解説をもとに、
 中国風の女性キャラクターを Blender Python で一から作った一例を整理した。
 既存モデルを使わなかったこと、毛の本数、照明の強さ、計測値はこの作例の条件に限る。

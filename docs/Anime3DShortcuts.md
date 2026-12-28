@@ -25,6 +25,12 @@ Compare the previous and new outlines and inspect regressions. Missing artwork
 requires new independent reference proposals. Drafts cannot grant approval.
 See [the evidence format](FaceEdges.md). Retain the stricter production checks.
 
+## VHBM · 髪型を変える
+
+For braids and restyling, try the [straight hair trial](../.agents/skills/japanimation-workflow/references/character-3d.md#style-straight-hair-with-vhbm).
+Move one tie and compare the time and fit with editing the existing locks.
+Check the underside of each crossing and preserve the hairline.
+
 ## Turntable references and hair texture · 回転資料と髪の質感
 
 For img2threejs, 8方向から3D化 or an interactive textured character GLB,
