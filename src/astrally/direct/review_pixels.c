@@ -1,6 +1,7 @@
 // Built in the same translation unit as the Lispect numeric leaves.
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 
 static inline uint8_t rank5(uint8_t a, uint8_t b, uint8_t c, uint8_t d, uint8_t e, int high) {
     int64_t v;
@@ -144,4 +145,19 @@ int review_rgb16(size_t n, const uint16_t master[][4], const uint16_t decoded[][
     sums[1] = temporal;
     sums[2] = peak;
     return 0;
+}
+
+// Compare packed RGBA8 without assuming alignment or a byte order.
+int review_difference(size_t n, const uint8_t *a, const uint8_t *b, uint8_t *mask) {
+    size_t count = 0;
+    for (size_t i = 0; i < n; ++i) {
+        uint32_t x, y;
+        memcpy(&x, a + 4*i, sizeof x);
+        memcpy(&y, b + 4*i, sizeof y);
+        int64_t value;
+        if (lispect_call_changed(x, y, &value)) return -1;
+        mask[i] = (uint8_t)value;
+        count += value != 0;
+    }
+    return (int)count;
 }

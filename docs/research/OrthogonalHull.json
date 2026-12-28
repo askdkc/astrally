@@ -1,0 +1,196 @@
+{
+  "board": "10e0e437129b94e3cb00b11c5e1d3ea71d636aabfc52c002f13477ae193eaabe",
+  "rounds": 9,
+  "one_board_check_ns": [
+    477875,
+    440667,
+    437709,
+    438625,
+    434708,
+    435291,
+    429625,
+    432125,
+    496292
+  ],
+  "initial": {
+    "trials_ns": {
+      "volume": [
+        1196542,
+        1324667,
+        1143333,
+        1149459,
+        1131834,
+        1139667,
+        1152125,
+        1137250,
+        1130708
+      ],
+      "orthogonal": [
+        42875,
+        32958,
+        37542,
+        32208,
+        31667,
+        30959,
+        35208,
+        32042,
+        38125
+      ]
+    },
+    "checks": {
+      "orthogonal": {
+        "vertices": 46,
+        "mesh": "a4f1615c79edb6ee5b5addbe00e0a7bc190666c138e9700b0c37fc5f4cf07185",
+        "different_pixels": {
+          "front": 0,
+          "side": 0,
+          "top": 0
+        }
+      },
+      "volume": {
+        "vertices": 1036,
+        "mesh": "5042d20316f0ead25fa2cce7d08e81a0f027ab2695171a510f024e107dae2d93",
+        "different_pixels": {
+          "front": 689,
+          "side": 436,
+          "top": 444
+        }
+      }
+    },
+    "speedup": 34.690606226105956,
+    "speed_500x": false,
+    "residual_500x": true
+  },
+  "dense": {
+    "trials_ns": {
+      "volume": [
+        51369166,
+        51073667,
+        50571416,
+        50419417,
+        50018209,
+        50469291,
+        49964833,
+        50277459,
+        50062375
+      ],
+      "orthogonal": [
+        44208,
+        31916,
+        43166,
+        31208,
+        46875,
+        33959,
+        42750,
+        33375,
+        44458
+      ]
+    },
+    "checks": {
+      "orthogonal": {
+        "vertices": 46,
+        "mesh": "a4f1615c79edb6ee5b5addbe00e0a7bc190666c138e9700b0c37fc5f4cf07185",
+        "different_pixels": {
+          "front": 0,
+          "side": 0,
+          "top": 0
+        }
+      },
+      "volume": {
+        "vertices": 33904,
+        "mesh": "ec68a5a3ea23e0aaeedc0a34d82e63b970b2d5a70d54d563252c05b788d04591",
+        "different_pixels": {
+          "front": 3,
+          "side": 2,
+          "top": 3
+        }
+      }
+    },
+    "speedup": 1179.401567251462,
+    "speed_500x": true,
+    "residual_500x": true
+  },
+  "pipeline": {
+    "trials_ns": {
+      "volume": [
+        92257500,
+        95700208,
+        91417583,
+        90701791,
+        91069000,
+        95518292,
+        90540791,
+        91444250,
+        90807458
+      ],
+      "orthogonal": [
+        13561666,
+        13496959,
+        13240875,
+        13592458,
+        13440833,
+        13509708,
+        13628750,
+        13815208,
+        13291209
+      ]
+    },
+    "checks": {
+      "orthogonal": {
+        "revisions": 1,
+        "mesh": "a4f1615c79edb6ee5b5addbe00e0a7bc190666c138e9700b0c37fc5f4cf07185",
+        "different_pixels": {
+          "front": 0,
+          "side": 0,
+          "top": 0
+        }
+      },
+      "volume": {
+        "revisions": 4,
+        "mesh": "49d842aa96b649316d798d5f70fec76937ea8103048f2816427fa9fe3eb7d0f2",
+        "different_pixels": {
+          "front": 7668,
+          "side": 8764,
+          "top": 8360
+        }
+      }
+    },
+    "speedup": 6.766806728909315,
+    "speed_500x": false,
+    "residual_500x": true
+  },
+  "held_out_coverage_errors": {
+    "15_-17": {
+      "volume": 3736,
+      "orthogonal": 0
+    },
+    "60_21": {
+      "volume": 3258,
+      "orthogonal": 0
+    },
+    "105_-17": {
+      "volume": 2191,
+      "orthogonal": 0
+    },
+    "150_21": {
+      "volume": 3970,
+      "orthogonal": 0
+    },
+    "195_-17": {
+      "volume": 3814,
+      "orthogonal": 0
+    },
+    "240_21": {
+      "volume": 2999,
+      "orthogonal": 0
+    },
+    "285_-17": {
+      "volume": 2345,
+      "orthogonal": 0
+    },
+    "330_21": {
+      "volume": 3792,
+      "orthogonal": 0
+    }
+  }
+}

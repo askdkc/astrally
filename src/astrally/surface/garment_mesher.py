@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -146,8 +147,7 @@ def knot(z, rows, code):
     return float(np.interp(z, [v[0] for v in rows], [v[code] for v in rows]))
 
 
-def torso(fit, theta, z, clearance=0.0, flare=0.0, front_bias=0.0):
-    """Shared neck, shoulder, torso and hip envelope in body-relative coordinates."""
+def _radii(fit, z):
     profile = (
         (0.0, fit.hip_width_m * 0.50, fit.hip_depth_m * 0.54),
         (0.46, fit.hip_width_m * 0.50, fit.hip_depth_m * 0.50),
@@ -159,7 +159,12 @@ def torso(fit, theta, z, clearance=0.0, flare=0.0, front_bias=0.0):
         (0.812, fit.neck_width_m * 0.51, fit.neck_width_m * 0.48),
         (0.86, fit.neck_width_m * 0.49, fit.neck_width_m * 0.47),
     )
-    rx, ry = (knot(z, profile, i) for i in (1, 2))
+    return knot(z, profile, 1), knot(z, profile, 2)
+
+
+def torso(fit, theta, z, clearance=0.0, flare=0.0, front_bias=0.0, *, radii=None):
+    """Shared neck, shoulder, torso and hip envelope in body-relative coordinates."""
+    rx, ry = _radii(fit, z) if radii is None else radii
     extra = flare * max(0.0, 0.55 - z) ** 1.35
     return (
         (rx + clearance + extra) * math.sin(theta),
@@ -271,20 +276,29 @@ def panel(
     """Millimetre-clearance fitted surface, with explicit wrap, arm openings and slits."""
     bottom = z0 * fit.hem_scale if z0 < 0.34 else z0
 
-    def point(u, v):
-        theta = start + arc * u + diagonal * (v - 0.5)
+    # Cache only within this panel. A V-neck or curved hem can vary height
+    # around a row, so use the actual height rather than the row index.
+    @lru_cache(maxsize=128)
+    def radii(z):
+        return _radii(fit, z)
+
+    def height(theta, v):
         opening = vneck * (max(0.0, math.cos(theta)) ** 5)
         top = z1 - opening
         low = bottom + curved_hem * abs(math.sin(theta)) ** 1.6
-        z = lerp(low, top, v)
+        return lerp(low, top, v)
+
+    def point(u, v):
+        theta = start + arc * u + diagonal * (v - 0.5)
+        z = height(theta, v)
         r = gap + pleat * (0.5 + 0.5 * math.cos(10 * theta)) * (1.0 - v * 0.67)
-        return torso(fit, theta, z, r, flare, bias)
+        return torso(fit, theta, z, r, flare, bias, radii=radii(z))
 
     def omit(u, v):
         a = start + arc * u + diagonal * (v - 0.5)
         at_side = abs(abs((a + PI) % TAU - PI) - PI / 2)
         # Smooth anatomical arm opening on both sides, open upward before the collar.
-        z = point(u, v)[2] / fit.height_m
+        z = height(a, v) * fit.height_m / fit.height_m
         arm_cut = shoulder and (at_side / 0.52) ** 2 + ((z - 0.738) / 0.060) ** 2 < 1
         side_slit = slit and v < slit and at_side < 0.105 * (1.0 - v / slit) + 0.028
         side = 1 if fit.opening_side == "left" else -1
@@ -292,7 +306,13 @@ def panel(
         closure_cut = split_closure and 0.697 < z < 0.809 and abs(a - side * diag) < split_closure
         return arm_cut or side_slit or closure_cut
 
-    mesh.patch(point, 64, 24, periodic=math.isclose(arc, TAU), omit=omit)
+    mesh.patch(
+        point,
+        64,
+        24,
+        periodic=math.isclose(arc, TAU),
+        omit=omit if shoulder or slit or split_closure else None,
+    )
 
 
 def sleeves(g, f, tid, gap, *, short=False):

@@ -25,6 +25,15 @@ Compare the previous and new outlines and inspect regressions. Missing artwork
 requires new independent reference proposals. Drafts cannot grant approval.
 See [the evidence format](FaceEdges.md). Retain the stricter production checks.
 
+## Separate head trial · 頭部と全身の比較
+
+When clothing reads well but hair loses its shape, try the
+[0xCheshire](https://x.com/0xcheshire/status/2137553177897746551) comparison
+in [Character 3D](../.agents/skills/japanimation-workflow/references/character-3d.md#compare-a-full-body-and-a-separate-head).
+Compare one lock from a separately fitted head against the untouched body
+assembly. Reserve a rear diagonal that exposes the ear and nape. Check the
+original palette and count preparation, alignment and rework in both timings.
+
 ## VHBM · 髪型を変える
 
 For braids and restyling, try the [straight hair trial](../.agents/skills/japanimation-workflow/references/character-3d.md#style-straight-hair-with-vhbm).

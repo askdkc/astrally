@@ -72,3 +72,35 @@
     (and (<= 0 n) (<= n 4)
          (= (= n 0) (and (< a 0) (< b 0) (< c 0) (< d 0)))
          (= (= n 4) (and (>= a 0) (>= b 0) (>= c 0) (>= d 0))))))
+
+; A rectangular cell survives only where all three extrusions overlap.
+(defun hull-cell ((front bool) (side bool) (top bool)) bool
+  (and front side top))
+
+(defthm hull-exclusion ((a bool) (b bool) (c bool))
+  (= (not (hull-cell a b c)) (or (not a) (not b) (not c))))
+
+; Emit a shared wall exactly once, facing away from the occupied cell.
+(defun hull-wall ((left bool) (right bool)) i64
+  (- (if left 1 0) (if right 1 0)))
+
+(defthm hull-boundary ((a bool) (b bool))
+  (let ((w (hull-wall a b)))
+    (and (= (= w 0) (= a b)) (= (> w 0) (and a (not b)))
+         (= (< w 0) (and b (not a))))))
+
+; A quad contributes once per corner. Its oriented diagonals rotate
+; from (u,v) to (v,-u) when the first corner changes.
+(defun opposite-corner ((k i64)) i64 (logxor k 2))
+
+(defthm quad-pairs ((k i64))
+  (requires (and (<= 0 k) (< k 4)))
+  (let ((p (opposite-corner k)))
+    (and (<= 0 p) (< p 4) (/= p k) (= (opposite-corner p) k))))
+
+(defun quad-indices ((a i64) (b i64) (c i64) (d i64) (n i64)) bool
+  (and (<= 0 a) (< a n) (<= 0 b) (< b n)
+       (<= 0 c) (< c n) (<= 0 d) (< d n)))
+
+(defthm cyclic-quad-admission ((a i64) (b i64) (c i64) (d i64) (n i64))
+  (= (quad-indices a b c d n) (quad-indices b c d a n)))

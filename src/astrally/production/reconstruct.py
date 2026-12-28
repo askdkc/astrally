@@ -14,6 +14,7 @@ from PIL import Image
 from PIL.PngImagePlugin import PngInfo
 from pydantic import Field
 
+from astrally.direct import mesh_scan
 from astrally.direct.shot import Asset
 from astrally.harness.contracts import Vec
 from astrally.harness.runner import _mesh, locked
@@ -33,6 +34,7 @@ class Subject(Record):
     span: float = Field(default=1, gt=0, le=10000)
     center: Vec = Field(default_factory=lambda: [0.0, 0.0, 0.0])
     seed: Asset | None = None
+    orthogonal: bool = False
     appearance: looks.Appearance = Field(default_factory=looks.Appearance)
 
 
@@ -105,8 +107,30 @@ def _rebuild(views, masks, center, span):
     return mesh, f"independent volume {resolution}"
 
 
+def _orthogonal(subject, masks):
+    cameras = {(v.azimuth % 360, v.elevation): k for k, v in subject.views.items()}
+    order = [(0, 0), (90, 0), (0, 90)]
+    if (
+        subject.seed
+        or len(subject.views) != 3
+        or cameras.keys() != set(order)
+        or any(
+            v.crop or v.width != subject.span or v.target != subject.center
+            for v in subject.views.values()
+        )
+    ):
+        raise ValueError(
+            "Orthogonal mode needs aligned full front, side and top views without seed"
+        )
+    return mesh_scan.orthogonal_hull(
+        *(masks[cameras[a]] for a in order), subject.center, subject.span
+    )
+
+
 def _candidate(subject, masks, base, iteration, seed, contour_backend="cpu"):
     if not base:
+        if subject.orthogonal:
+            return _orthogonal(subject, masks), "Lispect orthogonal hull"
         if seed:
             _mesh(seed)
             return read_json(seed), "seed"
@@ -251,7 +275,13 @@ def _solve(name, subject, panels, root, recipe, folder, pin, contour_backend):
             state["rebuilt"] = True
         else:
             mesh, method = _candidate(subject, masks, base, i, seed, contour_backend)
-        if method != "seed":
+        # A single constant pigment needs no barycentric interpolation. Keep
+        # the assembly color, including its straight RGB at zero coverage.
+        flat = subject.orthogonal and all(
+            all(lo == hi == c for (lo, hi), c in zip(image.getextrema()[:3], color, strict=True))
+            for image in artwork.values()
+        )
+        if method != "seed" and not flat:
             mesh = calibrate(mesh, subject.views, masks, artwork, color)
         with TemporaryDirectory(dir=folder) as temp:
             stage = Path(temp) / "trial"
@@ -370,6 +400,10 @@ def reconstruct(lock: Path, recipe: Path | None, out: Path, *, contour_device="a
                     "review the artwork and registration. " + ", ".join(conflicts)
                 )
         geometry = setup.model_dump(exclude={"subjects": {"__all__": {"appearance"}}})
+        # Keep existing checkpoint identities when the new mode is off.
+        for item in geometry["subjects"].values():
+            if not item["orthogonal"]:
+                del item["orthogonal"]
         pin = fingerprint([state.digest, geometry])
         if contour_device == "auto":
             for name in setup.subjects:

@@ -1,4 +1,5 @@
 #include <cmath>
+#include <cstring>
 // Geometry pass for reconstructed surfaces. The compute finish and MPS are shared.
 #if __has_include("skin.mm")
 #include "skin.mm"
@@ -9,6 +10,8 @@ struct Raster {
     Skin skin;
 #endif
     id<MTLBuffer> vertices;
+    id<MTLBuffer> indices = nil;
+    NSUInteger triangleCount = 0;
     id<MTLRenderPipelineState> pipeline;
     id<MTLDepthStencilState> depth;
     Texture z, atlas;
@@ -16,8 +19,31 @@ struct Raster {
     Raster(Renderer &gpu, id<MTLLibrary> library, int w, int h) {
         auto device = gpu.device;
         auto data = readFile("triangles.bin", 192 << 20);
-        require(data.length && data.length % (3*64) == 0, @"invalid triangle packet");
-        vertices = [device newBufferWithBytes:data.bytes length:data.length options:MTLResourceStorageModeShared];
+        const auto *raw = static_cast<const uint8_t *>(data.bytes);
+        if (data.length >= 16 && std::memcmp(raw, "ASTRIDX1", 8) == 0) {
+#if USE_SKIN
+            require(false, @"indexed packets do not carry skin weights");
+#endif
+            uint32_t sizes[2];
+            std::memcpy(sizes, raw+8, sizeof(sizes));
+            size_t points = sizes[0], faces = sizes[1];
+            require(points && faces && data.length == 16 + points*64 + faces*12,
+                    @"invalid indexed packet");
+            const auto *table = raw + 16 + points*64;
+            for (size_t i = 0; i < faces*3; ++i) {
+                uint32_t index;
+                std::memcpy(&index, table+i*4, sizeof(index));
+                require(index < points, @"invalid triangle index");
+            }
+            vertices = [device newBufferWithBytes:raw+16 length:points*64 options:MTLResourceStorageModeShared];
+            indices = [device newBufferWithBytes:table length:faces*12 options:MTLResourceStorageModeShared];
+            require(indices != nil, @"index allocation failed");
+            triangleCount = faces;
+        } else {
+            require(data.length && data.length % (3*64) == 0, @"invalid triangle packet");
+            vertices = [device newBufferWithBytes:data.bytes length:data.length options:MTLResourceStorageModeShared];
+            triangleCount = data.length/192;
+        }
 #if USE_SKIN
         skin.prepare(gpu,library,data.length);
 #endif
@@ -82,7 +108,12 @@ struct Raster {
         [enc setVertexBuffer:geometry offset:0 atIndex:0];
         [enc setFragmentTexture:atlas atIndex:0];
         [enc setFragmentBytes:row.data() length:sizeof(row) atIndex:0];
-        [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:vertices.length/64];
+        if (indices) {
+            [enc drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:triangleCount*3
+                            indexType:MTLIndexTypeUInt32 indexBuffer:indices indexBufferOffset:0];
+        } else {
+            [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:vertices.length/64];
+        }
         [enc endEncoding];
     }
 };

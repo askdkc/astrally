@@ -16,6 +16,8 @@ def library():
             lib = ct.CDLL(str(binary))
         dims = [ct.c_int] * 3
         ptr = ct.c_void_p
+        lib.quad_normals.argtypes = [ct.c_int, ct.c_int, *([ptr] * 4)]
+        lib.orthogonal_hull.argtypes = [ct.c_int, *([ptr] * 6)]
         lib.mask_samples.argtypes = [ct.c_int, ct.c_int, ct.c_size_t, ptr, ptr, ct.c_double, ptr]
         lib.mask_samples.restype = None
         lib.atlas_visible.argtypes = [*dims, *([ptr] * 6)]
@@ -262,3 +264,61 @@ def resolve(size, owner, weights, triangles, colors):
     ):
         return None
     return rgb, alpha
+
+
+def orthogonal_hull(front, side, top, center, span):
+    """Intersect three binary extrusions on the union of their grid planes."""
+    n = front.shape[0]
+    masks = (front, side, top)
+    if not 2 <= n <= 4096 or any(m.shape != (n, n) for m in masks):
+        raise ValueError("Expected equal square masks up to 4096 pixels")
+    lib = library()
+    if lib is None:
+        raise RuntimeError("Orthogonal reconstruction requires Lispect, Z3 and Clang")
+    planes = [np.require(m, np.float64, ["C", "A"]) for m in masks]
+    # HULL_N includes padding. At most one vertex and three faces per grid point.
+    vertices = np.empty((32**3, 3), np.int32)
+    faces = np.empty((3 * 32**3, 4), np.int32)
+    counts = np.empty(2, np.int32)
+    arrays = [*planes, vertices, faces, counts]
+    status = lib.orthogonal_hull(n, *(a.ctypes.data for a in arrays))
+    if status < 0:
+        raise RuntimeError("Lispect orthogonal hull failed")
+    if not status:
+        raise ValueError("Need compatible binary orthographic views with manifold, sparse cuts")
+    nv, nf = counts
+    points = (vertices[:nv] - n / 2) * (span / n) + center
+    return dict(
+        version="astrally.world-mesh/1", vertices=points.tolist(), faces=faces[:nf].tolist()
+    )
+
+
+def quad_normals(points, faces):
+    """Smooth authored quads independently of the diagonal used for rasterization."""
+    points = np.require(points, np.float64, ["C", "A"])
+    faces = np.asarray(faces)
+    if (
+        points.ndim != 2
+        or points.shape[1] != 3
+        or not 3 <= len(points) < 2**31
+        or faces.ndim != 2
+        or faces.shape[1] != 4
+        or not 0 < len(faces) < 2**30
+        or faces.dtype.kind not in "iu"
+        or not np.isfinite(points).all()
+        or np.max(np.abs(points)) > 1e4
+    ):
+        raise ValueError("Expected finite bounded positions and integer quads")
+    faces = np.require(faces, np.int64, ["C", "A"])
+    lib = library()
+    if lib is None:
+        raise RuntimeError("Quad normals require Lispect, Z3 and Clang")
+    triangles = np.empty((2 * len(faces), 3), np.int64)
+    normals = np.zeros_like(points)
+    arrays = points, faces, triangles, normals
+    status = lib.quad_normals(len(points), len(faces), *(x.ctypes.data for x in arrays))
+    if status < 0:
+        raise RuntimeError("Lispect quad normal computation failed")
+    if status:
+        raise ValueError("Invalid quad vertex index")
+    return points, triangles, normals

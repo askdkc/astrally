@@ -37,6 +37,28 @@ For builds and repairs, keep the director's scope and pending decisions.
   cleanup and geometry repair independently. Protect fine splits and skinning.
   Record separate transfer checks for retopology, UV changes and rebaking.
 
+## Compare a full body and a separate head
+
+Use the [0xCheshire trial](https://x.com/0xcheshire/status/2137553177897746551)
+when a full-body seed captures a layered skirt but loses hair detail. Use
+permitted, component-split GLBs from Hunyuan 3D or Tripo if supplied. Obtain
+permission before sending artwork to any service. Preserve both raw files.
+The generator's front, front diagonals, profiles, back, top and bottom set
+lacks both rear diagonals. Keep all eight v3 azimuths and separate head views.
+
+1. Record units and corresponding landmarks on both imports. Align the head
+   by eye line, ears and neck in one transform. Compare the original assembly
+   with a copy containing only the proposed replacement locks. Preserve the
+   approved face, scalp attachment, material IDs and deformation data.
+2. Overlay transparent reference lines on registered clay and compare projected
+   seams and part boundaries. Trace skirt panels through folds to the hem and
+   lining. Check ear gaps, forked tips and the nape from below. Reject smoothing
+   that closes a gap or erases a split. Keep overlays out of the measured CG.
+3. Sample unlit swatches against the original approved palette under the same
+   color transform. Record drift from generated redraws. Reopen the assembly,
+   compare every required view and the withheld angle, and retain the original
+   if any protected check regresses. Use WebGL for navigation only.
+
 ## Style straight hair with VHBM
 
 [slot_asuna_ai’s Virtual Hairdressing-Based Modeling (VHBM)](https://x.com/slot_asuna_ai/status/2137154620938182735)

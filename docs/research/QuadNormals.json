@@ -1,0 +1,684 @@
+{
+  "wall_ns": {
+    "original": [
+      609811625,
+      616838167,
+      592233959,
+      596237959,
+      599487708
+    ],
+    "candidate": [
+      351910584,
+      349502375,
+      354982375,
+      360988375,
+      372876791
+    ]
+  },
+  "checks": {
+    "original": {
+      "Head": [
+        "73d66546df78e4f3e2e0d91c38322b4a8fd9b5e38eaa305a4b1deb092b80c38f",
+        "c81b9924b12aac10547cd00be2f77d9f695629265540d20f207bb2f6632210fc",
+        "198ef80348c90f8a385d91e3b290fd0054997c5a5e00fd42ffe1120b490dbe8c"
+      ],
+      "Bob": [
+        "23d99908bcb72ec9bf0ce38a8bf5d947d5c4fd9039e22ff28ca06466501bc596",
+        "a21822b3d602c60187dbcfd740fe20c06472292e73bfe2559f985d2e946322d2",
+        "b266fd366ee61ea5f321696c91d7abb803acf8bab49578c3c0e01996ca03eefe"
+      ],
+      "Sweater": [
+        "17aed4c05aa5dbe70151eaea51c3f55e0a8830cc1e4a631f160d724d1e0f9312",
+        "6c20db8f5c888494d9c0c52f98f38a05f8b5a3f747d5a3c2360a60bd8cdb9334",
+        "f9c604e43678d0acfca2cb5cbc462172181840da4c555f4d662c00de0a0123f9"
+      ],
+      "FitProxy": [
+        "2fc3ca4a7253173588bb49166d439c181bec8ebaff99c143a0a9638d449b7413",
+        "d857bea0dd710edd0818bc981d7ec97d3eed9e54360a00a09ee7458fc7d96411",
+        "9ca6ee89564b61ff85ae542aa4af49fa2d17ff3dfc44b6590dca2672b534028e"
+      ],
+      "Kimono": [
+        "854cbe2f0491f6cce2804e6d28bbb57f12e0859750f7e5c20306e0c81ed6863d",
+        "374a68ac62ce5add419d3924e23df30a203f77238b28fbf3d310a330b32466bd",
+        "89cea37e1600f219b2e88b93c0c275506667fd03cf73575979d2354d07252bc0"
+      ],
+      "Torus": [
+        "58e9e6447c3ba279dfb6fe8f0ad422183f066bbdf8b5974ae1bb937d69f4892c",
+        "f29de2df1378aa49a5d4944a88bac25f71797d84eaa0de722a77ff2547cbb555",
+        "0eae0666c171e3730032f0b43a98895e4caa9f0ed9b036e27c45c108f05e6b83"
+      ]
+    },
+    "candidate": {
+      "Head": [
+        "f1bb80dcf1eeb5bb75d913ef13d268528612b97a9bf32accfd400e0a3b7c0ea7",
+        "441f8c3f48f00db9b11f61416e211204c6947ab3402f2786925123f5dd7a826e",
+        "dba7ead8e11792655f8ad27cdb3ef91493237d1c5cd150b57bf39f6bace41e85"
+      ],
+      "Bob": [
+        "fbb9f9f934bf9382618ae3a452774ad50111f215922b2fdfa0ab50a10c1793d1",
+        "2e2cb3d63a8b865044f4dd04081a061eb74b6eff7e25678c99f8736f61bc81d5",
+        "51a32beda1be51502868cc1acf81751d1cfaea7ade586f254f074880de870772"
+      ],
+      "Sweater": [
+        "a080d8e4169fb3175e89b6cad7e3a4b2ddfede6d9b4cd16cee4672c79304f46a",
+        "c4b22732c76c0ceb715babc242a399c4006099f9c5fbe2ffaee55349be84ec20",
+        "746881f64770b6dbc1a7acf16491ceaefd9d63adef561190b68e0345f468dba7"
+      ],
+      "FitProxy": [
+        "01462c374b0c7aa23081f88d6c7284a38c8c63bd679ff13d0ccfe261464ad916",
+        "f6607c5fcdb3e89f7f9f21fa1c2839a0e75aa997516bb9b31f61e6db442cd091",
+        "1339d654130f70a8f3a0a5c36c859ad69c1846d5ca0225ae537ebfdc45b3a90a"
+      ],
+      "Kimono": [
+        "af48363eb3649f35e1a7b829a87a28075aae76aac870ba798556a8e151e2b76d",
+        "acaa6517e0a24bd64a29242626b4b47bf24b57893442245764e7ebcbca3ac973",
+        "229849423f031bbe1f2f15871a8e73eb6c62cc1c7f8138f6075d30fc8dac2c46"
+      ],
+      "Torus": [
+        "6a037c426116903febe79613ed2280c625922debc7a8101c62128d3ece4aadc3",
+        "49826a7706afec8e80a585f5a2a3a0959adb5dd2cdd8f38a2152b33ddc7d36c8",
+        "b29c5e9ce25c5ba5adf1b6bca8dd269448041a4dbb771079c3f0b9c163075ba2"
+      ]
+    }
+  },
+  "device": "Apple M6",
+  "speedup": 1.688781613453344,
+  "fixed_steps_ns": {
+    "inputs": [
+      73720417,
+      73680500,
+      73567500,
+      73386833,
+      73826667,
+      73386500,
+      73585542,
+      73934042,
+      73651500
+    ],
+    "verify": [
+      6129625,
+      6143792,
+      6145250,
+      6106709,
+      6128084,
+      6099041,
+      6130625,
+      6123083,
+      6127583
+    ]
+  },
+  "surface": {
+    "source": "4313e5953fffbb63523f91da8d0fbbf520595a2223b849b710ce7291b4ab5b08",
+    "rounds": 7,
+    "assets": {
+      "Head": {
+        "vertices": 200320,
+        "quads": 199285,
+        "original": {
+          "quality": {
+            "mean_shift": 0.004248168365585874,
+            "max_shift": 0.30443004883494706,
+            "affected": 199694,
+            "missing": 0
+          },
+          "geometry_ns": [
+            136938458,
+            134863416,
+            135096292,
+            136602959,
+            135168209,
+            136119917,
+            135892541
+          ],
+          "packet_ns": [
+            164776167,
+            168397000,
+            169165875,
+            170125750,
+            167799375,
+            160753375,
+            162529875
+          ],
+          "sha256": "28bca2023570cac319de835576a2a27ca7324f06aeef6e415bcc80c6c36ba123",
+          "bytes": 76525440
+        },
+        "candidate": {
+          "quality": {
+            "mean_shift": 0.0,
+            "max_shift": 0.0,
+            "affected": 0,
+            "missing": 0
+          },
+          "geometry_ns": [
+            1304833,
+            1323416,
+            1327500,
+            1350917,
+            1310583,
+            1344625,
+            1310667
+          ],
+          "packet_ns": [
+            12368833,
+            16120708,
+            15718459,
+            15269500,
+            17582125,
+            12342500,
+            12422500
+          ],
+          "sha256": "949af12bec510dbeee8bcefd0f7d23cf6b295935e254c35274164baa3343c5e7",
+          "bytes": 17603336
+        },
+        "geometry_speedup": 102.68316311726623,
+        "packet_speedup": 10.989185958937751
+      },
+      "Bob": {
+        "vertices": 18560,
+        "quads": 18288,
+        "original": {
+          "quality": {
+            "mean_shift": 0.007184494494801547,
+            "max_shift": 1.9702286699996134,
+            "affected": 18560,
+            "missing": 1
+          },
+          "geometry_ns": [
+            12056708,
+            12155833,
+            12081084,
+            12036625,
+            12280125,
+            12139083,
+            12194584
+          ],
+          "packet_ns": [
+            14899958,
+            15061667,
+            15037375,
+            14934292,
+            18053166,
+            15383166,
+            15044792
+          ],
+          "sha256": "7bb6a65de598f060dce27c8c628d2c58b2a787134184e0e103b475878791dc16",
+          "bytes": 7022592
+        },
+        "candidate": {
+          "quality": {
+            "mean_shift": 0.0,
+            "max_shift": 0.0,
+            "affected": 0,
+            "missing": 0
+          },
+          "geometry_ns": [
+            116292,
+            131458,
+            116917,
+            125584,
+            113292,
+            126000,
+            113541
+          ],
+          "packet_ns": [
+            1705416,
+            1685167,
+            1654208,
+            1668250,
+            1625917,
+            1637542,
+            1615583
+          ],
+          "sha256": "d8c7b24453f39521d4ec67d00a6be3a83deba8eb860e468406bb8341b1c13b49",
+          "bytes": 1626768
+        },
+        "geometry_speedup": 103.82650085103107,
+        "packet_speedup": 9.09486110573761
+      },
+      "Sweater": {
+        "vertices": 23071,
+        "quads": 22499,
+        "original": {
+          "quality": {
+            "mean_shift": 0.016443207754505463,
+            "max_shift": 1.452102738965437,
+            "affected": 23066,
+            "missing": 0
+          },
+          "geometry_ns": [
+            14811125,
+            15131750,
+            15071292,
+            14953708,
+            14977375,
+            15066541,
+            14820125
+          ],
+          "packet_ns": [
+            18641792,
+            18361208,
+            18784125,
+            18459667,
+            18771625,
+            26720834,
+            19636416
+          ],
+          "sha256": "3934461d01fe92b11b0c1b4769d1c0548ff119d618e949ca39b7d58a8152dc7a",
+          "bytes": 8639616
+        },
+        "candidate": {
+          "quality": {
+            "mean_shift": 0.0,
+            "max_shift": 0.0,
+            "affected": 0,
+            "missing": 0
+          },
+          "geometry_ns": [
+            148041,
+            157959,
+            143292,
+            157875,
+            143416,
+            156500,
+            143750
+          ],
+          "packet_ns": [
+            1988958,
+            1954458,
+            1888042,
+            1911958,
+            2132042,
+            2157125,
+            2613167
+          ],
+          "sha256": "dc8ab515d84e8bda67635a0e44ab16b461ce929e0eb558737ff924a6f49ed492",
+          "bytes": 2016536
+        },
+        "geometry_speedup": 101.17045277997312,
+        "packet_speedup": 9.437919252191348
+      },
+      "FitProxy": {
+        "vertices": 5100,
+        "quads": 4784,
+        "original": {
+          "quality": {
+            "mean_shift": 0.012828589975999742,
+            "max_shift": 0.09036685548383472,
+            "affected": 5070,
+            "missing": 0
+          },
+          "geometry_ns": [
+            3163792,
+            3147625,
+            3161333,
+            3212375,
+            3216250,
+            3239000,
+            3179708
+          ],
+          "packet_ns": [
+            4970708,
+            4835917,
+            4828208,
+            4800791,
+            4738792,
+            4797500,
+            4780541
+          ],
+          "sha256": "feb39bedd2ac3a6534fb38550e74795345854e068df5693ab9203c2b34db85bc",
+          "bytes": 1837056
+        },
+        "candidate": {
+          "quality": {
+            "mean_shift": 0.0,
+            "max_shift": 0.0,
+            "affected": 0,
+            "missing": 0
+          },
+          "geometry_ns": [
+            36208,
+            40833,
+            35875,
+            38167,
+            36125,
+            38125,
+            35459
+          ],
+          "packet_ns": [
+            932375,
+            1075500,
+            909250,
+            924334,
+            1150166,
+            1210959,
+            1263292
+          ],
+          "sha256": "3bfdb969b8573eb993f694e5b39ebe4510314854a85b89e548fca37e0e026199",
+          "bytes": 441232
+        },
+        "geometry_speedup": 87.81783031374282,
+        "packet_speedup": 4.463775918177592
+      },
+      "Kimono": {
+        "vertices": 8123,
+        "quads": 7592,
+        "original": {
+          "quality": {
+            "mean_shift": 0.006034839081508741,
+            "max_shift": 0.3614434945986054,
+            "affected": 7990,
+            "missing": 0
+          },
+          "geometry_ns": [
+            5060833,
+            5045834,
+            5092209,
+            5074000,
+            5044833,
+            5075458,
+            5011458
+          ],
+          "packet_ns": [
+            7076084,
+            7232958,
+            7091250,
+            7149917,
+            6993959,
+            7158792,
+            7008583
+          ],
+          "sha256": "fe912714bf8c4d47f30147ddef547f94969d7673e3a8c76835266a3d1793093e",
+          "bytes": 2915328
+        },
+        "candidate": {
+          "quality": {
+            "mean_shift": 0.0,
+            "max_shift": 0.0,
+            "affected": 0,
+            "missing": 0
+          },
+          "geometry_ns": [
+            52042,
+            55208,
+            50792,
+            54208,
+            50583,
+            64083,
+            50333
+          ],
+          "packet_ns": [
+            1256334,
+            1420167,
+            1238625,
+            1325541,
+            1600208,
+            1312625,
+            1186250
+          ],
+          "sha256": "0a933144409c99ee7c211ae78ddcda40e4152023ee3d4c2a190984118e16fd98",
+          "bytes": 702096
+        },
+        "geometry_speedup": 97.24516736482072,
+        "packet_speedup": 5.402342634034854
+      },
+      "Torus": {
+        "vertices": 18432,
+        "quads": 18432,
+        "original": {
+          "quality": {
+            "mean_shift": 0.0002074459427876608,
+            "max_shift": 0.00040833725019156104,
+            "affected": 17664,
+            "missing": 0,
+            "mean_error": 0.00020616652548550646
+          },
+          "geometry_ns": [
+            12350375,
+            12299042,
+            12382583,
+            12207583,
+            12321250,
+            12261209,
+            12235000
+          ],
+          "packet_ns": [
+            15281208,
+            15688875,
+            15995333,
+            15905416,
+            15904750,
+            15658250,
+            15536292
+          ],
+          "sha256": "d5ca95ff454d546f33ce913ca7e442129888bda10ba6ca16275dca21cd7bc50a",
+          "bytes": 7077888
+        },
+        "candidate": {
+          "quality": {
+            "mean_shift": 0.0,
+            "max_shift": 0.0,
+            "affected": 0,
+            "missing": 0,
+            "mean_error": 9.110627496002644e-08
+          },
+          "geometry_ns": [
+            115459,
+            121833,
+            113375,
+            123458,
+            112708,
+            123583,
+            111375
+          ],
+          "packet_ns": [
+            1891208,
+            2057958,
+            1950292,
+            2011584,
+            1987167,
+            1870000,
+            1978416
+          ],
+          "sha256": "c45a72de360a55ebd598046ec24dcb29e6ff72d543be443137174505f562198f",
+          "bytes": 1622032
+        },
+        "geometry_speedup": 106.52302548956773,
+        "packet_speedup": 7.930018257029866
+      }
+    },
+    "packet_totals_ns": {
+      "original": [
+        225645917,
+        229577625,
+        230902166,
+        231375833,
+        232261667,
+        230471917,
+        224536499
+      ],
+      "candidate": [
+        20143124,
+        24313958,
+        23358876,
+        23111167,
+        26077625,
+        20530751,
+        21079208
+      ]
+    },
+    "packet_speedup": 9.97231844674914
+  },
+  "after_garment": {
+    "wall_ns": {
+      "original": [
+        614764834,
+        593289500,
+        566043833,
+        562363583,
+        553268958
+      ],
+      "candidate": [
+        371564583,
+        330967750,
+        339986958,
+        332560459,
+        328031167
+      ]
+    },
+    "speedup": 1.7020779761432792,
+    "inputs_ns": [
+      51149167,
+      52012500,
+      49774500,
+      49629250,
+      48424583,
+      50512042,
+      49601500,
+      49649667,
+      49933417
+    ],
+    "all_hashes_match": true
+  },
+  "garment_ir": {
+    "hashes": {
+      "kimono1.69": "166c98200b43e317234025b7802b521a1b840cec63f9e3f64985fa55ba0972e8",
+      "kimono1.83": "98dd2bb30692b4adb973721a7c340737b69967035a80fa7993f4f075d2f998fd",
+      "furisode1.69": "e52c5c781157372acf3e880e356b451e6642347d5a2f251165c0764227232ad5",
+      "furisode1.83": "b957f9f6ff883d65dff18ecf46938d917426cbc33131e642b46a596d2ece41bf",
+      "yukata1.69": "46cceb38d429ee2367fd126bb2a8ebfd2fe4c2f5b21a46f80a4ef704ab014cab",
+      "yukata1.83": "5bb53c2ec495c024f0b3527eb8e8ea76d69a997318319bf679b8835fe864171b",
+      "hakama1.69": "67f90a064fb6eb7a0426958ea7547ba3a1d2a35b0d8fb328bf3a6cab178caf9e",
+      "hakama1.83": "0fa99d7d44520b8986dd84f641531f23503b027e6d218a6560ae6c9edc70c8a2",
+      "qipao1.69": "a42678708075704675f8d6fdd13c3481ee9676cf36285c523da06b751f9b0d62",
+      "qipao1.83": "d579efba627a08bab93d96c79e4a935c59a17afc95abaefe2a7dfcf918a17b1a",
+      "qipao_long1.69": "54f122a92b21aa3e16e392b676d5fe377af9abcadbc00737f99852ebb1c3e5e4",
+      "qipao_long1.83": "29c259286deff66d3fc1cb2e05b1d33d6762b79f5b51f5f9cd68f19ddb51aa45",
+      "onepiece_swim1.69": "1de32e4437768dbf8821ac6b19bcedba87ab39aa22e6467ea255545f77632ec2",
+      "onepiece_swim1.83": "aba37bff724415ff2aa84569e712c93ecb0673b77918481cd16925082a7a246f",
+      "bikini1.69": "93a72cdab616f70488a137a6530d91e4d4c876d65c938d0aa4981f109c559a90",
+      "bikini1.83": "2b767fe69d46893dbd93e1f956fd722bf0d360d2be8d553953c2786417c22e56",
+      "rashguard1.69": "5df5fcaf36ca5c09781d6f769f168305373b7143dea820092c7831e17a2c6dcd",
+      "rashguard1.83": "c344e2e85b284eff610d9a9494fe2d1a0fd938798422b32f2eeeec4b8f8fe8a4",
+      "leotard1.69": "94dfdf241b52e7ffe1d593cdb5830d0e57f278d396cf88f9734690d4d5dabba4",
+      "leotard1.83": "dd47623c10c02edbdb4a9a0242f312ecb13c2300344e82b1a4053b9bf3b3d61d",
+      "gym_leotard1.69": "56235b29d1ea1a98426a1467aeafe7c1ee3a3ebb5a75c7b4af51e2c25c035762",
+      "gym_leotard1.83": "66a75bdf78d25d3111226b3c562d38889e9f05fdc79400bbd38523b9658480ef",
+      "bodysuit1.69": "420e32eafcd2332053b3f343637c4d34c66432014ca30f8fc11974089be3ac1e",
+      "bodysuit1.83": "95b74bada1ca14e637af774b17635e9fa40c8a4260f23e9a19ce3ce87642398e",
+      "latex_suit1.69": "95604076eeccc7e4cb7678afdae865a62b6050465d69b4d6e532efd7f61f0df4",
+      "latex_suit1.83": "ab5509893bd0bd8068db5a7e51debe8fafb85894bc6baf4e3a34a395c46ae19b",
+      "wetsuit1.69": "0195044004c0426dfc0fdc53caa21a5c8ae56937ab8c1ecc1ce91092991a42ab",
+      "wetsuit1.83": "0024ade5b9a088e8644e96b35c1845eb66a562106d6cd2d8de121d365cb43972",
+      "shirt1.69": "0f797704d72f683c532f0cb5d6f340e22b33aa734f7d5234d49fbf0c2f70a96a",
+      "shirt1.83": "ad433e4cc2d18ac6d0f72c976a36bf04be9b31e16e304f6fa608e0b06d6292c8",
+      "satin_gown1.69": "d4a8fd3d59cbe55bff7045dd35682599b6a32c0053f70c854a7684f050661849",
+      "satin_gown1.83": "cdcc67eaefc23b371812ad9a33b9fb6a76fab749a648359a6744222b1da54e51",
+      "fur_coat1.69": "2fafb730be89e9c8d56c36dd731ea0750c4bcb542ad5cb02edd3b5cfc4d3d10d",
+      "fur_coat1.83": "de3809bfd56901662a7f8b5c02e0e3443401ee71aaead1f1d2bb0f8e9db6e3e8",
+      "plate_full1.69": "31870567ac4ef60ab7eec3aa2373d3a1e08a2a1d0e2db276803df714444ea860",
+      "plate_full1.83": "57cf499c0889ba1ab21a15f187b6de0248c0314c10931786e1b6a97fe173207d",
+      "samurai1.69": "cdeeda6d47c2c13e937c3c8afa26d833aafcd137bce5dbbff5a473b78a2788ec",
+      "samurai1.83": "44f7b41fdf9aeb08353435c83fae80293657d29171dd336b64c76926fb9d6c09",
+      "fantasy_knight1.69": "7fd2c1fb5f1d1409a3b02b645308776a859857276bc6a7b14a1b672ed6fbd82f",
+      "fantasy_knight1.83": "f136e7a4b8114efcaeded0333e5edec2e6badfc85f228ebc62cdf12f745886d4",
+      "sci_fi_full1.69": "ce3a62dece8de3b857d80f37d389030d90e934f6ffb0b180014db7a2483a3510",
+      "sci_fi_full1.83": "9192ad6de567f869ef707498e5b3d33cbd8461ddccacf78f9dec227f348ad9dc",
+      "powered_exo1.69": "a3defd4f45ef35c48ed3766dc59d1199f84493b9164e1f3b3214308cca29911a",
+      "powered_exo1.83": "db94b8e6b7e21a450d39eb99a3fcd65feef0feb0ae9896267ac4380870c40940",
+      "light_armor1.69": "c57a7c4e91f797fd1a508aca7bd2707e4a717e82350b49995dfdec474694a12a",
+      "light_armor1.83": "18b234f5e9d15fb6fdd9072500958d7d7b3f629bffb87496b94480291571800f"
+    },
+    "before_ns": 3432714668,
+    "after_ns": 1960485163
+  },
+  "parallel_verify_ns": {
+    "1": [
+      5839292,
+      5816208,
+      5853125,
+      5888709,
+      5844666,
+      5816166,
+      5801208,
+      5788792,
+      5792542
+    ],
+    "2": [
+      3097500,
+      3122875,
+      3140958,
+      3100625,
+      3124125,
+      3125166,
+      3140084,
+      3198000,
+      3131417
+    ],
+    "4": [
+      1942791,
+      1873792,
+      1880208,
+      1934959,
+      1940958,
+      1934084,
+      2032208,
+      1987917,
+      1902750
+    ],
+    "6": [
+      1390167,
+      1547792,
+      1521250,
+      1508583,
+      1373084,
+      1403375,
+      1462333,
+      1437625,
+      1456333
+    ],
+    "9": [
+      1385417,
+      1420416,
+      1469750,
+      1506000,
+      1522875,
+      1632750,
+      1264792,
+      1386959,
+      1460625
+    ],
+    "12": [
+      1409750,
+      1405875,
+      1586583,
+      1534792,
+      1736250,
+      1511750,
+      1451083,
+      1375625,
+      1529917
+    ],
+    "18": [
+      1491458,
+      1464542,
+      1398542,
+      1417750,
+      1483292,
+      1411750,
+      1493542,
+      1413750,
+      1581375
+    ]
+  },
+  "npz_load_ns": [
+    5723417,
+    5651125,
+    5644042,
+    5572375,
+    5552375,
+    5587167,
+    5464542,
+    5533625,
+    5507208
+  ]
+}

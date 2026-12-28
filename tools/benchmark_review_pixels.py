@@ -21,13 +21,14 @@ from astrally.production.board import Panel
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 
 
-def paired(operation, rounds):
+def paired(operation, rounds, *, difference_only=False):
+    disabled = "difference" if difference_only else "library"
     timings = {"reference": [], "lispect": []}
     for i in range(rounds):
         results = {}
         for name in timings if i % 2 == 0 else reversed(timings):
             context = (
-                patch.object(review_pixels, "library", lambda: None)
+                patch.object(review_pixels, disabled, lambda *args: None)
                 if name == "reference"
                 else nullcontext()
             )
@@ -54,6 +55,8 @@ def benchmark(rounds, device):
     b = Image.open(side).convert("RGBA").resize(a.size)
     if review_pixels.moments(a, b) is None:
         raise RuntimeError("Native moments unavailable")
+    if review_pixels.difference(a, b) is None:
+        raise RuntimeError("Native RGBA comparison unavailable")
     panel = Panel(
         id="fixture",
         role="detail",
@@ -93,6 +96,8 @@ def benchmark(rounds, device):
                 metal_enabled=comparison.available(),
                 build_or_load_ms=load_ms,
                 sources={p.name: sha256(p) for p in (front, side, clip, other)},
+                rgba_mask=paired(lambda: fit._difference(a, b), rounds, difference_only=True),
+                panel_mask_change=paired(panel_review, rounds, difference_only=True),
                 frame_ssim=paired(lambda: comparison.similarity(a, b, device=device), rounds),
                 line_detail=paired(lambda: line_detail.measure_lines(a, b, device), rounds),
                 panel_with_png=paired(panel_review, rounds),

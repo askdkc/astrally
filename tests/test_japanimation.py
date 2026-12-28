@@ -112,6 +112,7 @@ def test_character_3d_is_available_separately_and_in_builds():
     assert list(focused["techniques"]) == ["character-3d"]
     assert "character-3d" in search(FOLDER, "generated mesh")["techniques"]
     evidence = json.loads(cli("--source", "CheshireMew").stdout)
+    assert set(evidence["sources"]) == {"s74", "s75"}
     vhbm = json.loads(cli("--source", "slot_asuna_ai").stdout)
     assert set(vhbm["sources"]) == {"s76"}
     assert vhbm["sources"]["s76"]["url"] in guide
@@ -119,7 +120,9 @@ def test_character_3d_is_available_separately_and_in_builds():
     assert vhbm["scenes"]["character-modeling"]["match"] == "character-3d"
     for cue in ("VHBM", "編み込み"):
         assert "character-3d" in search(FOLDER, cue)["techniques"]
-    assert set(evidence["sources"]) == {"s74"}
+    article, _ = lookup(FOLDER, source="0xCheshire")
+    assert article["sources"]["s75"]["url"] in guide
+    assert "character-3d" in article["techniques"]
     assert evidence["scenes"]["character-modeling"]["match"] == "character-3d"
     _, build = lookup(FOLDER, ids=["character-modeling"])
     assert build["character_3d"] == guide

@@ -12,6 +12,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 from pydantic import Field, FiniteFloat
 
+from astrally.direct import mesh_scan
 from astrally.direct.shot import Asset
 from astrally.harness.runner import _mesh
 from astrally.movie import media
@@ -49,6 +50,7 @@ class Plan(Record):
     crop: Box
     first_frame: int = Field(default=0, ge=0, le=1_000_000)
     frames: list[Frame] = Field(min_length=16, max_length=1800)
+    quad_normals: bool = False
     fit_views: int = Field(default=8, ge=8, le=64, multiple_of=8)
     focal_px: FiniteFloat | None = Field(default=None, gt=0)
     regions: dict[Name, Box] = Field(default_factory=dict, max_length=16)
@@ -247,16 +249,19 @@ def _refine(mesh, cameras, masks, resolution, regions):
     return mesh, trials
 
 
-def _confidence(mesh, cameras, height):
+def _confidence(mesh, cameras, height, *, quad_normals=False):
     """Keep grazing views from smearing landmarks across a rotating surface."""
-    points = np.asarray(mesh["vertices"])
-    faces = volume._triangles(mesh["faces"])
-    a, b, c = points[faces].transpose(1, 0, 2)
-    areas = np.cross(b - a, c - a)
-    normals = np.zeros_like(points)
-    for indices in faces.T:
-        np.add.at(normals, indices, areas)
-    normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-10)
+    if quad_normals:
+        points, _, normals = mesh_scan.quad_normals(mesh["vertices"], mesh["faces"])
+    else:
+        points = np.asarray(mesh["vertices"])
+        faces = volume._triangles(mesh["faces"])
+        a, b, c = points[faces].transpose(1, 0, 2)
+        areas = np.cross(b - a, c - a)
+        normals = np.zeros_like(points)
+        for indices in faces.T:
+            np.add.at(normals, indices, areas)
+        normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-10)
     result = {}
     for i, view in cameras.items():
         axis = np.cross(*view.axes())
@@ -279,7 +284,7 @@ def _build(plan, fit, masks, frames, resolution):
         masks,
         art,
         [128, 128, 128],
-        confidence=_confidence(mesh, cameras, plan.crop.height),
+        confidence=_confidence(mesh, cameras, plan.crop.height, quad_normals=plan.quad_normals),
     )
     return colored, trials
 
@@ -446,7 +451,9 @@ def run(
         diagnostic_only=True,
         art_approved=False,
         original_video_sha256=plan.original_video.sha256,
-        plan_sha256=fingerprint(plan.model_dump()),
+        plan_sha256=fingerprint(
+            plan.model_dump(exclude=set() if plan.quad_normals else {"quad_normals"})
+        ),
         count=len(plan.frames),
     )
     out.mkdir(parents=True, exist_ok=False)

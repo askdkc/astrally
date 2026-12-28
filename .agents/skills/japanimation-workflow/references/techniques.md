@@ -23,11 +23,11 @@
 
 **Blenderで人物の原画と編集可能なモデルを照合する**
 
-- 検索　CheshireMew VHBM 仮想理美容 ストレートヘア 三つ編み 編み込み braid generated-mesh outfit-change 生成メッシュ 素体保護 換装 灰模
+- 検索　CheshireMew 0xCheshire VHBM 仮想理美容 ストレートヘア 三つ編み 編み込み braid 頭部移植 混元3D Tripo generated-mesh outfit-change 生成メッシュ 素体保護 換装 灰模
 - 使う時　新規の造形、既存モデルの修正、生成メッシュや移植部品の検査
 - 手順　作業開始版と比較基準版を記録し、複製で作業する。部位ごとに原画と保護対象を対応づけ、同じカメラで輪郭、単色の立体、地色、法線、照明ありの画像を比べる。
 - 検査と修正　毛束は一本の分岐と裏面を試してから頭全体で確認する。換装時は素体を固定し、衣装を外して肌に影が残らないか調べる。保存版を開き直して全方向を再検査する。
-- 出典　[s74](sources.md#s74) [s76](sources.md#s76)
+- 出典　[s74](sources.md#s74) [s75](sources.md#s75) [s76](sources.md#s76)
 
 ### head-sections
 

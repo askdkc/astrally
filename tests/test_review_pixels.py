@@ -98,3 +98,24 @@ def test_skip_small_inputs_and_missing_compiler(monkeypatch):
         assert line_detail.measure_lines(image, image, device="cpu")["score"] == 1
     finally:
         review_pixels.library.cache_clear()
+
+
+@pytest.mark.parametrize("density", ["equal", "sparse", "dense"])
+def test_exact_rgba_mask(native, monkeypatch, density):
+    pixels = np.zeros((257, 259, 4), np.uint8)
+    a = Image.fromarray(pixels.copy())
+    a.info["dpi"] = (72, 72)
+    if density == "sparse":
+        for i in range(4):
+            pixels[i, i, i] = 1
+        pixels[-1, -1, 3] = 255
+    elif density == "dense":
+        pixels[:] = np.random.default_rng(12).integers(0, 256, pixels.shape, np.uint8)
+    b = Image.fromarray(pixels)
+    mask, count = review_pixels.difference(a, b)
+    monkeypatch.setattr(review_pixels, "library", lambda: None)
+    reference, expected = fit._difference(a, b)
+    assert count == expected == np.count_nonzero(pixels.any(axis=2))
+    assert mask.info == reference.info
+    assert mask.tobytes() == reference.tobytes()
+    assert mask.getbbox() == reference.getbbox()

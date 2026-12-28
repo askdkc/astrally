@@ -42,3 +42,10 @@
     (and (<= -65535 current) (<= current 65535)
          (<= -131070 delta) (<= delta 131070)
          (= (= delta 0) (= (- a x) (- b y))))))
+
+; A packed pixel includes the RGB of fully transparent pixels.
+(defun changed ((a i64) (b i64)) i64 (if (= a b) 0 255))
+
+(defthm exact-mask ((a i64) (b i64))
+  (let ((m (changed a b)))
+    (and (= (= m 0) (= a b)) (or (= m 0) (= m 255)))))

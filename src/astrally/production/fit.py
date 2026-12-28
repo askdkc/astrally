@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 import numpy as np
 from PIL import Image, ImageChops, ImageStat
 
+from astrally.direct import review_pixels
 from astrally.harness.comparison import similarity, similarity_from_moments
 from astrally.movie.project import fingerprint, read_json, sha256
 from astrally.scripts.compute import available, dispatch
@@ -102,6 +103,18 @@ def visible_similarity(art, cg, bounds):
     return total / blocks
 
 
+def _difference(art, cg):
+    if (result := review_pixels.difference(art, cg)) is not None:
+        return result
+    # RGBA.getbbox() defaults to alpha only. Count changes in any of the four channels.
+    delta = ImageChops.difference(art, cg)
+    mask = delta.getchannel(0)
+    for channel in range(1, 4):
+        mask = ImageChops.lighter(mask, delta.getchannel(channel))
+    count = sum(mask.histogram()[1:])
+    return mask.point(lambda x: 255 if x else 0), count
+
+
 def _compare(root: Path, panel: Panel, capture: Path, out: Path | None, *, device="auto") -> dict:
     art = _still(panel.image.resolve(root))
     digest = sha256(capture)
@@ -115,17 +128,12 @@ def _compare(root: Path, panel: Panel, capture: Path, out: Path | None, *, devic
         raise ValueError(f"{panel.id}: capture changed during comparison")
     if art.size != cg.size:
         raise ValueError(f"{panel.id}: registration requires equal pixel dimensions")
-    # RGBA.getbbox() defaults to alpha only. Count changes in any of the four channels.
-    delta = ImageChops.difference(art, cg)
-    mask = delta.getchannel(0)
-    for channel in range(1, 4):
-        mask = ImageChops.lighter(mask, delta.getchannel(channel))
-    count = sum(mask.histogram()[1:])
+    mask, count = _difference(art, cg)
     score = _initial_score(art, cg, device=device)
     detail = measure_lines(art, cg, device)
     if out is not None:
         out.mkdir()
-        mask.point(lambda x: 255 if x else 0).save(out / "difference.png")
+        mask.save(out / "difference.png")
         cg.putalpha(cg.getchannel("A").point(lambda x: (x + 1) // 2))
         Image.alpha_composite(art, cg).save(out / "overlay-50.png")
     return {

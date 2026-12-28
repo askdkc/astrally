@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import struct
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Literal
@@ -12,7 +13,7 @@ import numpy as np
 from PIL import Image
 from pydantic import Field
 
-from astrally.direct import sandbox
+from astrally.direct import mesh_scan, sandbox
 from astrally.direct.shot import Asset
 from astrally.harness.contracts import Unit, Vec
 from astrally.harness.runner import _mesh
@@ -20,7 +21,7 @@ from astrally.movie.project import Name, Record, fingerprint, read_json, sha256
 
 from .board import write_once
 from .overlay import _still
-from .volume import _visible, foreground
+from .volume import _triangles, _visible, foreground
 
 # Roughness, metallic, subsurface weight, toon mix. Artist starting points.
 PRESETS = {
@@ -44,6 +45,7 @@ class Light(Record):
 
 
 class Appearance(Record):
+    quad_normals: bool = False
     atlas_size: int | None = Field(default=None, ge=16, le=2048)
     shadows: dict[Name, Asset] = Field(default_factory=dict)
     reflections: dict[Name, Asset] = Field(default_factory=dict)
@@ -53,15 +55,16 @@ class Appearance(Record):
     maps: dict[Name, Asset] = Field(default_factory=dict)
 
 
-def geometry(mesh):
+def geometry(mesh, *, quad_normals=False):
+    if quad_normals:
+        return mesh_scan.quad_normals(mesh["vertices"], mesh["faces"])
     points = np.asarray(mesh["vertices"], dtype=float)
-    indices = np.array(
-        [(f[0], f[i], f[i + 1]) for f in mesh["faces"] for i in range(1, len(f) - 1)]
-    )
+    indices = _triangles(mesh["faces"])
     a, b, c = points[indices].transpose(1, 0, 2)
     normals = np.zeros_like(points)
+    areas = np.cross(b - a, c - a)
     for col in indices.T:
-        np.add.at(normals, col, np.cross(b - a, c - a))
+        np.add.at(normals, col, areas)
     normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
     return points, indices, normals
 
@@ -134,7 +137,7 @@ def optics(settings, rows):
     return np.rint(rows * 255).astype(int).tolist()
 
 
-def project(folder, mesh, points, indices, normals, view, size):
+def project(folder, mesh, points, indices, normals, view, size, *, flat=False, indexed=False):
     folder.mkdir()
     for name, template in sandbox.SOURCES.items():
         if name in ("scene.cpp", "scene.metal"):
@@ -157,7 +160,21 @@ def project(folder, mesh, points, indices, normals, view, size):
     packet[:, 4:7] = normals @ basis
     packet[:, 8:11] = linear(mesh["colors_srgb"])
     packet[:, 12:] = np.asarray(mesh["optics_rgba"]) / 255
+    if indexed and not flat and "corner_uv" not in mesh:
+        # Shared attributes may be indexed. Retain separate corners for UV
+        # seams and flat shading, and keep existing packets readable.
+        with (folder / "triangles.bin").open("xb") as output:
+            output.write(struct.pack("<8sII", b"ASTRIDX1", len(packet), len(indices)))
+            packet.tofile(output)
+            indices.astype("<u4", copy=False).tofile(output)
+        return
     stream = packet[indices]
+    if flat:
+        # Keep the editable mesh welded. Split normals only in the triangle stream.
+        a, b, c = points[indices].transpose(1, 0, 2)
+        face = np.cross(b - a, c - a)
+        face /= np.linalg.norm(face, axis=1, keepdims=True)
+        stream[:, :, 4:7] = (face @ basis)[:, None, :]
     if "corner_uv" in mesh:
         uv = np.array(mesh["corner_uv"]).reshape(-1, 3, 2)
         stream[:, :, 3] = uv[:, :, 0]
@@ -170,8 +187,10 @@ def project(folder, mesh, points, indices, normals, view, size):
 
 def build(out, name, part, subject, panels, root, pin, recipe):
     mesh = read_json(Path(part["mesh"]))
-    points, indices, normals = geometry(mesh)
     settings = subject.appearance
+    if settings.quad_normals and subject.orthogonal:
+        raise ValueError("Smooth quad normals conflict with flat orthogonal shading")
+    points, indices, normals = geometry(mesh, quad_normals=settings.quad_normals)
     if (settings.shadows or settings.reflections) and not settings.atlas_size:
         raise ValueError("Registered shadow and reflection passes require atlas_size")
     if (
@@ -203,13 +222,25 @@ def build(out, name, part, subject, panels, root, pin, recipe):
         path = stage / "surface.mesh.json"
         path.write_text(json.dumps(mesh, separators=(",", ":"), allow_nan=False))
         _mesh(path)
-        project(stage / "sandbox", mesh, points, indices, normals, subject.views[camera], size)
+        project(
+            stage / "sandbox",
+            mesh,
+            points,
+            indices,
+            normals,
+            subject.views[camera],
+            size,
+            flat=subject.orthogonal,
+            indexed=settings.quad_normals,
+        )
         report = dict(
             version="astrally.appearance/1",
             reconstruction=pin,
             subject=name,
             geometry=part["sha256"],
-            settings=settings.model_dump(),
+            settings=settings.model_dump(
+                exclude=set() if settings.quad_normals else {"quad_normals"}
+            ),
             camera=camera,
             mesh=dict(file=path.name, sha256=sha256(path)),
             unobserved=int((count == 0).sum()),
@@ -219,7 +250,7 @@ def build(out, name, part, subject, panels, root, pin, recipe):
                 material=material,
                 model=dict(
                     geometry="mesh",
-                    smooth=True,
+                    smooth=not subject.orthogonal,
                     material=name,
                     position=[0.0, 0.0, 0.0],
                     scale=[1.0, 1.0, 1.0],

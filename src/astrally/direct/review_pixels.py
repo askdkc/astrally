@@ -28,6 +28,7 @@ def library():
         indices = np.ctypeslib.ndpointer(np.int64, ndim=1, flags=flags)
         distances = np.ctypeslib.ndpointer(np.int64, ndim=1, flags=writable)
         images = [ct.c_int, ct.c_int, ct.c_char_p, ct.c_char_p]
+        lib.review_difference.argtypes = [ct.c_size_t, ct.c_char_p, ct.c_char_p, plane]
         lib.review_lines.argtypes = [*images, plane, plane, plane]
         lib.review_moments.argtypes = [*images, blocks]
         lib.review_distances.argtypes = [ct.c_int, ct.c_int, mask, ct.c_int, indices, distances]
@@ -42,6 +43,22 @@ def library():
         return lib
     except (OSError, AttributeError, RuntimeError, TimeoutExpired):
         return None
+
+
+def difference(a, b):
+    """Binary exact-difference mask and count for registered board panels."""
+    n = a.width * a.height
+    if a.mode != "RGBA" or b.mode != "RGBA" or a.size != b.size:
+        raise ValueError("Expected registered RGBA images")
+    if not MIN_PIXELS <= n <= 24_000_000 or (lib := library()) is None:
+        return None
+    mask = np.empty((a.height, a.width), np.uint8)
+    count = lib.review_difference(n, a.tobytes(), b.tobytes(), mask)
+    if count < 0:
+        raise RuntimeError("Lispect RGBA comparison failed")
+    result = Image.fromarray(mask)
+    result.info = a.info.copy()  # Preserve ImageChops metadata in difference.png.
+    return result, count
 
 
 class DeliveryQuality:
@@ -98,7 +115,8 @@ def line_filters(gray, alpha):
         or alpha.mode != "L"
         or alpha.size != gray.size
         or min(w, h) < 5
-        or not MIN_PIXELS <= w * h <= 2**31 - 1
+        # Three 5x5 rank filters dominate even a small engineering panel.
+        or not 8192 <= w * h <= 2**31 - 1
         or (lib := library()) is None
     ):
         return None

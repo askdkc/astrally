@@ -152,9 +152,47 @@ MCP では `astrally_guide` の名前に `character-3d` を指定する。
 `character-modeling` の制作計画には同じ手順が `character_3d` として含まれる。
 作業開始版、比較基準版、新しい候補版を区別し、原画と同じ構図で検査する。
 
+[0xCheshire の記事](https://x.com/0xcheshire/status/2137553177897746551)を応用し、
+全身モデルでスカートの重なりが良く、頭部専用モデルで髪の分岐が良い場合は、
+[部位移植の比較](../.agents/skills/japanimation-workflow/references/character-3d.md#compare-a-full-body-and-a-separate-head)を行う。
+生成用の上下視点は補助資料とし、左右の後ろ斜めを含む水平8方向を維持する。
+複製で毛束だけを移植し、原画の透過線と単色モデルの投影線を重ねて耳の隙間、襟足、
+裾の裏地を確認する。地色は再生成を重ねるたびに変わり得るため、承認原画に戻って測る。
+
 編み込みや結び位置を変える場合は、[VHBM の比較手順](../.agents/skills/japanimation-workflow/references/character-3d.md#style-straight-hair-with-vhbm)
 を試す。ストレートヘアの原型を保存し、複製でカットの長さ、毛束の交差順、結び位置を記録する。
 結び目を一つ動かし、毛根と対象外の毛束が動かないか、編み目の裏側で毛束が貫通しないかを調べる。
+
+#### 人物・髪・衣装・曲面の陰影
+
+滑らかな四角面だけのモデルで、対角線を替えると陰影が変わる場合は
+`board reconstruct` の対象部品の `appearance` に `"quad_normals": true` を指定する。
+`board turntable` で新規復元するときは計画の直下に同じ設定を入れると、
+色の採用に使う視線と法線の角度に反映される。既存の比較基準はそのまま残す。
+Lispect、Z3、Clang が必要。硬い稜線を共有頂点で表す部品と直角部品モードは対象外。
+[入力・照明・測定結果](research/QuadNormals.md)を参照し、輪郭と陰影を別々に比較する。
+
+#### 段差と貫通穴のある直角部品
+
+登録済みの正面・側面・上面から復元する場合は、[三面図の設定](ImageBoard.md#automatic-geometry-reconstruction)
+で対象部品に `"orthogonal": true` を指定できる。単色部品で角の丸まり、穴の奥行き、
+透明部のRGBを確認する。[実測と適用限界](research/OrthogonalHull.md)も参照。
+
+#### 品質と速度の500倍目標
+
+同じロック、端末、カメラ、解像度、照明で基準版と候補版を交互に測る。以下は改善目標で、
+記事の実績値ではない。案件の合格条件と独立審査は維持する。
+
+- 品質の代理指標は `board fit` の各パネルの RGBA 不一致画素数。基準が正なら
+  `候補 × 500 ≤ 基準` を各パネルで確認し、基準がゼロならゼロを維持する。
+  全基準がゼロなら倍率は算出しない。線幅、輪郭、接触、原画の色と目視結果も別に残す。
+- 速度は同じ検査に合格するまでの準備、修正、再読込、再検査を含む総時間の中央値で
+  `候補時間 × 500 ≤ 基準時間` を確認する。未合格や未計測なら達成を報告しない。
+- `PYTHONPATH=src python tools/benchmark_review_pixels.py --rounds 5` で
+  Lispect の差分マスク単体（`rgba_mask`）と、同じ変更をPNG入出力込みで測る
+  `panel_mask_change` を分けて確認する。これは検査処理の計測に限る。
+
+#### 人物の部分レンダーの例
 
 [vastxie の制作例](https://x.com/vastxie/status/2135561185093460075)について提供された解説をもとに、
 中国風の女性キャラクターを Blender Python で一から作った一例を整理した。

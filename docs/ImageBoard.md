@@ -472,6 +472,15 @@ this `cameras.json`.
 astrally board reconstruct board.lock.json cameras.json work/geometry
 ```
 
+For a rectilinear solid with a stepped outline or through-hole, add
+`"orthogonal": true` beside `span` in the subject above. Use only the three
+shown orientations, with square binary masks of equal dimensions (2–4096 pixels), full framing, camera targets at
+`center`, and widths equal to `span`. Supply no seed. Each axis supports
+up to 29 interior transition planes. Lispect, Z3 and Clang are required.
+Inconsistent or non-manifold intersections fail. Unseen recesses cannot
+be inferred. Leave the option off for curved objects and characters.
+See the [matched bracket measurements](research/OrthogonalHull.md).
+
 For a cast, name subjects exactly as in `cast`. Supply every required panel
 ID under its subject's `views`, including all eight full views, body study and
 four details. Additional shape views are allowed. Use at least two nonparallel
