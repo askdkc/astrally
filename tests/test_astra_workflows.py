@@ -58,6 +58,8 @@ def test_skill_links_and_all_recipes_reachable() -> None:
     [
         ("https://x.com/29meat_ai/status/2135743374787227777", "blender-loop"),
         ("Codexで裏Blenderの目視修正ループ", "blender-loop"),
+        ("character-3d", "settei"),
+        ("generated mesh", "settei"),
         ("Headless Blender", "blender-loop"),
         ("８方向の画像から3D化して360度回転", "hybrid-turntable"),
         ("img2threejs", "hybrid-turntable"),

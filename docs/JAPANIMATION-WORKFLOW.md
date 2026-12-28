@@ -203,7 +203,10 @@ astrally docs japanimation --source manaimovie
 自分が制作を担当するときも全文を読み、全14工程を実行する。
 `astrally --json docs japanimation --plan character-modeling` と
 MCPの `astrally_japanimation`（`{"plan":["character-modeling"]}`）では `character_prompt` に全文が入る。
-同じ応答の `character_pack` で不足や矛盾への対処を確認し、`template` に人物ごとの記録を残す。
+同じ応答の `character_3d` には [Blenderでの造形と修正](../.agents/skills/japanimation-workflow/references/character-3d.md)
+の手順が入る。既存モデルの調整・生成メッシュの検査・換装だけなら
+`astrally docs japanimation --plan character-3d` で全14工程の指示を含めずに取得できる。
+`character_pack` で不足や矛盾への対処を確認し、`template` に人物ごとの記録を残す。
 表示が途中で切れたら `astrally_guide` の `character-pack` と `character-sheet-01` から
 `character-sheet-08` を個別に開く。設定指示書だけが必要な場合は `--plan model-sheet` を使う。
 

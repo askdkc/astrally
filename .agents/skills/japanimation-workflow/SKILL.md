@@ -77,6 +77,9 @@ of character holds, then verify the composite at the approved delivery fps.
 
 ## Anime character modeling basics
 
+Pass [Character 3D](references/character-3d.md) as `character_3d` with a build.
+Use `--plan character-3d` for focused fitting, generated mesh cleanup or outfit changes.
+
 Use one [character reference pack](references/character-pack.md) per person and revision,
 including for standalone settei and repairs. Read it through MCP with
 `astrally_guide` name `character-pack`. For a single worksheet section use

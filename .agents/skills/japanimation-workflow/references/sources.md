@@ -554,3 +554,12 @@ s71 はローカルのFirecrawlでFxTwitter経由の投稿と記事本文を確�
 
 - 該当箇所　references/deformation.md の Check deformation across the body と references/motion-data.md の Extract useful evidence
 - 記録　変形後の断面と面の伸びを別々に調べる。支持面の移動と回転を除いた座標で、同じ接触点の移動を区間ごとに測る。
+
+## 人物の造形と修正
+
+### s74
+
+**[CheshireMew　character-3d](https://github.com/CheshireMew/character-3d/blob/1a6adc0dd15ea0dd869eaad578acd5a4ab03dd9b/SKILL.md)**
+
+- 該当箇所　制作或修改模型、新角色按这个顺序推进
+- 記録　編集する版と比較する版を分ける。生成モデルの汚れと形状を別々に検査し、衣装を替えても素体と肌を保つ。

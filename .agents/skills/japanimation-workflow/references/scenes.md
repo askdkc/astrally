@@ -15,11 +15,11 @@
 
 **アニメキャラクターの3Dモデリング基礎**
 
-- 検索　アニメキャラクター生成 アニメキャラ生成 フル3Dアバター VTuber 設定指示書 キャラクター設定 キャラ資料パック キャラ作り キャラクター作り キャラデザ 設定資料 キャラ設定 頭部8方向 表情集 全身8方向 8方向 斜め後ろ 3Dキャラクター 3Dモデリング 人物モデリング ターンアラウンド キャラモデリング modeling modelling turnaround settei anime-character character-reference character-making character-creation character-design character-pack character-sheet reference-pack head-studies
+- 検索　character-3d アニメキャラクター生成 アニメキャラ生成 フル3Dアバター VTuber 設定指示書 キャラクター設定 キャラ資料パック キャラ作り キャラクター作り キャラデザ 設定資料 キャラ設定 頭部8方向 表情集 全身8方向 8方向 斜め後ろ 3Dキャラクター 3Dモデリング 人物モデリング ターンアラウンド キャラモデリング modeling modelling turnaround settei anime-character character-reference character-making character-creation character-design character-pack character-sheet reference-pack head-studies
 - 作画　人物ごとに正面・斜め前のマスターを審査し、全身8方向と素体・髪・目・鼻・口の計13枚以上に、頭部8方向と表情12種以上を含む資料を添える。全8シートのうち01〜06を制作モデルの着手前に確定する。正面一覧や映像の抜粋は観察用に分ける。
 - 撮影　制作AIに人物ID、プロジェクトのルート、原画と承認状況、作業指示全文（character_prompt）を渡し、全14工程を実行させる。設定画の独立審査後に、全身の比率、頭の断面、瞳と横顔、髪、衣装と質感の順で立体を確認する。全方向の照合を経て骨と表情を作り、リグ承認後に振り向きを試す。
 - 再検査　C++から再生成したGLBを開き直し、全方向で顔の同一性、毛束の裏、衣装の左右差、足裏と床を再確認する。初期照合は各画像90%以上、最終照合は全画像でRGBA差分0画素。目視と承認を別に記録する。成果物と検証記録はプロジェクトの3d_dataに人物別・版別に保存する。
-- 技法　[model-sheet](techniques.md#model-sheet) [head-sections](techniques.md#head-sections) [eye-profile](techniques.md#eye-profile) [hair-sections](techniques.md#hair-sections) [costume-light](techniques.md#costume-light) [character-rig](techniques.md#character-rig) [turn-test](techniques.md#turn-test)
+- 技法　[model-sheet](techniques.md#model-sheet) [character-3d](techniques.md#character-3d) [head-sections](techniques.md#head-sections) [eye-profile](techniques.md#eye-profile) [hair-sections](techniques.md#hair-sections) [costume-light](techniques.md#costume-light) [character-rig](techniques.md#character-rig) [turn-test](techniques.md#turn-test)
 
 ### face-library
 

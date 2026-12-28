@@ -77,6 +77,7 @@ def test_character_modeling_starts_with_the_complete_sheet_and_follows_the_video
     ]
     assert list(sheet["techniques"]) == [
         "model-sheet",
+        "character-3d",
         "head-sections",
         "eye-profile",
         "hair-sections",
@@ -87,7 +88,9 @@ def test_character_modeling_starts_with_the_complete_sheet_and_follows_the_video
     assert sheet["sources"]["s70"]["url"] == "https://x.com/manaimovie/status/2132791365281120381"
     source = cli("--source", "manaimovie")
     assert source.returncode == 0, source.stderr
-    assert json.loads(source.stdout)["techniques"] == sheet["techniques"]
+    assert json.loads(source.stdout)["techniques"] == {
+        key: value for key, value in sheet["techniques"].items() if key != "character-3d"
+    }
     for cue in ("設定指示書", "全身８方向", "3D modeling", "アニメキャラクター生成", "VTuber"):
         assert "character-modeling" in search(FOLDER, cue)["scenes"]
 
@@ -99,6 +102,20 @@ def test_character_pack_discovery(query):
     hits = search(FOLDER, query)
     assert "model-sheet" in hits["techniques"]
     assert "character-modeling" in hits["scenes"]
+
+
+def test_character_3d_is_available_separately_and_in_builds():
+    focused = json.loads(cli("--plan", "character-3d").stdout)
+    guide = (FOLDER / "character-3d.md").read_text(encoding="utf-8")
+    assert focused["character_3d"] == guide
+    assert "character_prompt" not in focused and "カット作業票" not in focused["template"]
+    assert list(focused["techniques"]) == ["character-3d"]
+    assert "character-3d" in search(FOLDER, "generated mesh")["techniques"]
+    evidence = json.loads(cli("--source", "CheshireMew").stdout)
+    assert evidence["sources"] == focused["sources"]
+    assert evidence["scenes"]["character-modeling"]["match"] == "character-3d"
+    _, build = lookup(FOLDER, ids=["character-modeling"])
+    assert build["character_3d"] == guide
 
 
 def test_character_pack_scope_and_mixed_plans():
@@ -147,6 +164,7 @@ def test_character_generation_hands_off_the_full_prompt_once():
         text=True,
         timeout=20,
     )
+    assert output.count((FOLDER / "character-3d.md").read_text()) == 1
     assert output.count(prompt) == 1
     assert output.index("カット作業票") < output.index(prompt)
 

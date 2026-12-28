@@ -72,6 +72,7 @@ def dispatch(args: argparse.Namespace) -> int:
             folder = production_root() / japanimation.REFERENCES
             payload["character_pack"] = japanimation.character_pack(folder)
             payload["character_sheet"] = japanimation.character_sheet(folder)
+            payload["character_3d"] = japanimation.character_3d(folder)
             payload["character_prompt"] = japanimation.character_prompt(folder)
         # Only the user-supplied argv is executable. Task and skill text are UTF-8 data.
         data = (json.dumps(payload, ensure_ascii=False) + "\n").encode()

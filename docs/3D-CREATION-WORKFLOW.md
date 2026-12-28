@@ -145,6 +145,13 @@ astrally blender --blend shot-r03.blend --sequence take-r03 --resume
 
 ### 人物の比較と部分レンダー
 
+人物の新規造形・既存モデルの修正・生成メッシュの検査には
+[Character 3D](../.agents/skills/japanimation-workflow/references/character-3d.md) を使う。
+`astrally docs japanimation --plan character-3d` で部位別の比較手順を確認できる。
+MCP では `astrally_guide` の名前に `character-3d` を指定する。
+`character-modeling` の制作計画には同じ手順が `character_3d` として含まれる。
+作業開始版、比較基準版、新しい候補版を区別し、原画と同じ構図で検査する。
+
 [vastxie の制作例](https://x.com/vastxie/status/2135561185093460075)について提供された解説をもとに、
 中国風の女性キャラクターを Blender Python で一から作った一例を整理した。
 既存モデルを使わなかったこと、毛の本数、照明の強さ、計測値はこの作例の条件に限る。

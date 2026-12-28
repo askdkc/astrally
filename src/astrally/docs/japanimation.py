@@ -12,7 +12,7 @@ from pathlib import Path
 from astrally.docs.astra import matches_cue
 
 REFERENCES = Path(".agents/skills/japanimation-workflow/references")
-CHARACTER_PLANS = {"character-modeling", "model-sheet", "face-library"}
+CHARACTER_PLANS = {"character-3d", "character-modeling", "model-sheet", "face-library"}
 SHEET_GUIDES = {f"character-sheet-{i:02}": f"{i:02}" for i in range(1, 9)}
 FIELDS = {
     "scenes": ("検索", "作画", "撮影", "再検査", "技法"),
@@ -197,13 +197,21 @@ def character_sheet(folder: Path, number: str | None = None) -> str:
 
 
 def character_pack(folder: Path) -> str:
-    path = folder / "character-pack.md"
+    return _character_guide(folder, "character-pack.md")
+
+
+def character_3d(folder: Path) -> str:
+    return _character_guide(folder, "character-3d.md")
+
+
+def _character_guide(folder: Path, filename: str) -> str:
+    path = folder / filename
     if path.resolve() != path.absolute():
-        raise ValueError(f"Linked character pack: {path}")
-    pack = path.read_text(encoding="utf-8")
-    if not pack.strip():
-        raise ValueError("Empty character pack guide")
-    return pack
+        raise ValueError(f"Linked character guide: {path}")
+    guide = path.read_text(encoding="utf-8")
+    if not guide.strip():
+        raise ValueError(f"Empty character guide: {path}")
+    return guide
 
 
 def plan_template(folder: Path, ids: list[str]) -> str:
@@ -267,6 +275,8 @@ def lookup(
 
             documents["character_pack"] = character_pack(folder)
             documents["anime_3d_shortcuts"] = anime_3d_shortcuts()
+        if "character-3d" in cards["techniques"]:
+            documents["character_3d"] = character_3d(folder)
         selected_prompts = shot_prompts(folder, list(cards["scenes"]))
         if selected_prompts:
             documents["shot_prompts"] = selected_prompts
@@ -310,6 +320,8 @@ def show(args: argparse.Namespace) -> int:
                 print(documents["template"], end="\n\n")
             if "character_pack" in documents:
                 print(documents["character_pack"], end="\n\n")
+            if "character_3d" in documents:
+                print(documents["character_3d"], end="\n")
             print(render(cards))
             found_prompts = documents.get("shot_prompts")
             if isinstance(found_prompts, dict):

@@ -88,6 +88,9 @@ Use `astrally_japanimation` with `{"plan":["model-sheet"]}` for a worksheet or
 `{"plan":["character-modeling"]}` for a build. Without MCP, run
 `astrally docs japanimation --plan model-sheet` or use the matching build plan.
 Pass the pack, worksheet, original brief and approval state to the maker.
+Include [Character 3D](.agents/skills/japanimation-workflow/references/character-3d.md)
+for builds and revisions. Use `--plan character-3d` for focused Blender fitting,
+generated mesh cleanup or outfit changes.
 Use `astrally agent run --japanimation-character` for the full build handoff.
 
 Keep observed, inferred, missing and rejected material separate. A front-only

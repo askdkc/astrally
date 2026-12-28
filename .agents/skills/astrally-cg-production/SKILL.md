@@ -84,6 +84,10 @@ or a remaining defect blocks completion even when scores pass.
 
 ## Mandatory character reconstruction loop
 
+Apply [Character 3D](../japanimation-workflow/references/character-3d.md) to new
+builds, imported meshes and revisions. Separate the editable start file from
+the comparison baseline and inspect the assembled result after each part trial.
+
 Before modeling, set up the [character comparison](../../../docs/3D-CREATION-WORKFLOW.md#人物の比較と部分レンダー)
 from the 3d-creation guide. Check orbit angles frame by frame. Compare art
 and CG side by side at the same pose, projection, crop, dimensions and pixel

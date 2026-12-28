@@ -87,7 +87,7 @@ def guide_lookup(root: Path, name: str, query: str) -> str:
     paths["face-creation"] = root / "docs/FaceCreation.md"
     paths["face-avatar"] = root / "docs/FaceAvatar.md"
     paths["vfx"] = paths["astrally-cg-production"].parent / "references/vfx.md"
-    for guide in ("character-pack", "character-modeling", "character-prompt", "face-library"):
+    for guide in ("character-3d", "character-pack", "character-modeling", "character-prompt", "face-library"):
         paths[guide] = root / japanimation.REFERENCES / f"{guide}.md"
     paths.update({key: root / "docs" / file for key, file in PROMPTS.items()})
     paths.update(instructions=root / "AGENTS.md", soul=root / "SOUL.md")
@@ -705,7 +705,8 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
 
         For character making, use plan=["model-sheet"] for the eight-sheet reference pack,
         ["face-library"] for head diagnostics or ["character-modeling"] for a build.
-        Give the maker anime_3d_shortcuts, character_pack, template and the full character_prompt.
+        Use ["character-3d"] for Blender fitting and cleanup without the full build prompt.
+        Pass character_3d with the pack, worksheet, shortcuts and any full character_prompt.
         Use astrally_guide names character-sheet-01 through character-sheet-08 for one section.
         For walk/run recreation use plan=["gait"] and astrally_gait_reference.
         """
