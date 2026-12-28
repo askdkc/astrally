@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -142,13 +144,24 @@ def prove(stage, prior, limits, scores, lost, reviewed):
 
 def files(folder):
     result = {}
-    for p in sorted(folder.rglob("*")):
-        if p.is_symlink() or (not p.is_dir() and not p.is_file()):
-            raise ValueError("Linked or non-regular revision file")
-        if p.is_file():
-            if p.stat().st_nlink != 1:
-                raise ValueError("Shared revision file")
-            result[str(p.relative_to(folder))] = sha256(p)
+
+    def visit(directory, prefix):
+        with os.scandir(directory) as entries:
+            for entry in sorted(entries, key=lambda item: item.name):
+                info = entry.stat(follow_symlinks=False)
+                name = prefix + entry.name
+                if stat.S_ISDIR(info.st_mode):
+                    visit(entry.path, name + "/")
+                elif not stat.S_ISREG(info.st_mode):
+                    raise ValueError("Linked or non-regular revision file")
+                elif info.st_nlink != 1:
+                    raise ValueError("Shared revision file")
+                else:
+                    result[name] = sha256(Path(entry.path))
+
+    if folder.is_symlink() or not folder.is_dir():
+        raise ValueError("Missing or linked revision")
+    visit(folder, "")
     if folder.is_symlink() or not result or not any((folder / k).stat().st_size for k in result):
         raise ValueError("Missing or empty revision")
     return result

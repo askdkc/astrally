@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import math
 import struct
 import time
@@ -41,15 +42,26 @@ class Asset(Record):
         )
         return self
 
-    def resolve(self, root: Path) -> Path:
+    def _local_path(self, root: Path) -> Path:
         path = root / self.file
         check(
             not path.is_symlink() and path.resolve().is_relative_to(root.resolve()),
             "asset escapes recipe directory",
         )
+        check(path.is_file(), f"stale or missing input: {self.file}")
+        return path
+
+    def read_verified(self, root: Path) -> bytes:
+        path = self._local_path(root)
+        raw = path.read_bytes()
         check(
-            path.is_file() and sha256(path) == self.sha256, f"stale or missing input: {self.file}"
+            hashlib.sha256(raw).hexdigest() == self.sha256, f"stale or missing input: {self.file}"
         )
+        return raw
+
+    def resolve(self, root: Path) -> Path:
+        path = self._local_path(root)
+        check(sha256(path) == self.sha256, f"stale or missing input: {self.file}")
         return path
 
 

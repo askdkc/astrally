@@ -22,6 +22,32 @@ against the same source and its universal theorems before dispatch. Only bounded
 integers enter these calls. An unrecognized result, unavailable verifier or changed
 program blocks the job. No MCP tool can submit Lisp or choose the policy file.
 
+### Workflow performance checks
+
+The evaluator runs the pinned function definitions. Before dispatch the verifier
+checks the complete policy and the decision. For generated programs with four
+or more independent theorems, it checks the original unit with
+`lispect --json check -` before running up to four concurrent
+`lispect --json verify -` processes. Each batch must return the expected
+theorem and obligation counts. Receipts retain the full program digest.
+No proof or input file hash is reused between decisions.
+
+To compare two trusted source trees, use the same interpreter and installed
+tools for both runs. Set `BASE` to the previous checkout. Run from the updated
+checkout with unchanged bundled guides.
+
+```sh
+PYTHONPATH="$BASE/src" .venv/bin/python tools/benchmark_workflow.py > before.json
+PYTHONPATH="$PWD/src" .venv/bin/python tools/benchmark_workflow.py --baseline before.json
+```
+
+The benchmark checks output digests and compares five warm timing samples per
+case using the median per operation. Lispect proves the seven numeric comparisons.
+Machine load affects timings. The transition includes policy verification, so
+these measurements overlap. They do not measure rendering or whole-film latency.
+Supervision binds its Python implementation to each running contract. Keep the
+original checkout for resuming existing histories.
+
 ### Host setup
 
 On macOS, run `astrally init` inside a dedicated production directory, or

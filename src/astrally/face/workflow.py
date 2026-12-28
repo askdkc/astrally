@@ -32,10 +32,8 @@ def preflight(root, humanoit):
 
 
 def messages(payload):
-    return {
-        role: f"astrally.face-creation/1 {role} {fingerprint(payload)}"
-        for role in roles(payload["phase"])
-    }
+    digest = fingerprint(payload)
+    return {role: f"astrally.face-creation/1 {role} {digest}" for role in roles(payload["phase"])}
 
 
 def pin(root, name, pins):

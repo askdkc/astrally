@@ -17,8 +17,9 @@ Sha = Annotated[str, StringConstraints(pattern="^[a-f0-9]{64}$")]
 
 def sha256(path: Path) -> str:
     digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
+    # Read directly into each hash block without a second buffered stream.
+    with path.open("rb", buffering=0) as stream:
+        while block := stream.read(256 * 1024):
             digest.update(block)
     return digest.hexdigest()
 

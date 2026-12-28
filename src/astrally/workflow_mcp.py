@@ -6,6 +6,7 @@ import argparse
 import asyncio
 import base64
 import hashlib
+import io
 import sys
 from pathlib import Path
 from typing import Annotated
@@ -163,11 +164,8 @@ def create_server(job: Job):
             if panel not in panels:
                 raise ValueError("Unknown board panel")
             asset = panels[panel].image
-            path = asset.resolve(job.lock.parent)
-            raw = path.read_bytes()
-            if hashlib.sha256(raw).hexdigest() != asset.sha256:
-                raise ValueError("Panel changed during inspection")
-            with Image.open(path) as image:
+            raw = asset.read_verified(job.lock.parent)
+            with Image.open(io.BytesIO(raw)) as image:
                 item = ImageContent(
                     type="image",
                     mimeType=Image.MIME[image.format],

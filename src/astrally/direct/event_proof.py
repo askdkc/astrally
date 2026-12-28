@@ -4,6 +4,8 @@ import json
 import subprocess
 from fractions import Fraction
 
+from astrally.scripts.cel_law import verify_batches
+
 # Keep the size of Lispect's short-circuit expressions bounded.
 BLOCK = 64
 
@@ -108,6 +110,14 @@ def theorems(contract, coverage=None):
 
 
 def prove(program, count, executable):
+    def verify(batch, size):
+        _verify(batch, size, executable)
+
+    verify_batches(program, count, executable, "event plan", verify, timeout=120)
+    return dict(status="proved", theorems=count, obligations=2 * count + program.count("(/ "))
+
+
+def _verify(program, count, executable):
     result = subprocess.run(
         [executable, "--json", "verify", "-"],
         input=program,
@@ -132,4 +142,3 @@ def prove(program, count, executable):
         or evidence["obligations"] != expected
     ):
         raise ValueError("Incomplete Lispect proof evidence")
-    return dict(status="proved", theorems=count, obligations=evidence["obligations"])

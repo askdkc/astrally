@@ -105,7 +105,8 @@ def authority(plan):
 
 
 def messages(payload):
-    return {r: f"astrally.master-approval/1 {r} {fingerprint(payload)}" for r in sorted(ROLES)}
+    digest = fingerprint(payload)
+    return {r: f"astrally.master-approval/1 {r} {digest}" for r in sorted(ROLES)}
 
 
 def _verify(source, count):

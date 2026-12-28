@@ -31,9 +31,14 @@ def production_root() -> Path:
 
 def skill_paths(root: Path) -> dict[str, Path]:
     names = Path(__file__).with_name("skills.txt").read_text(encoding="utf-8").splitlines()
-    skills = {name: root / ".agents" / "skills" / name / "SKILL.md" for name in names}
+    folder = root / ".agents" / "skills"
+    if folder.resolve() != folder:
+        raise FileNotFoundError(f"Missing or linked production skill directory: {folder}")
+    if any(not name or name in {".", ".."} or Path(name).name != name for name in names):
+        raise ValueError("Invalid production skill name")
+    skills = {name: folder / name / "SKILL.md" for name in names}
     for path in skills.values():
-        if not path.is_file() or path.resolve() != path:
+        if path.parent.is_symlink() or path.is_symlink() or not path.is_file():
             raise FileNotFoundError(f"Missing or linked production skill: {path}")
     return skills
 

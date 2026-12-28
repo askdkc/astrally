@@ -51,8 +51,11 @@ def evaluate(function, *args, claims="true"):
         raise ValueError("Missing Lispect")
     law = source()
     expr = f"({function} {' '.join(map(str, args))})"
+    # eval also runs defthm forms. Only evaluate the pinned definitions here.
+    # The complete policy and the actual decision are proved together below.
+    definitions = law.partition("(defthm ")[0]
     result = subprocess.run(
-        [compiler, "eval", law + "\n" + expr],
+        [compiler, "eval", definitions + "\n" + expr],
         env={"PATH": path},
         cwd=Path(compiler).parent,
         text=True,

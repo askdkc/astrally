@@ -215,9 +215,9 @@ def authorities(root: Path, plan: Intent, digest: str) -> Trust:
 
 
 def _messages(payload: dict) -> dict[str, str]:
+    digest = fingerprint(payload)
     return {
-        role: f"astrally.production/1 {role} {fingerprint(payload)}"
-        for role in SIGNERS[payload["stage"] - 1]
+        role: f"astrally.production/1 {role} {digest}" for role in SIGNERS[payload["stage"] - 1]
     }
 
 

@@ -18,8 +18,14 @@ Catalog = dict[str, Card]
 
 def read_cards(path: Path) -> Catalog:
     """Read the same Markdown that agents can use without the CLI."""
+    text = path.read_text(encoding="utf-8")
+    return {key: card.copy() for key, card in _parse_cards(path, text).items()}
+
+
+@lru_cache(maxsize=2)
+def _parse_cards(path: Path, text: str) -> Catalog:
     cards: Catalog = {}
-    for block in path.read_text(encoding="utf-8").split("\n## ")[1:]:
+    for block in text.split("\n## ")[1:]:
         key, _, body = block.partition("\n")
         if not re.fullmatch("[a-z][a-z0-9-]*", key) or key in cards:
             raise ValueError(f"Invalid or repeated workflow ID: {key}")
@@ -49,8 +55,13 @@ def matches_cue(cue: str, text: str) -> bool:
         return term in text
     if "-" not in term and "." not in term and term not in text:
         return False
+    return _cue_pattern(term).search(text) is not None
+
+
+@lru_cache(maxsize=512)
+def _cue_pattern(term: str) -> re.Pattern:
     pattern = r"[-.\s]*".join(re.escape(word) for word in re.split(r"[-.]", term))
-    return re.search(rf"(?<![a-z0-9_]){pattern}(?![a-z0-9_])", text) is not None
+    return re.compile(rf"(?<![a-z0-9_]){pattern}(?![a-z0-9_])")
 
 
 @lru_cache(maxsize=64)
