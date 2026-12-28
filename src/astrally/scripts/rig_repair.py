@@ -136,7 +136,7 @@ def garment(tree, points, faces, clearance, propose):
         if (Vector(point) - near).dot(normal) < 0:
             inside.append(i)
             corrections.append(np.array(near) - point + np.array(normal) * clearance)
-    if inside:
+    if inside and propose is not None:
         propose(inside, corrections)
     return dict(inside=inside, intersections=hits, self_hits=self_hits(cloth, faces))
 
@@ -148,6 +148,8 @@ def proposal(cfg, changes, frame, samples, name):
         if name != cfg["body"]:
             mask = indices(cfg["garment_masks"][name], len(samples[name][0]))
             require(set(ids) <= set(mask), "Garment correction outside mask")
+        locked = cfg.get("protected_vertices", {}).get(name, [])
+        require(not set(ids).intersection(locked), "Protected vertex in correction")
         patch = changes.setdefault((name, frame), {})
         for i, d in zip(ids, delta, strict=True):
             require(i not in patch, "Overlapping edits")
@@ -155,6 +157,13 @@ def proposal(cfg, changes, frame, samples, name):
             patch[int(i)] = d
 
     return add
+
+
+def sample_times(cfg):
+    # Binary fractions preserve the frame key across Blender and JSON.
+    steps = cfg.get("substeps", 1)
+    for tick in range(cfg["start"] * steps, cfg["end"] * steps + 1):
+        yield tick // steps if tick % steps == 0 else tick / steps
 
 
 def scan(cfg):
@@ -171,8 +180,11 @@ def scan(cfg):
     rig = skin[0].object
     require(rig and rig.type == "ARMATURE", "Body requires an armature")
     anchors, records, changes = {}, {}, {}
-    for frame in range(cfg["start"], cfg["end"] + 1):
-        scene.frame_set(frame)
+    for name, ids in cfg.get("protected_vertices", {}).items():
+        require(name in objects, "Unknown protected mesh")
+        indices(ids, len(objects[name].data.vertices))
+    for frame in sample_times(cfg):
+        scene.frame_set(int(frame // 1), subframe=frame % 1)
         graph = bpy.context.evaluated_depsgraph_get()
         samples = {n: sample(o, graph) for n, o in objects.items()}
         points, faces, _ = samples[body]
@@ -195,17 +207,24 @@ def scan(cfg):
             goal = np.asarray(target["world_m"])
             require(goal.shape == (len(ids), 3), "Invalid self target")
             move(ids, goal - points[ids])
+        # Keep the audit on the original surface. Solve cloth against the proposed
+        # post-skin body, including new penetrations caused by volume recovery.
+        patch = changes.get((body, frame))
+        target_tree = tree
+        if patch and cfg["garments"]:
+            target = points.copy()
+            target[list(patch)] += list(patch.values())
+            target_tree = surface(target, faces)
         for name in cfg["garments"]:
-            row["garments"][name] = garment(
-                tree,
-                *samples[name][:2],
-                cfg["clearance_mm"] / 1000,
-                proposal(cfg, changes, frame, samples, name),
-            )
+            args = (*samples[name][:2], cfg["clearance_mm"] / 1000)
+            move_cloth = proposal(cfg, changes, frame, samples, name)
+            row["garments"][name] = garment(tree, *args, None if patch else move_cloth)
+            if patch:
+                garment(target_tree, *args, move_cloth)
     return records, changes
 
 
-def install(name, corrections, records):
+def install(name, corrections, records, steps):
     obj = bpy.context.scene.objects[name]
     require(
         not obj.library and not obj.data.library and obj.data.users == 1,
@@ -218,6 +237,8 @@ def install(name, corrections, records):
         )
     node, link = group.nodes.new, group.links.new
     geometry = node("NodeGroupInput").outputs[0]
+    time = node("GeometryNodeInputSceneTime")
+    time.location = (-1200, 0)
     for frame, patch in corrections:
         points, _, linear = records[frame][1][name]
         offsets = np.zeros(points.shape, np.float32)
@@ -228,11 +249,24 @@ def install(name, corrections, records):
         read.data_type = "FLOAT_VECTOR"
         read.inputs["Name"].default_value = attr.name
         read.location = (-600, -100 * len(group.nodes))
-        weight = node("ShaderNodeValue").outputs[0]
-        weight.node.location = read.location + Vector((0, -180))
-        for t, value in ((frame - 1, 0), (frame, 1), (frame + 1, 0)):
-            weight.default_value = value
-            weight.keyframe_insert(data_path="default_value", frame=t)
+        # Linear hat basis. Zero at both adjacent samples and everywhere beyond.
+        difference = node("ShaderNodeMath")
+        difference.operation = "SUBTRACT"
+        difference.inputs[1].default_value = frame
+        difference.location = read.location + Vector((-420, -180))
+        link(time.outputs["Frame"], difference.inputs[0])
+        distance = node("ShaderNodeMath")
+        distance.operation = "ABSOLUTE"
+        distance.location = difference.location + Vector((200, 0))
+        link(difference.outputs[0], distance.inputs[0])
+        hat = node("ShaderNodeMath")
+        hat.operation = "MULTIPLY_ADD"
+        hat.use_clamp = True
+        hat.inputs[1].default_value = -steps
+        hat.inputs[2].default_value = 1
+        hat.location = read.location + Vector((0, -180))
+        link(distance.outputs[0], hat.inputs[0])
+        weight = hat.outputs[0]
         scale = node("ShaderNodeVectorMath")
         scale.location = read.location + Vector((210, 0))
         scale.operation = "SCALE"
@@ -252,6 +286,8 @@ def install(name, corrections, records):
 def verify(cfg, before, after, changes):
     protected = 0.0
     worst_strain = 0.0
+    worst_step = 0.0
+    previous = {}
     for frame, (row, samples, pose) in before.items():
         new, current, bones = after[frame]
         require(np.allclose(pose, bones, atol=1e-6, rtol=0), "Pose drift")
@@ -271,7 +307,10 @@ def verify(cfg, before, after, changes):
             require(abs(1 - ratio) <= abs(1 - joint["ratio"]) + 1e-5, "Volume regression")
         if (cfg["body"], frame) in changes:
             if cfg.get("self_targets", {}).get(str(frame)):
-                require(len(new["self_hits"]) < len(row["self_hits"]), "Self repair failed")
+                faces = samples[cfg["body"]][1]
+                remaining = {int(v) for pair in new["self_hits"] for f in pair for v in faces[f]}
+                for target in cfg["self_targets"][str(frame)]:
+                    require(remaining.isdisjoint(target["vertices"]), "Self repair failed")
             for contact in new["contacts"].values():
                 require(
                     max(contact["xy_mm"] + list(map(abs, contact["height_mm"])))
@@ -286,6 +325,11 @@ def verify(cfg, before, after, changes):
             q, triangles, _ = current[name]
             require(np.array_equal(faces, triangles), "Topology changed")
             delta = q - p
+            if name in previous:
+                step = np.linalg.norm(delta - previous[name], axis=1).max() * 1000
+                worst_step = max(worst_step, float(step))
+                require(worst_step <= cfg.get("max_step_mm", np.inf), "Correction step too large")
+            previous[name] = delta.copy()
             patch = changes.get((name, frame), {})
             if patch:
                 ids = list(patch)
@@ -308,7 +352,7 @@ def verify(cfg, before, after, changes):
                 require(np.all(np.sum(a[changed] * b[changed], axis=1) > 0), "Face flipped")
             protected = max(protected, float(np.linalg.norm(delta, axis=1).max() * 1000))
     require(protected <= 0.001, "Protected vertices moved")
-    return protected, worst_strain
+    return protected, worst_strain, worst_step
 
 
 def validate(cfg):
@@ -317,21 +361,34 @@ def validate(cfg):
         type(cfg["apply"]) is bool and type(start) is type(end) is int and start <= end,
         "Invalid sample interval",
     )
+    steps = cfg.get("substeps", 1)
+    require(type(steps) is int and steps in (1, 2, 4, 8, 16), "Invalid substeps")
+    if "max_step_mm" in cfg:
+        require(0 < cfg["max_step_mm"] < np.inf, "Invalid correction step")
     require(0 < cfg["max_edge_strain"] < 1, "Invalid edge strain limit")
     for key in ("max_mm", "tolerance_mm", "clearance_mm"):
         require(0 < cfg[key] < float("inf"), key)
-    require(all(start <= t <= end for t in cfg["protected"]), "Invalid protected frame")
+
+    def on_grid(t):
+        return type(t) in (int, float) and start <= t <= end and (float(t) * steps).is_integer()
+
+    require(all(on_grid(t) for t in cfg["protected"]), "Invalid protected frame")
     for patch in cfg["contacts"]:
         require(
             start <= patch["start"] < patch["end"] <= end + 1
-            and all(type(patch[key]) is int for key in ("start", "end")),
+            and on_grid(patch["start"])
+            and (on_grid(patch["end"]) or patch["end"] == end + 1),
             "Invalid contact interval",
         )
     for joint in cfg["joints"]:
         require(0 < joint["min_ratio"] <= 1 and joint["reference_mm3"], "Invalid reference")
     for table in [cfg.get("self_targets", {}), *(j["reference_mm3"] for j in cfg["joints"])]:
         require(
-            all(str(int(t)) == t and start <= int(t) <= end for t in table), "Invalid target frame"
+            all(
+                on_grid(float(t)) and str(int(float(t)) if float(t).is_integer() else float(t)) == t
+                for t in table
+            ),
+            "Invalid target frame",
         )
 
 
@@ -367,7 +424,8 @@ def run(source, plan, out):
     original_frame = scene.frame_current, scene.frame_subframe
     before, changes = scan(cfg)
     report = dict(
-        scope="integer frames, active evaluated pose, listed meshes only",
+        scope="sampled frames, active evaluated pose, listed meshes only",
+        substeps=cfg.get("substeps", 1),
         untested_meshes=sorted(
             o.name
             for o in scene.objects
@@ -387,15 +445,20 @@ def run(source, plan, out):
         path = Path(tmp) / "candidate.blend"
         if changes:
             for name in sorted({n for n, t in changes}):
-                install(name, [(t, d) for (n, t), d in changes.items() if n == name], before)
+                install(
+                    name,
+                    [(t, d) for (n, t), d in changes.items() if n == name],
+                    before,
+                    report["substeps"],
+                )
             scene.frame_set(original_frame[0], subframe=original_frame[1])
             bpy.ops.wm.save_as_mainfile(filepath=str(path), copy=True, relative_remap=False)
             bpy.ops.wm.open_mainfile(filepath=str(path), load_ui=False, use_scripts=False)
             after, _ = scan(dict(cfg, apply=False, self_targets={}))
             report.update(after={t: r[0] for t, r in after.items()}, status="blocked")
             try:
-                report["protected_max_mm"], report["max_edge_strain"] = verify(
-                    cfg, before, after, changes
+                report["protected_max_mm"], report["max_edge_strain"], report["max_step_mm"] = (
+                    verify(cfg, before, after, changes)
                 )
             except ValueError as exc:
                 report["reason"] = str(exc)

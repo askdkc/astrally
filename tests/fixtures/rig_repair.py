@@ -126,3 +126,64 @@ for stage in ["before", "after"]:
     assert bool(row["garments"]["Cloth"]["inside"]) == (stage == "before")
 assert report["before"]["1"] == report["after"]["1"]
 assert report["before"]["3"] == report["after"]["3"]
+
+# The cloth starts clear. Expanding the lower cage at a fractional time would
+# push its bottom face through vertex 0 without a second surface query.
+bpy.ops.wm.open_mainfile(filepath=str(source), load_ui=False, use_scripts=False)
+cloth = bpy.data.objects["Cloth"]
+for v, co in zip(
+    cloth.data.vertices,
+    [(-0.9, -0.8, -1.0003), (-0.7, -0.8, -1.003), (-0.9, -0.6, -1.003)],
+    strict=True,
+):
+    v.co = co
+cloth.data.update()
+source = out / "coupled.blend"
+bpy.ops.wm.save_as_mainfile(filepath=str(source), copy=True)
+cfg.update(
+    sha256=hashlib.sha256(source.read_bytes()).hexdigest(),
+    substeps=2,
+    protected=[1, 2, 3],
+    protected_vertices={"Cloth": [1, 2]},
+    joints=[
+        dict(
+            vertices=[0, 1, 3, 4],
+            cells=[[0, 1, 2, 3]],
+            min_ratio=0.999,
+            reference_mm3={"1.5": 8e9 / 6 * 1.001**3},
+        )
+    ],
+    self_targets={},
+)
+plan = out / "coupled.json"
+plan.write_text(json.dumps(cfg))
+# The top face moves into the crossing triangle. Keep this as a rejection test.
+try:
+    api["run"](source, plan, out / "new-crossing")
+except ValueError as exc:
+    assert "New self intersection" in str(exc)
+else:
+    raise AssertionError("Accepted a new crossing")
+assert not (out / "new-crossing/candidate.blend").exists()
+
+# Independent closed triangulated box for the cloth-only interaction.
+bpy.ops.wm.open_mainfile(filepath=str(source), load_ui=False, use_scripts=False)
+obj = bpy.data.objects["Body"]
+data = bpy.data.meshes.new("Closed")
+faces = [tuple(t.vertices) for t in obj.data.loop_triangles if max(t.vertices) < 8]
+data.from_pydata(points[:8], [], faces)
+data.update()
+obj.data = data
+source = out / "closed.blend"
+bpy.ops.wm.save_as_mainfile(filepath=str(source), copy=True)
+cfg["sha256"] = hashlib.sha256(source.read_bytes()).hexdigest()
+plan = out / "closed.json"
+plan.write_text(json.dumps(cfg))
+api["run"](source, plan, out / "coupled")
+report = json.loads((out / "coupled/report.json").read_text())
+assert report["status"] == "candidate"
+assert [(e["mesh"], e["frame"]) for e in report["edits"]] == [("Body", 1.5), ("Cloth", 1.5)]
+for stage in ("before", "after"):
+    garment = report[stage]["1.5"]["garments"]["Cloth"]
+    assert not garment["inside"] and not garment["intersections"]
+assert report["protected_max_mm"] <= 0.001

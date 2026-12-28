@@ -53,6 +53,20 @@ def test_repair(tmp_path):
     assert audit.returncode == 0, audit.stderr
     assert json.loads(audit.stdout)["status"] == "audit"
     assert not (tmp_path / "audit/candidate.blend").exists()
+    trial = call("sampled", substeps=4, max_step_mm=0.15)
+    assert trial.returncode == 0, trial.stderr
+    report = json.loads(trial.stdout)
+    assert len(report["after"]) == 9
+    assert report["before"]["1.5"]["contacts"]["0"]["xy_mm"][0] > 0.09
+    assert report["after"]["3"]["contacts"]["0"]["travel_mm"][0] < 0.001
+    assert report["protected_max_mm"] <= 0.001
+    assert 0 < report["max_step_mm"] <= 0.15
+    assert call("offgrid", substeps=2, protected=[1.25]).returncode != 0
+    assert call("jump", substeps=4, max_step_mm=0.001).returncode != 0
+    assert not (tmp_path / "jump/candidate.blend").exists()
+    locked = {cfg["body"]: cfg["contacts"][0]["vertices"]}
+    assert call("locked", protected_vertices=locked).returncode != 0
+    assert not (tmp_path / "locked/candidate.blend").exists()
     assert call("audit").returncode != 0
     assert call("bad", sha256="0" * 64).returncode != 0
     assert call("large", max_mm=0.01).returncode != 0
