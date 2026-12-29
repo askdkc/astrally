@@ -63,8 +63,51 @@ The operator uses the byte-for-byte file staged by the successful command,
 not the authoring path. Separate director approval for the exact staged
 revision is still required when consuming it for animation/compositing.
 
-MCP: `astrally_output_check(image, spec, review?)` uses the same evaluation
+MCP: `astrally_output_check(image, spec, review?, costume_reference?)` uses the same evaluation
 with project-relative paths. It never stages or sends files.
 
 Video: this check intentionally rejects multi-frame files. A passed still
 never clears an encoded shot; use per-frame/cut review and separate approval.
+
+## Automatic costume comparison
+
+For registered artwork, add `production_reference.sha256` (the SHA-256 of
+the exact production file) and a top-level field like this to the trusted
+shot spec before collecting the review.
+
+```json
+{
+  "costume_regions": {
+    "left_cuff": {"reference": [80, 90, 144, 122], "candidate": [86, 90, 150, 122]},
+    "right_cuff": {"reference": [300, 90, 364, 122], "candidate": [300, 90, 364, 122]}
+  }
+}
+```
+
+```sh
+astrally output-check cel.png spec.json --costume-reference production.png
+astrally output-check cel.png spec.json --costume-reference production.png --review visual.json --stage staged/cel.png
+```
+
+MCP accepts the same project-relative file as `costume_reference`. Use both
+the field and file or omit both for the existing review-only workflow.
+Missing or stale evidence stops the check with exit 2. Supply 1–64 named
+pairs of equal-size pixel rectangles with exclusive right and bottom edges,
+up to 25 million pixels in total. Include a visible edge or detail in each
+reference region. Flat references are rejected.
+
+Each pair must match exactly after decoding to RGBA8, including transparent
+pixels. A single difference returns `revise` (exit 3) even with a passing
+review. Inspect `costume_check.regions` for the count and the enclosing
+`difference_box` in candidate coordinates. An exact match still requires
+independent visual findings. Choose registered crops for each view and stage.
+Changes in pose, shading, background within a crop or JPEG compression can
+trigger differences. The check cannot identify garments outside these crops
+or establish ownership.
+
+Rebuild the [OpenCV bridge](Metal.md) for the native CPU comparison.
+The report identifies `opencv-cpu` or the equivalent portable `numpy` path.
+Run `PYTHONPATH=src python tools/benchmark_costume_check.py` for the median
+of 21 warm trials on a 1920×1080 chart with one changed channel at one pixel.
+Review time includes both PNG decodes and the automated check, excluding
+file I/O, process startup and visual findings.

@@ -3,6 +3,7 @@
 #include <opencv2/cvconfig.h>
 #include <algorithm>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -95,6 +96,37 @@ extern "C" int edge_distances(const uint8_t *mask, int w, int h, const int *indi
                 output[i] = best;
             }
         });
+        return 0;
+    } catch (...) { return 2; }
+}
+
+// Registered RGBA witnesses. Skip equal rows without allocating a difference
+// raster. Reduce mismatches to count and half-open bounds in one CPU pass.
+extern "C" int costume_diff(const uint8_t *a, const uint8_t *b, int w, int h,
+                            int *out) noexcept {
+    try {
+        if (!a || !b || !out || w < 1 || h < 1 || int64_t(w)*h > 25000000) return 1;
+        cv::Mat left(h, w, CV_8UC4, const_cast<uint8_t *>(a));
+        cv::Mat right(h, w, CV_8UC4, const_cast<uint8_t *>(b));
+        int count = 0, x0 = w, y0 = h, x1 = 0, y1 = 0;
+        for (int y = 0; y < h; ++y) {
+            const auto *p = left.ptr<cv::Vec4b>(y);
+            const auto *q = right.ptr<cv::Vec4b>(y);
+            if (std::memcmp(p, q, size_t(w)*4) == 0) continue;
+            y0 = std::min(y0, y);
+            y1 = y + 1;
+            for (int x = 0; x < w; ++x) {
+                if (p[x] == q[x]) continue;
+                ++count;
+                x0 = std::min(x0, x);
+                x1 = std::max(x1, x+1);
+            }
+        }
+        out[0] = count;
+        out[1] = x0;
+        out[2] = y0;
+        out[3] = x1;
+        out[4] = y1;
         return 0;
     } catch (...) { return 2; }
 }

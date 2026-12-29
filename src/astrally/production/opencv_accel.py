@@ -31,6 +31,7 @@ def _load(path):
     lib.opencv_device.argtypes = []
     lib.opencv_device.restype = ct.c_char_p
     lib.orient.argtypes = [ct.c_void_p, ct.c_void_p, *([ct.c_int] * 4)]
+    lib.costume_diff.argtypes = [ct.c_void_p, ct.c_void_p, ct.c_int, ct.c_int, ct.c_void_p]
     lib.edge_distances.argtypes = [
         ct.c_void_p,
         ct.c_int,
@@ -39,17 +40,51 @@ def _load(path):
         ct.c_int,
         ct.c_void_p,
     ]
-    return lib if lib.opencv_device() else None
+    return lib
 
 
 @lru_cache(maxsize=1)
-def _installed():
+def _library():
     if sys.platform == "darwin":
         try:
             return _load(_path())
         except (OSError, AttributeError):
             pass
     return None
+
+
+@lru_cache(maxsize=1)
+def _installed():
+    lib = _library()
+    return lib if lib and lib.opencv_device() else None
+
+
+def costume_diff(a: np.ndarray, b: np.ndarray) -> tuple[int, list[int] | None, str]:
+    """Exact RGBA difference count and local half-open bounds, including alpha."""
+    if (
+        a.shape != b.shape
+        or a.ndim != 3
+        or a.shape[2] != 4
+        or a.dtype != np.uint8
+        or b.dtype != np.uint8
+        or not 0 < a.size <= 4 * 25_000_000
+    ):
+        raise ValueError("Expected equally sized RGBA8 regions")
+    a, b = np.ascontiguousarray(a), np.ascontiguousarray(b)
+    lib = _library()
+    if lib is not None:
+        h, w = a.shape[:2]
+        out = (ct.c_int * 5)()
+        if lib.costume_diff(a.ctypes.data, b.ctypes.data, w, h, out):
+            raise ValueError("OpenCV costume comparison failed")
+        return out[0], out[1:] if out[0] else None, "opencv-cpu"
+    mask = (a.view(np.uint32) != b.view(np.uint32)).reshape(a.shape[:2])
+    count = int(np.count_nonzero(mask))
+    if not count:
+        return 0, None, "numpy"
+    xs = np.flatnonzero(mask.any(axis=0))
+    ys = np.flatnonzero(mask.any(axis=1))
+    return count, [int(xs[0]), int(ys[0]), int(xs[-1]) + 1, int(ys[-1]) + 1], "numpy"
 
 
 def available() -> bool:
@@ -95,7 +130,7 @@ def distances(mask: np.ndarray, indices: np.ndarray) -> np.ndarray | None:
 
 
 def _verify(lib):
-    if lib is None:
+    if lib is None or not lib.opencv_device():
         return None
     sample = np.arange(259 * 263, dtype=np.uint8).reshape(259, 263)
     out = np.empty(sample.T.shape, np.uint8)

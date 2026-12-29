@@ -95,3 +95,20 @@ def test_reconstruction_uses_metal_contours_for_vertex_repair(bridge, tmp_path, 
     assert reconstruct.reconstruct(lock, setup, out) == result
     with pytest.raises(ValueError, match="Different contour backend"):
         reconstruct.reconstruct(lock, setup, out, contour_device="cpu")
+
+
+@pytest.mark.parametrize("portable", [False, True])
+def test_costume_diff(monkeypatch, portable):
+    if portable:
+        monkeypatch.setattr(opencv_accel, "_library", lambda: None)
+    a = np.zeros((47, 71, 4), np.uint8)
+    b = a.copy()
+    for channel in range(4):
+        b.fill(0)
+        assert opencv_accel.costume_diff(a, b)[:2] == (0, None)
+        b[-1, -1, channel] = 1
+        assert opencv_accel.costume_diff(a, b)[:2] == (1, [70, 46, 71, 47])
+        b[0, 0] = 255
+        assert opencv_accel.costume_diff(a[:, ::2], b[:, ::2])[:2] == (2, [0, 0, 36, 47])
+    with pytest.raises(ValueError):
+        opencv_accel.costume_diff(a, b[:-1])

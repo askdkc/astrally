@@ -785,7 +785,9 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
         return compact(check_files(root, files))
 
     @server.tool(annotations=readonly, structured_output=False)
-    def astrally_output_check(image: str, spec: str, review: str | None = None) -> str:
+    def astrally_output_check(
+        image: str, spec: str, review: str | None = None, costume_reference: str | None = None
+    ) -> str:
         """Inspect exact PNG/JPEG bytes and a visual report. Does not grant release.
 
         Pass project-relative paths. Read guide output-review.
@@ -803,6 +805,8 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
                 read_bounded(local(root, image), MAX_BYTES),
                 record_bytes(local(root, spec)),
                 proof,
+                read_bounded(local(root, costume_reference), MAX_BYTES)
+                if costume_reference is not None else None,
             )
         )
 

@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from PIL import Image
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 MAX_BYTES = 32 * 1024 * 1024
 MAX_PIXELS = 25_000_000
@@ -47,7 +47,19 @@ class Reference(StrictRecord):
     sha256: Sha | None = None
 
 
+RegionName = Annotated[str, StringConstraints(pattern=r"^\S(?:.*\S)?$", max_length=160)]
+Box = tuple[int, int, int, int]
+
+
+class CostumeRegion(StrictRecord):
+    reference: Box
+    candidate: Box
+
+
 class Spec(StrictRecord):
+    costume_regions: dict[RegionName, CostumeRegion] | None = Field(
+        default=None, min_length=1, max_length=64
+    )
     cut: Name
     phase: Name
     producer: Name
@@ -95,7 +107,7 @@ def record_bytes(path: Path) -> bytes:
     return payload
 
 
-def decode_still(payload: bytes) -> tuple[Image.Image, str]:
+def decode_rgba(payload: bytes) -> tuple[Image.Image, str]:
     # Pillow's header-only open does not prove the raster can be decoded.
     with Image.open(io.BytesIO(payload)) as image:
         if image.format not in {"PNG", "JPEG"} or getattr(image, "n_frames", 1) != 1:
@@ -108,8 +120,17 @@ def decode_still(payload: bytes) -> tuple[Image.Image, str]:
         if image.getexif().get(274, 1) != 1:
             raise ValueError("Normalize orientation before drawing review regions")
         rgba = image.convert("RGBA")
+    return rgba, image_format
+
+
+def visible_rgb(rgba: Image.Image) -> Image.Image:
     background = Image.new("RGBA", rgba.size, "white")
-    return Image.alpha_composite(background, rgba).convert("RGB"), image_format
+    return Image.alpha_composite(background, rgba).convert("RGB")
+
+
+def decode_still(payload: bytes) -> tuple[Image.Image, str]:
+    rgba, image_format = decode_rgba(payload)
+    return visible_rgb(rgba), image_format
 
 
 def digest(payload: bytes) -> str:
@@ -138,10 +159,66 @@ def reference_role(check: str) -> str:
     return "production"
 
 
-def review_still(payload: bytes, spec_data: bytes, review_data: bytes | None) -> dict[str, Any]:
+def check_costume(candidate: Image.Image, spec: Spec, reference: bytes) -> dict[str, Any]:
+    import numpy as np
+
+    from .opencv_accel import costume_diff
+
+    if digest(reference) != spec.production_reference.sha256:
+        raise ValueError("Costume check requires matching production_reference.sha256")
+    art, _ = decode_rgba(reference)
+    results = {}
+    remaining = MAX_PIXELS
+    if not spec.costume_regions:
+        raise ValueError("Missing costume regions")
+    for name, region in spec.costume_regions.items():
+        for image, (x, y, right, bottom) in (
+            (art, region.reference),
+            (candidate, region.candidate),
+        ):
+            if not (0 <= x < right <= image.width and 0 <= y < bottom <= image.height):
+                raise ValueError(f"Costume region outside image: {name}")
+        x, y, right, bottom = region.candidate
+        w, h = right - x, bottom - y
+        remaining -= w * h
+        if remaining < 0:
+            raise ValueError("Costume regions exceed total pixel limit")
+        left, top, end, base = region.reference
+        if (end - left, base - top) != (w, h):
+            raise ValueError(f"Costume region sizes differ: {name}")
+        ref = art.crop(region.reference)
+        if not any(lo != hi for lo, hi in visible_rgb(ref).getextrema()):
+            raise ValueError(f"Flat costume reference: {name}")
+        count, bounds, backend = costume_diff(
+            np.asarray(ref), np.asarray(candidate.crop(region.candidate))
+        )
+        results[name] = {
+            **region.model_dump(),
+            "pixels": w * h,
+            "changed_pixels": count,
+            "difference_box": [v + d for v, d in zip(bounds, (x, y, x, y), strict=True)]
+            if bounds
+            else None,
+            "matched": count == 0,
+        }
+    return {
+        "backend": backend,
+        "regions": results,
+        "matched": all(r["matched"] for r in results.values()),
+    }
+
+
+def review_still(
+    payload: bytes,
+    spec_data: bytes,
+    review_data: bytes | None,
+    costume_reference: bytes | None = None,
+) -> dict[str, Any]:
     """Inspect the decoded bytes and apply the supplied, scoped visual findings."""
     spec = Spec.model_validate_json(spec_data)
-    image, image_format = decode_still(payload)
+    if (spec.costume_regions is None) != (costume_reference is None):
+        raise ValueError("Supply costume_regions and costume_reference together")
+    image, image_format = decode_rgba(payload)
     requirements = HAND_CHECKS | PRODUCTION_CHECKS
     if spec.stage == "finished_still":
         requirements |= FINISHED_CHECKS
@@ -162,6 +239,12 @@ def review_still(payload: bytes, spec_data: bytes, review_data: bytes | None) ->
         "suitable_for_staging": False,
         "artistic_approval": False,
     }
+    mismatch = False
+    if costume_reference is not None:
+        report["costume_check"] = check_costume(image, spec, costume_reference)
+        mismatch = not report["costume_check"]["matched"]
+        if mismatch:
+            report.update(status="revise", failed=["costume_identity"])
     if review_data is None:
         return report
     review = Review.model_validate_json(review_data)
@@ -172,6 +255,7 @@ def review_still(payload: bytes, spec_data: bytes, review_data: bytes | None) ->
     if review.findings.keys() != requirements.keys():
         raise ValueError("Review must account for every required check, exactly once")
 
+    image = visible_rgb(image)
     findings = {
         check: {
             **finding.model_dump(),
@@ -184,6 +268,8 @@ def review_still(payload: bytes, spec_data: bytes, review_data: bytes | None) ->
     uncertain = [check for check in requirements if review.findings[check].verdict == "uncertain"]
     if not failed and not uncertain and review.reviewer.casefold() == spec.producer.casefold():
         raise ValueError("Producer may document a veto, but may not clear their own output")
+    if mismatch and "costume_identity" not in failed:
+        failed.append("costume_identity")
     cleared = not failed and not uncertain
     report.update(
         status="revise" if failed else "awaiting_review" if uncertain else "reviewed",
@@ -221,7 +307,10 @@ def command(args: argparse.Namespace) -> int:
         payload = read_bounded(args.image, MAX_BYTES)
         spec = record_bytes(args.spec)
         review = record_bytes(args.review) if args.review is not None else None
-        result = review_still(payload, spec, review)
+        reference = (
+            read_bounded(args.costume_reference, MAX_BYTES) if args.costume_reference else None
+        )
+        result = review_still(payload, spec, review, reference)
         if result["suitable_for_staging"] and args.stage is not None:
             stage_verified_still(args.stage, payload, result["format"])
             result["staged"] = str(args.stage)
@@ -236,6 +325,9 @@ def register(sub: argparse._SubParsersAction) -> None:
     parser = sub.add_parser("output-check", help="Review actual output before staging")
     parser.add_argument("image", type=Path)
     parser.add_argument("spec", type=Path)
+    parser.add_argument(
+        "--costume-reference", type=Path, help="Pinned production image for costume_regions"
+    )
     parser.add_argument("--review", type=Path, help="Visual review obtained by the operator")
     parser.add_argument("--stage", type=Path, help="Stage the inspected still locally if cleared")
     parser.set_defaults(func=command)

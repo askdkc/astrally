@@ -588,6 +588,24 @@ def test_stdio(tmp_path):
                 )
             )
             assert output["status"] == "awaiting_review" and not output["suitable_for_staging"]
+            art = tmp_path / "costume.png"
+            shutil.copy(ROOT / "examples/costume/fit-ref.png", art)
+            spec_file = tmp_path / "output-spec.json"
+            spec = json.loads(spec_file.read_bytes())
+            spec["production_reference"]["sha256"] = sha256(art)
+            spec["costume_regions"] = {
+                "button": {"reference": [114, 54, 130, 70], "candidate": [0, 0, 16, 16]}
+            }
+            spec_file.write_text(json.dumps(spec))
+            output = json.loads(
+                await call(
+                    "astrally_output_check",
+                    image="hero.png",
+                    spec="output-spec.json",
+                    costume_reference="costume.png",
+                )
+            )
+            assert output["status"] == "revise" and not output["costume_check"]["matched"]
             blocked_path = await client.call_tool(
                 "astrally_output_check",
                 {

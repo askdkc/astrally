@@ -192,3 +192,53 @@ def test_director_framing_override_does_not_replace_costume_authority(case):
     assert report["findings"]["shot_framing"]["reference_role"] == "framing"
     assert report["production_reference"]["id"] == "authored-production-reference"
     assert report["findings"]["costume_identity"]["reference_role"] == "production"
+
+
+def test_costume_gate(case):
+    source, spec, review, review_path, staged = case
+    art = ROOT / "examples/costume/fit-ref.png"
+    data = json.loads(spec.read_bytes())
+    data["production_reference"]["sha256"] = digest(art)
+    data["costume_regions"] = {
+        "trim": {"reference": [35, 15, 55, 80], "candidate": [35, 15, 55, 80]},
+        "buttons": {"reference": [104, 53, 142, 84], "candidate": [110, 60, 148, 91]},
+    }
+    write_json(spec, data)
+    review["spec_sha256"] = digest(spec)
+    im = Image.open(art).convert("RGBA")
+    im.paste(im.crop((104, 53, 142, 84)), (110, 60))
+    im.putpixel((0, 0), (255, 0, 0, 255))
+    im.save(source)
+    args = (source, spec, "--costume-reference", art)
+    assert call(source, spec).returncode == 2
+    assert call(source, spec, "--costume-reference", source).returncode == 2
+    report = json.loads(call(*args).stdout)
+    assert report["costume_check"]["matched"]
+    assert report["status"] == "awaiting_review"
+    review["candidate_sha256"] = digest(source)
+    assert call(*args, "--review", write_json(review_path, review)).returncode == 0
+
+    im.paste(im.getpixel((111, 61)), (124, 64, 133, 72))
+    im.save(source)
+    review["candidate_sha256"] = digest(source)
+    result = call(*args, "--review", write_json(review_path, review), "--stage", staged)
+    assert result.returncode == 3 and not staged.exists()
+    report = json.loads(result.stdout)
+    assert report["failed"] == ["costume_identity"] and report["status"] == "revise"
+    regions = report["costume_check"]["regions"]
+    assert regions["trim"]["matched"]
+    assert regions["buttons"]["changed_pixels"] == 72
+    assert regions["buttons"]["difference_box"] == [124, 64, 133, 72]
+
+
+@pytest.mark.parametrize("box", [[0, 0, 5, 5], [-1, 0, 4, 5], [1, 1, 48, 41]])
+def test_invalid_costume_regions(case, box):
+    from astrally.production.output_check import review_still
+
+    source, spec, *_ = case
+    data = json.loads(spec.read_bytes())
+    data["production_reference"]["sha256"] = digest(source)
+    candidate = [1, 1, 48, 40] if box[-1] == 41 else box
+    data["costume_regions"] = {"cuff": {"reference": box, "candidate": candidate}}
+    with pytest.raises(ValueError, match="costume|Costume"):
+        review_still(source.read_bytes(), json.dumps(data).encode(), None, source.read_bytes())
