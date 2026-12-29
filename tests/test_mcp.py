@@ -498,6 +498,7 @@ def test_stdio(tmp_path):
                 "astrally_director_revise",
                 "astrally_atlas",
                 "astrally_turntable",
+                "astrally_contour",
                 "astrally_img2threejs",
                 "astrally_review_events",
                 "astrally_cut_report",
@@ -523,6 +524,7 @@ def test_stdio(tmp_path):
                 "astrally_director_revise",
                 "astrally_atlas",
                 "astrally_turntable",
+                "astrally_contour",
                 "astrally_img2threejs",
                 "astrally_review_events",
                 "astrally_cut_report",
@@ -557,6 +559,19 @@ def test_stdio(tmp_path):
             assert "接地" in detail["cart-contact"]["title"]
             assert "game-model-detail" in detail["cart-contact"]["sources"]
             assert "cart-contact" in await call("astrally_guide", name="game-model-detail")
+
+            game = json.loads(await call("astrally_plan", field_guide="game-3d"))
+            assert "機械" in game["repositories"]["CurioCrafter/CurioMesh"]["skip"]
+            assert len(game["repositories"]) == 4
+            guide = json.loads(await call("astrally_plan", field_guide="foot"))
+            assert "世界座標" in guide["tasks"]["foot"]["check"]
+            conflict = {"field_guide": "cad", "brief": "x"}
+            assert (await client.call_tool("astrally_plan", conflict)).isError
+            route = json.loads(await call("astrally_plan", brief="輪郭補正"))
+            assert "astrally_contour" in route["contour"]["build"]
+            assert "board contour" in await call("astrally_guide", name="3d-creation")
+            invalid = dict(ref="../outside", model=["v1"], out="contour")
+            assert (await client.call_tool("astrally_contour", invalid)).isError
 
             tool = "astrally_img2threejs"
             assert "8方向" in next(t.description for t in tools if t.name == tool)

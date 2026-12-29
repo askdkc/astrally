@@ -38,7 +38,7 @@ def test_skill_links_and_all_recipes_reachable() -> None:
     assert list(cards) == ids
     sources = "\n".join(card["sources"] for card in cards.values())
     posts = re.findall(r"\[@(\w+)\]\(https://x.com/(\w+)/status/(\d+)\)", sources)
-    assert len({post for _, _, post in posts}) == 47
+    assert len({post for _, _, post in posts}) == 50
     assert "https://x.com/29meat_ai/status/2135743374787227777" in cards["blender-loop"]["sources"]
     assert "https://x.com/billelxyz/status/2134231591895322866" in cards["candid"]["sources"]
     assert "https://x.com/nabe_ai_dev_pt/status/2135025955135721672" in cards["gait"]["sources"]
@@ -57,6 +57,9 @@ def test_skill_links_and_all_recipes_reachable() -> None:
     ("query", "first"),
     [
         ("https://x.com/29meat_ai/status/2135743374787227777", "blender-loop"),
+        ("https://x.com/nagi_aiwatch/status/2134587321706274983", "game-oss"),
+        ("2137120456121409974", "field-guide"),
+        ("輪郭補正", "contour"),
         ("Codexで裏Blenderの目視修正ループ", "blender-loop"),
         ("character-3d", "settei"),
         ("generated mesh", "settei"),

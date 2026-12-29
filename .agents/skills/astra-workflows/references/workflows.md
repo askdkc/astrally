@@ -2,6 +2,54 @@
 
 The steps and tests below are local adaptations. Sources include the [pinned collection](sources.md) and directly supplied examples. Their claims are unverified. Each recipe link goes to the curator’s interpretation.
 
+## game-oss
+
+**ゲーム開発で詰まった作業からOSSの候補を選ぶ**
+
+Cues · 2134587321706274983 2134576069676064768 個人ゲーム開発 OSS地図 32本のOSS CurioMesh Mesh2Motion GLBが重い キャラが棒立ち スキャン岩 倒木の軽量化 game-2d game-3d game-godot
+
+**Use** 作業を一つに絞り、現状の入力形式と対象エンジンを確認する。外部候補の導入は自動で行わない。
+
+**Build** `astrally docs astra --field-guide game-oss` または astrally_plan(field_guide="game-oss") で全候補を引く。game-2d、game-3d、game-godot で用途別の経路を確認する。 静的メッシュの実処理は astrally_guide(name="3d-creation") を読み、game_export.method と max_triangles を設定して `astrally create-3d parts.json --game-ready NEW_DIR` を実行する。lod と quads は CurioMesh、keep は形状維持。glTF-Transform で圧縮し、復号照合と Lispect 検査を行う。
+
+**Check** use、skip、check を読み、導入前にコード・素材・動作データと配布版の条件を個別に調べる。複製で試し、保存後に形、動き、負荷を比較する。
+
+**Repair** 岩や倒木の自動リトポを機械に一律適用しない。破面、穴、可動部は元の形状に戻って直す。GLB圧縮は形状確認の後に行う。
+
+- [@nagi_aiwatch](https://x.com/nagi_aiwatch/status/2134587321706274983) · [OSS地図](https://x.com/i/article/2134576069676064768)
+
+## field-guide
+
+**Find a review task or repository by production need**
+
+Cues · 2137120456121409974 2136920324017188864 228-repos 制作ツール索引 228リポジトリ everyonebpup
+
+**Use** Choose one observable requirement and the relevant component from create-3d --plan. Keep the approved baseline and identify the details to preserve.
+
+**Build** Use `astrally docs astra --field-guide` or astrally_plan(field_guide="") for the index. Supply a task such as foot, a group such as cad or a repository name to search locally.
+
+**Check** Read sheet and blind for matched views and independent inspection. Check actual files, unresolved assumptions and protected details. Read inspect before considering any external project. No listed repository is automatically approved or installed.
+
+**Repair** Use restore to isolate a regression on a copy. Repeat the original comparison, including all required views, and record missing evidence separately.
+
+- [@everyonebpup](https://x.com/everyonebpup/status/2137120456121409974) · [Article](https://x.com/i/article/2136920324017188864)
+
+## contour
+
+**Compare artwork and rendered contours across revisions**
+
+Cues · 輪郭補正 赤と青の線 原画と3Dのずれ お手本と3Dのずれ rinkaku-hosei contour-comparison 2137862493552902567
+
+**Use** Diagnose visible outlines or traced features from matched orthographic views. A single view cannot establish depth.
+
+**Build** Read astrally_guide(name="3d-creation"). Use astrally_contour or `astrally board contour --ref ref --model renders/v1 renders/v2 --out review`. Use same alignment for fixed cameras.
+
+**Check** Inspect compare.png before reading signed bands and per-view regressions in result.json. Lispect checks arithmetic only. Keep required board and independent reviews.
+
+**Repair** Choose one of up to three discrepancies, edit the shared geometry on a copy and recapture every view. Reject visual regressions.
+
+- [@ojigineko_tips](https://x.com/ojigineko_tips/status/2137862493552902567) · [輪郭補正](https://rinkaku-hosei.pages.dev/)
+
 ## blender-loop
 
 **Review headless Blender frames with Codex and repair the editable source**

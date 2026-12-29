@@ -20,11 +20,13 @@ from astrally import creation_mcp
 from astrally.blender_bridge.first_use import ask_before_blender
 from astrally.blender_bridge.runner import run_blender_script
 from astrally.direct import shorts_workflow
+from astrally.docs import field_guide
 from astrally.model import compile_model
 from astrally.movie.project import Name, Record, Text, read_json, sha256
 from astrally.production import model_guard
 from astrally.production.color_quality import recommendations
 from astrally.surface import game_mesh as game_checks
+from astrally.surface import game_ready
 
 # The need for deformation or authored surfaces takes precedence over repetition.
 REVIEWS = {
@@ -136,6 +138,7 @@ class PixelSource(Record):
 class Creation(Record):
     version: Literal["astrally.creation/1"]
     master: Text | None = None
+    game_export: game_ready.Export | None = None
     parts: dict[Name, Component] = Field(min_length=1)
     shorts: shorts_workflow.Shorts | None = None
     pixel_layers: list[PixelLayer] = Field(default_factory=list, max_length=255)
@@ -323,10 +326,29 @@ def split_plan(source: PixelSource) -> dict:
 def plan(recipe: Creation) -> dict:
     report = {
         "finish": "Blender",
+        "field_guide": field_guide.plan(part.kind for part in recipe.parts.values()),
+        "contour_review": {
+            "workflow": "contour",
+            "tool": "astrally board contour --ref ref --model renders/v1 renders/v2 --out review",
+            "mcp": "astrally_contour",
+            "review": "Inspect compare.png. Recheck every view and board fit after one repair.",
+        },
         "model_guard": model_guard.plan(recipe.parts),
         "color_quality": recommendations(),
         "parts": {name: _part_plan(part) for name, part in recipe.parts.items()},
     }
+    if recipe.game_export:
+        report["game_export"] = game_ready.plan(recipe)
+    elif len(recipe.parts) == 1 and recipe.master:
+        part = next(iter(recipe.parts.values()))
+        if part.kind in game_ready.STATIC and len(part.objects) == 1:
+            report["game_export_option"] = {
+                "tool": "astrally create-3d parts.json --game-ready NEW_DIR",
+                "methods": (
+                    ["keep", "lod", "quads"] if part.kind in game_ready.REDUCIBLE else ["keep"]
+                ),
+                "requires": "Set game_export.method and game_export.max_triangles",
+            }
     if recipe.shorts:
         report["shorts_workflow"] = shorts_workflow.plan(recipe.shorts, recipe.parts)
     if recipe.shorts or any(part.kind == "shot" for part in recipe.parts.values()):
@@ -533,9 +555,11 @@ def assemble(
 def command(args: argparse.Namespace) -> int:
     try:
         if args.require_mcp and (
-            not (args.plan or args.out) or args.recipe.suffix.lower() != ".json"
+            not (args.plan or args.out or args.game_ready) or args.recipe.suffix.lower() != ".json"
         ):
-            raise ValueError("--require-mcp requires a JSON recipe and --plan or --out")
+            raise ValueError(
+                "--require-mcp requires a JSON recipe and --plan, --out or --game-ready"
+            )
         root = args.recipe.resolve().parent
         recipe = None
         settings = {
@@ -594,6 +618,11 @@ def command(args: argparse.Namespace) -> int:
             if not source:
                 raise ValueError("--separate requires pixel_source or a flat PNG or JPEG")
             report["separation"] = separate(source, parts, root, args.separate)
+        if args.game_ready:
+            report["game_export"] = game_ready.build(
+                recipe, root, args.game_ready, args.blender_path, args.timeout, args.require_mcp
+            )
+            report["output_path"] = str(args.game_ready / "asset.glb")
         if args.out:
             report.update(
                 assemble(
@@ -635,6 +664,9 @@ def register(commands: argparse._SubParsersAction) -> None:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument(
         "--plan", action="store_true", help="List engines and checks without building"
+    )
+    mode.add_argument(
+        "--game-ready", type=Path, metavar="DIR", help="CurioMesh and glTF-Transform game export"
     )
     mode.add_argument("-o", "--out", type=Path, help="New .blend staging revision")
     mode.add_argument("--pixels", type=Path, metavar="DIR", help="New Lispect pixel review")

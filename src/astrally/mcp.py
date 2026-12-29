@@ -691,8 +691,19 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
         brief: Annotated[str, Field(max_length=4096)] = "",
         ids: Annotated[list[str], Field(max_length=2)] | None = None,
         full: bool = False,
+        field_guide: Annotated[str, Field(max_length=256)] | None = None,
     ) -> str:
-        """Search an English/Japanese brief, select 1–2 IDs or list with {}. Full adds sources."""
+        """Search an English/Japanese brief, select 1–2 IDs or list with {}. Full adds sources.
+
+        Use field_guide alone with an empty string for the offline index, or a task,
+        group or repository name for review checks and unverified project references.
+        """
+        if field_guide is not None:
+            from astrally.docs.field_guide import lookup as guide
+
+            if brief or ids or full:
+                raise ValueError("Use field_guide separately from brief, ids and full")
+            return compact(guide(field_guide))
         return compact(lookup(brief, ids, full))
 
     @server.tool(annotations=readonly, structured_output=False)
@@ -1184,6 +1195,24 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
         return compact(
             await asyncio.to_thread(atlas_summary, root, layout, views, holdout or [], out)
         )
+
+    @server.tool(annotations=evidence, structured_output=False)
+    async def astrally_contour(
+        ref: str, model: list[str], out: str, height_mm: float | None = None,
+        near: float | None = None, bands: int = 20,
+    ) -> str:
+        """輪郭補正 · Compare matching artwork and CG folders oldest first with Lispect.
+
+        Use project-relative directories and a fresh out. Inspect compare.png before
+        choosing one repair. Read astrally_guide(name='3d-creation'). Diagnostic only.
+        """
+        from astrally.production.rinkaku import compare, overview
+
+        report = await asyncio.to_thread(
+            compare, project_path(root, ref), [project_path(root, v) for v in model],
+            project_path(root, out), height_mm=height_mm, near=near, bands=bands,
+        )
+        return compact(overview(report, Path(out)))
 
     @server.tool(annotations=evidence, structured_output=False)
     async def astrally_img2threejs(

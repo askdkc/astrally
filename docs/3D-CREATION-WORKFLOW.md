@@ -9,6 +9,219 @@
 MCP の `astrally_img2threejs({})` で入力と手順を確認し、
 `astrally_plan(ids=["hybrid-turntable"])` で工程と検査方法を取得する。
 
+## 制作課題とツールの索引
+
+[@everyonebpup の記事](https://x.com/everyonebpup/status/2137120456121409974)の
+第10節にある14分野・228件のリポジトリ名と、制作例をもとにした42件の検査手順をローカルで引ける。
+`astrally create-3d parts.json --plan` の `field_guide.suggestions` で部品別に候補を確認する。
+`astrally_plan(ids=["field-guide"])` からも使い方を確認できる。
+
+| 調べたいこと | CLI | MCP |
+|---|---|---|
+| 分野名と手順ID | `astrally docs astra --field-guide` | `astrally_plan(field_guide="")` |
+| 接地中に足が滑る | `astrally docs astra --field-guide foot` | `astrally_plan(field_guide="foot")` |
+| 手持ち道具のずれ | `astrally docs astra --field-guide 把持` | `astrally_plan(field_guide="把持")` |
+| CADの検査と候補一覧 | `astrally docs astra --field-guide cad` | `astrally_plan(field_guide="cad")` |
+| リポジトリ名で検索 | `astrally docs astra --field-guide three.js` | `astrally_plan(field_guide="three.js")` |
+
+手順の `group` を再検索すると同じ分野の候補が出る。リポジトリ名とURLは記事掲載時の情報で、
+稼働、ライセンス、品質の確認は別途必要。`inspect` で導入前の確認事項を読む。
+索引からのダウンロード、実行、設定変更はない。既存の担当エンジンと承認条件を維持する。
+
+1. `brief` で参照画像ごとの用途と変更禁止点を決める。対象に合う検査を選び、撮影条件と版を固定する。
+2. `sheet` で承認版と候補を同じ画角で並べる。下の輪郭補正は形の診断に使う。
+   床のある接地確認用の画像と、床を除いた輪郭用の画像を分ける。人物の必須方向は省略しない。
+3. `blind` で独立評価用の資料を準備する。比較図のパス、向き・時刻、観察した症状と原因仮説を分けて
+   `previews/review.md` に記録する。既知の接地不良や照明の左右差を入れた試験版でも見落としを調べる。
+4. `restore` で後退した点を別版で修正し、改善済みの箇所も再検査する。
+   手順の表示は検査を実行した証拠にはならない。
+
+### ゲーム開発の作業別OSS
+
+[ナギさんのOSS地図](https://x.com/nagi_aiwatch/status/2134587321706274983)の8分野32件を
+同じ索引で検索できる。前の228件と共通する4件は同じリポジトリにまとめた。
+`astrally docs astra --field-guide game-oss` または `astrally_plan(field_guide="game-oss")` で
+全件を表示する。引数を `GLBが重い`、`棒立ち`、`ドット絵`、`CurioMesh` などに替えて絞り込む。
+`use` は適した作業、`skip` は見送る条件、`check` は採用前の検査。
+既存の索引にもある候補は検索結果の `game_oss` 内に追加情報を表示する。
+
+| 検索語 | 分けて試す工程 | 保存版での確認 |
+|---|---|---|
+| `game-2d` | Pixeloramaの連番をFree Texture Packerでまとめる。動的照明がある場合だけLaigterを試す。LDtkのマップとjsfxrの効果音は別途用意する | エンジン上で原点、コマ順、当たり判定、発音時刻を比較する |
+| `game-3d` | スキャンした自然物はCurioMeshの候補を原本と比較し、形状確認後にglTF-Transformで配信用の複製を作る。人物は別途Mesh2Motionで試し、必要ならHandcraftで指を調整する | 輪郭・破面・UV・三角形数を記録し、対象環境で復号と再生を確認する。人物は接地と握りも再検査する |
+| `game-godot` | TrenchBroomの仮組みをfunc_godotで取り込む | 尺度、上下軸、通路幅、衝突判定、再取込後の差を調べる |
+
+`create-3d --plan` の `field_guide.game_oss.parts` から部品別の候補を引く。
+機械と車両では穴や軸の位置、別部品の境界、可動域を保つ。自然物での結果を機械に当てはめない。
+`game_mesh` を指定した既存のLispect検査、モデル全体の目視検査、承認手順は維持する。
+記事中の実測は著者の事例。導入前に対象版と配布元を確認し、コード、画像、動作データ、
+組み込みライブラリ、ビルド済み製品の条件を区別する。索引は利用許諾や動作を保証しない。
+
+## CurioMesh と glTF-Transform でゲーム用のGLBを書き出す
+
+`create-3d --game-ready` は指定したBlenderマスターの静的メッシュ1個を処理する。
+[CurioMesh 1.1.0](https://github.com/CurioCrafter/CurioMesh/releases/tag/v1.1.0)を
+バックグラウンドのBlender内で読み込み、[glTF-Transform](https://gltf-transform.dev/)の
+NodeIO と Meshopt で書き出す。実行時の自動インストールや常用Blenderへの登録は行わない。
+通常の `-o stage.blend` ではこの処理を実行しない。
+
+### レシピと実行
+
+同じフォルダにある `stone.blend` のオブジェクト `Stone` を対象にする例。
+単位はメートル。親子関係、拘束、モディファイア、シェイプキー、アニメーションのない
+表示中のローカルメッシュを選ぶ。閉じた立体を対象とする。リグ付き人物や組み立て全体は対象外。
+
+```json
+{
+  "version": "astrally.creation/1",
+  "master": "stone.blend",
+  "parts": {
+    "rock": {
+      "kind": "nature",
+      "objects": ["Stone"],
+      "game_mesh": {"uv": "UVMap", "max_triangles": 4096, "min_quad_percent": 0}
+    }
+  },
+  "game_export": {"method": "lod", "max_triangles": 4096}
+}
+```
+
+```sh
+.venv/bin/astrally create-3d parts.json --plan --require-mcp
+.venv/bin/astrally create-3d parts.json --game-ready game-r01 --require-mcp
+lispect --json verify game-r01/checks.lisp
+```
+
+MCPの利用は既存の設定を引き継ぐ。必須の場合は例の両方に `--require-mcp` を付ける。
+macOS の Codex では Blender を起動する処理をサンドボックス外で実行する。
+
+| game_export.method | 処理 | 対象 |
+|---|---|---|
+| `lod` | CurioMesh の `gamelod.make_lods` に三角形上限を渡す。ネイティブ Reducer がない場合は停止 | nature、prop |
+| `quads` | CurioMesh の `TRIAD_Q_LITE` で上限の半分を目標面数にし、再読込後に全四角面を検査 | nature、prop |
+| `keep` | CurioMesh を通さず三角形数を維持して圧縮 | 上記に加えて mechanical、vehicle、accessory |
+
+`game_mesh` の検査を指定した場合、UV、四角面率、予算、指定したPBR検査を追加で通す。
+既存のテクスチャが古いUVに結び付いている場合は、再ベイクと再検査が必要。
+`game_export.smooth` は省略時 false。軽量化後に全ポリゴンをスムーズにしたい場合だけ true にする。
+[Blender公式の Shade Smooth](https://docs.blender.org/manual/en/latest/scene_layout/object/editing/shading.html)
+に従い、面境界の陰影だけを和らげる。輪郭の折れは残るため、硬い稜線を保つ場合は使わない。
+検証用の凹凸付き球体では同一カメラ・平行光で45度ずつ8方向を比較し、1,910四角面のまま面境界の陰影が減った。
+凹部には原形との差が残った。自然物の形状比較には通常のLOD版も残す。
+
+### 出力と検証範囲
+
+- `asset.blend` は対象を差し替えた編集可能なコピー。`raw.glb` は再読込後の対象だけを出力した圧縮前のGLB。
+  `asset.glb` は **EXT_meshopt_compression 対応の読み手が必要**。対象端末で表示を確認する。
+- SDKで圧縮版を復号し、圧縮前と頂点属性、三角形の順序と向き、ノード変換、材質名と割当、画像バイト列を照合する。
+  元のBlenderシェーダーの再現性は別途確認する。属性の量子化は追加しない。
+- `checks.lisp` は保存版の測定値によるLispectの検証式。`report.json` に入力と出力のハッシュ、
+  Blender・CurioMesh・SDKの情報、警告、MCPと証明結果を残す。三角形数と予算、立体の投影指標、
+  非多様体・不整合な辺や面積ゼロの三角形の検出数、UV有効数、復号後の三角形数、容量削減を検証する。
+  小さなモデルなどで圧縮版が縮まらない場合も失敗とし、新規出力先に結果を公開しない。
+  証明式の再実行は記録した数値のみを検査する。モデルを変更した場合は新しい出力先で再実行する。
+- 技術検査後も `visual_review` は pending。照明・材質・シルエットと動作条件は別途レビューする。
+
+### 別環境での準備
+
+作業用Pythonの `sys.prefix/astrally-tools`、または環境変数 `ASTRALLY_GAME_TOOLS` の絶対パスを使用する。
+Blender、Node.js、Lispect、Z3を確認する。下はこのMacで確認した公式配布物の組み合わせ。
+配布ZIPのラベルはBlender 5.2、実行確認はApple siliconのBlender 5.3.1。新しい空のツール用フォルダで実行する。
+
+```sh
+mkdir -p .venv/astrally-tools
+cd .venv/astrally-tools
+curl -fLsS https://github.com/CurioCrafter/CurioMesh/releases/download/v1.1.0/curiomesh-1.1.0-blender-5.2-extension.zip -o curio.zip
+echo '1dac56045893d0e84f75ccdf172fa6b5de81428e98ce893f9a7fae01fb779efe  curio.zip' | shasum -a 256 -c - && unzip -q curio.zip -d curiomesh
+npm install --prefix . --ignore-scripts --no-audit --no-fund --save-exact @gltf-transform/core@4.5.1 @gltf-transform/extensions@4.5.1 meshoptimizer@1.2.0
+```
+
+## 輪郭補正
+
+[おじぎねこさんの解説](https://x.com/ojigineko_tips/status/2137862493552902567)と
+[配布手順](https://rinkaku-hosei.pages.dev/)をもとに、形のずれを診断する。
+`astrally docs astra --plan contour`、MCP では `astrally_plan(ids=["contour"])` で呼び出す。
+既存の Python 環境に Astrally の `[head-fit]`（OpenCV、SciPy、NumPy）と Lispect、Z3 が必要。
+不足時は導入前に確認する。外部送信・有料生成・公開は別途許可を取る。
+
+### 1. 比較する部位と画像をそろえる
+
+対象が不明なら、最初に「どのモデルのどの部分を合わせますか？」と聞く。次に不足している
+原画と編集元の場所を確認する。質問は一度に一つ。元ファイルを残し、作業先を伝える。
+`ref/` と `renders/v1/` に向きごとに同名のファイルを置く（例 `front.png`、`diag.png`、
+`side.png`）。PNG、JPEG、WebP に対応し、拡張子を除いた名前で照合する。
+三面図は向き別に切り出す。左右の向き、ポーズ、平行投影、画角を確認し、白または透明背景で、
+影・床・文字を除く。指先や足先まで余白を残す。分離した前景も測るので小さなゴミにも注意。
+
+資料が不足する場合は手元の向きで診断するか、承認済みの原画から補助案を作るかを監督と決める。
+Codex への依頼例は「同じ縮尺と高さ、遠近なしで正面・側面・背面をそろえる。顔は髪をまとめ、
+正面・45度・真横で頬と首を隠さない」。Muse 等で回転を補う場合は全身図と顔の拡大を渡し、
+左右の目印を固定して正面から45度刻みで一方向に一周する順序を指定する。反転と折り返しを
+調べ、必要なら反対側の別テイクや顔の寄りを使う。角度を実測してぶれや瞬きを除く。
+生成案は独立確認まで草案。検査対象のレンダーを欠けた原画の代用にしない。
+一方向での診断は可能だが、奥行きや全方向の一致は未確認のまま残す。
+
+### 2. 線を重ねて確認する
+
+```sh
+astrally board contour --ref ref --model renders/v1 --out review-01
+astrally board contour --ref ref --model renders/v1 renders/v2 --out review-02 --bands 100 --height-mm 1660 --near 10
+```
+
+MCP ではプロジェクト内の相対パスで
+`astrally_contour(ref="ref", model=["renders/v1","renders/v2"], out="review-02", bands=100, height_mm=1660, near=10)`。
+版は古い順、出力は新規フォルダ。先に `compare.png` で原画、各版の画像と重ね図を開く。
+赤が原画、青が CG、緑が画面左右の差（px）。同じ部品を拾えていなければ入力を直して再計測する。
+
+登録済みカメラは `ref/views.json` で `same` を指定する。下例は正面だけ色を絞り上半分を測る。
+
+```json
+{"*":{"align":"same","bg_tol":14},"front":{"measure":[0,0,1,0.5],"color":"#f8d8c8","tol":15}}
+```
+
+- `same` は同じ縦横比で解像度だけを合わせる。既定の `box` は上下端と水平中心を合わせるため、
+  身長差が消え、片側の厚み差が左右に分かれることがある。`center_band:[0,0.15]` なら上部15%で中心を決める。
+- `measure` は原画の左・上・右・下を0〜1で指定。外形全体の距離と混同しない。
+  `color` は RGB 各成分の許容差を `tol` で指定。指定がなければ透過または背景色との差で抽出する。
+  白い服が欠けたら透明背景を使うか `bg_tol` を下げる。
+- 髪と重なる顎や目は両方のフォルダに `front.lines.json` を置き、各画像を拡大して同名の線を
+  左上 (0,0)、右下 (1,1) の点列で記す。線は枠とは別に全長を測る。例は次の通り。
+
+```json
+{"_anchor":[[0.3,0.4],[0.7,0.4]],"jaw":[[0.2,0.5],[0.3,0.7],[0.5,0.8]]}
+```
+
+意図した部分図は修正箇所以外の対応点を同じ順で2点以上指定する。既定の位置合わせでは
+`_anchor` が優先され、回転・等方拡大・移動を推定する。`same` では移動せず、画面端で切れた入力を拒否する。
+`cropped` や `outside_frame` が立ったら、画面外の範囲とスケールを再確認する。
+
+### 3. 一度に一部位を選ぶ
+
+`result.json` の `versions → 版 → 向き` に、双方向の最近傍距離の平均・最大、許容差未満の割合、
+手描き線別の値、上からの高さ別の `bands`（既定20段）を記録する。単位は原画の対象の高さに対する
+百分率。`--height-mm` に写っている対象の高さを指定すると mm に換算する。許容差は既定で高さの1%。
+生成画との差や換算値は実物の測量値ではない。
+
+`top` は向き別に最大3件。左右は画面基準で、正は出すぎ（内側へ）、負は不足（外側へ）。
+共通する走査行の最外端なので、腕が重なる胴や片側しかない枠は部品別の画像や線で確認する。
+空の段は未測定。手描きの数 px の誤差を追わない。全方向から候補を3件以内に絞り、
+場所・方向・量を示して一つを選ぶ。画像しかなければ診断まで。
+
+### 4. 保存版を修正し全方向を測り直す
+
+正面で幅、真横で厚み、斜めで角の出方を確認する。下記の調査手順を経て共有形状を複製上で直し、
+同じカメラで全方向を再出力する。`summary` の平均と各版の `regressions` を併読し、直前の版より
+悪化した平均・最大・線・左右の段、消えた段を報告する。中心移動も確認する。
+`checks.lisp` と `lispect` は段の左右の差の合計、比較した非負誤差の大小判定、比較枚数の算術を検証する。
+抽出やカメラの正しさ、形の良否は証明しない。検証失敗時は出力を止める。
+
+### 5. 目視で版を選ぶ
+
+原画・旧版・新版を並べて監督に示す。表情、顎下の筋、継ぎ目、隙間、貫通を見て、悪化したら
+旧版を保つ。色・光沢・毛束・動きは別に検査する。平均半減や2回の停滞は方針を見直す目安。
+残差と未測定範囲を残す。3回連続失敗時の再設計、全体検査、8方向、`board fit`、独立審査、
+監督承認は引き続き必要。診断は承認記録を発行しない。
+
 ## Codex とヘッドレス Blender で画を詰める
 
 [にくさんの制作例](https://x.com/29meat_ai/status/2135743374787227777)から、少数の静止画を

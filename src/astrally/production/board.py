@@ -331,6 +331,14 @@ def verify(lock: Path, shot: str, out: Path) -> dict:
 def register(sub: argparse._SubParsersAction) -> None:
     group = sub.add_parser("board", help="Lock Astra's image board before producing shots")
     ops = group.add_subparsers(dest="board_op", required=True)
+    contour = ops.add_parser("contour", help="Compare artwork and CG outlines with Lispect")
+    contour.set_defaults(func=main)
+    contour.add_argument("--ref", type=Path, required=True)
+    contour.add_argument("--model", type=Path, nargs="+", required=True, help="Oldest first")
+    contour.add_argument("--out", type=Path, default=Path("out"), help="New report directory")
+    contour.add_argument("--height-mm", type=float, help="Visible reference height in mm")
+    contour.add_argument("--near", type=float, help="Tolerance in mm or percent of height")
+    contour.add_argument("--bands", type=int, default=20)
     art = ops.add_parser("art-check", help="Validate master or sheet review evidence")
     art.set_defaults(func=main)
     art.add_argument("input", type=Path)
@@ -437,6 +445,13 @@ def register(sub: argparse._SubParsersAction) -> None:
 def main(args: argparse.Namespace) -> int:
     try:
         op = args.board_op
+        if op == "contour":
+            from .rinkaku import compare, overview
+
+            result = compare(args.ref, args.model, args.out, height_mm=args.height_mm,
+                             near=args.near, bands=args.bands)
+            print(json.dumps(overview(result, args.out), ensure_ascii=False, indent=2))
+            return 0
         if op == "schema":
             from .art import Master, Sheet
             from .mechanism import Plan

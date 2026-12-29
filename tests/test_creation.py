@@ -44,6 +44,8 @@ def test_plan_without_tools(tmp_path, monkeypatch):
 def test_plan_without_surfaces():
     parts = {kind: dict(kind=kind) for kind in ("rig", "shot", "fx")}
     report = creation.plan(Creation(version="astrally.creation/1", parts=parts))
+    assert report["contour_review"]["mcp"] == "astrally_contour"
+    assert "board contour" in report["contour_review"]["tool"]
     assert "surface_plan" not in report
     assert set(report["parts"]) == set(parts)
 

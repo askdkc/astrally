@@ -108,6 +108,12 @@ def render(cards: Catalog) -> str:
 
 def show(args: argparse.Namespace) -> int:
     try:
+        if args.field_guide is not None:
+            from .field_guide import lookup
+
+            result = lookup(args.field_guide)
+            print(json.dumps(result, ensure_ascii=False, indent=None if args.json else 2))
+            return 0
         path = production_root() / ".agents/skills/astra-workflows/references/workflows.md"
         cards = read_cards(path)
         result = select(cards, args.plan) if args.plan else search(cards, args.search)
@@ -124,4 +130,8 @@ def register(commands: argparse._SubParsersAction) -> None:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--search", help="Find workflows using English or Japanese cues")
     mode.add_argument("--plan", nargs="+", metavar="ID", help="Show selected methods and sources")
+    mode.add_argument(
+        "--field-guide", nargs="?", const="", metavar="TERM",
+        help="List or search review tasks and external repository candidates offline",
+    )
     parser.set_defaults(func=show)

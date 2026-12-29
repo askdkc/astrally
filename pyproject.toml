@@ -78,7 +78,7 @@ documentation = "https://github.com/askdkc/astrally#readme"
 [tool.setuptools.package-data]
 "astrally.docs" = ["skills.txt"]
 "astrally.finish" = ["crop.lisp", "crop_bridge.c"]
-"astrally.scripts" = ["*.m", "*.metal"]
+"astrally.scripts" = ["*.m", "*.metal", "*.mjs"]
 "astrally.procedural" = ["*.html"]
 "astrally.harness" = ["*.html"]
 "astrally.direct" = [
