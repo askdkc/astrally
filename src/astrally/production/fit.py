@@ -152,6 +152,22 @@ def _report(
     if not isinstance(design, Board) or not design.cast:
         raise ValueError("character fit requires a version 2 or 3 board with a cast")
     revision = sha256(source)
+    if getattr(design, "character_art", None):
+        from .portrait_guard import check_source
+
+        check_source(design, root, revision)
+        if source.suffix.lower() == ".json":
+            # Some older fit sources are opaque files with a JSON suffix.
+            with source.open("rb") as stream:
+                first = next((line.lstrip()[:1] for line in stream if line.strip()), b"")
+            raw = read_json(source) if first == b"{" else {}
+            if raw.get("version") == "astrally.render/1":
+                from astrally.direct.shot import Blend, Recipe
+
+                asset = Recipe.model_validate(raw).source
+                if isinstance(asset, Blend):
+                    asset.scene.resolve(source.parent)
+                    check_source(design, root, asset.scene.sha256)
     folder = source.with_name(source.name + ".fit")
     panels = {p.id: p for p in design.panels}
     results = {}

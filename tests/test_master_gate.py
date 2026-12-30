@@ -298,8 +298,18 @@ def test_real_blender_capture_and_registration(tmp_path, monkeypatch):
             sheet["views"][name]["image"] = _pin(file)
         else:
             sheet["studies"][name] = _pin(file)
-    for key, view in (("front", "front"), ("three_quarter", "front_left")):
-        master["candidates"]["a"][key] = sheet["views"][view]["image"]
+    # Independent synthetic landmark charts, not copies of the subject captures.
+    from PIL import ImageDraw
+
+    for key in ("front", "three_quarter"):
+        chart = Image.new("RGB", (84,150), "white")
+        draw = ImageDraw.Draw(chart)
+        for point in points.values():
+            x,y = point[key]
+            draw.ellipse((x-1,y-1,x+1,y+1),fill="black")
+        file = tmp_path / f"chart-{key}.png"
+        chart.save(file)
+        master["candidates"]["a"][key] = _pin(file)
     sheet["master"] = _save(tmp_path / "master.json", master)
     plan = gate.Review(
         version="astrally.master-review/1",

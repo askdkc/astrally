@@ -78,6 +78,7 @@ def guide_lookup(root: Path, name: str, query: str) -> str:
     paths["shot-lighting"] = root / "docs/ShotLighting.md"
     paths["color-quality"] = root / "docs/ColorQuality.md"
     paths["3d-creation"] = root / "docs/3D-CREATION-WORKFLOW.md"
+    paths["portrait-guard"] = root / "docs/ImageBoard.md"
     paths["img2threejs"] = root / "docs/Img2ThreeJS.md"
     paths["finishing"] = root / "docs/Finishing.md"
     paths["motion"] = root / "docs/Motion.md"
@@ -87,7 +88,9 @@ def guide_lookup(root: Path, name: str, query: str) -> str:
     paths["face-creation"] = root / "docs/FaceCreation.md"
     paths["face-avatar"] = root / "docs/FaceAvatar.md"
     paths["vfx"] = paths["astrally-cg-production"].parent / "references/vfx.md"
-    for guide in ("character-3d", "character-pack", "character-modeling", "character-prompt", "face-library"):
+    for guide in (
+        "character-3d", "character-pack", "character-modeling", "character-prompt", "face-library"
+    ):
         paths[guide] = root / japanimation.REFERENCES / f"{guide}.md"
     paths.update({key: root / "docs" / file for key, file in PROMPTS.items()})
     paths.update(instructions=root / "AGENTS.md", soul=root / "SOUL.md")
@@ -794,6 +797,60 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
     def astrally_check(files: Annotated[list[str], Field(min_length=1, max_length=16)]) -> str:
         """Check character YAML, reviews, worlds, boards, locks, music, creation or event plans."""
         return compact(check_files(root, files))
+
+    @server.tool(annotations=readonly, structured_output=False)
+    async def astrally_art_check(recipe: str) -> str:
+        """Verify character artwork and proportions against a pinned create-3d Blender master.
+
+        Read astrally_guide(name='portrait-guard'). Supply the project-relative parts JSON.
+        """
+        from astrally.creation import Creation
+        from astrally.movie.project import read_json
+        from astrally.production.portrait_guard import verify
+
+        path = local(root, recipe)
+        evidence = await asyncio.to_thread(
+            verify, Creation.model_validate(read_json(path)), path.parent
+        )
+        if not evidence:
+            raise ValueError("No character, face or hair in recipe")
+        return compact(evidence)
+
+    @server.tool(annotations=evidence, structured_output=False)
+    async def astrally_hair(
+        references: str, out: str, stations: str | None = None, mesh: str | None = None,
+        baseline: str | None = None, points: int | None = None, smooth_mm: float | None = None,
+        simplify_mm: float | None = None,
+    ) -> str:
+        """Reconstruct registered hair, revise stations or check an OBJ. See guide hair-views.
+
+        Supply project-relative views.json and a fresh output directory. Nested masks, ink
+        and video paths are relative to views.json. Inspect passed and every overlay.
+        """
+        from astrally.surface.hair_reconstruction import run
+
+        refs = local(root, references)
+        options = (stations, points, smooth_mm, simplify_mm)
+        if mesh is not None and any(x is not None for x in options):
+            raise ValueError("Mesh check cannot change reconstruction settings")
+        if stations is not None and points is not None:
+            raise ValueError("Choose stations or points")
+
+        def resolve(name):
+            if Path(name).is_absolute():
+                raise ValueError("Use a relative hair input")
+            return local(root, str(Path(references).parent / name))
+
+        args = argparse.Namespace(
+            references=refs, out=project_path(root, out),
+            groom_op="check-hair" if mesh is not None else "reconstruct",
+            mesh=local(root, mesh) if mesh is not None else None,
+            stations=local(root, stations) if stations is not None else None,
+            baseline=local(root, baseline) if baseline is not None else None,
+            points=points, smooth_mm=smooth_mm, simplify_mm=simplify_mm,
+        )
+        result = await asyncio.to_thread(run, args, resolve)
+        return compact({**result, "out": out})
 
     @server.tool(annotations=readonly, structured_output=False)
     def astrally_output_check(

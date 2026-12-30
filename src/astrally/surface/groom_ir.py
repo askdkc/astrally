@@ -568,6 +568,13 @@ def command(args):
     try:
         if args.groom_op == "generate":
             result = build(args)
+        elif args.groom_op in ("reconstruct", "check-hair"):
+            from . import hair_reconstruction
+
+            result = hair_reconstruction.run(args)
+            if not result["passed"]:
+                print(json.dumps(result, indent=2))
+                return 1
         elif args.groom_op == "import-anyhair":
             from . import anyhair_groom
 
@@ -589,6 +596,32 @@ def register(sub: argparse._SubParsersAction) -> None:
     cmd = sub.add_parser("groom", help="Stable authored groom IR and Cycles reference")
     cmd.set_defaults(func=command)
     ops = cmd.add_subparsers(dest="groom_op", required=True)
+    for name, help_text in (
+        ("reconstruct", "Fit 3D hair locks from registered OpenCV masks and check the saved OBJ"),
+        ("check-hair", "Measure a named hair OBJ against reference silhouettes"),
+    ):
+        fit = ops.add_parser(name, help=help_text)
+        fit.add_argument(
+            "references", type=Path, help="Hair views JSON (see docs/HairReconstruction.md)"
+        )
+        if name == "check-hair":
+            fit.add_argument("mesh", type=Path)
+            fit.add_argument(
+                "--baseline", type=Path, help="Require the same references as this report.json"
+            )
+        else:
+            source = fit.add_mutually_exclusive_group()
+            source.add_argument(
+                "--points", type=int, help="Root-to-tip samples (4–128, default 64)"
+            )
+            source.add_argument("--stations", type=Path, help="Rebuild from edited stations.json")
+            fit.add_argument(
+                "--smooth-mm", type=float, help="Bound edge smoothing in mm (default 1.1)"
+            )
+            fit.add_argument(
+                "--simplify-mm", type=float, help="Max ring deviation in mm (default 0)"
+            )
+        fit.add_argument("out", type=Path, help="New evidence directory")
     emit = ops.add_parser("generate")
     emit.add_argument("out", type=Path)
     catalog = emit.add_mutually_exclusive_group()

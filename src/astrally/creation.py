@@ -23,7 +23,7 @@ from astrally.direct import shorts_workflow
 from astrally.docs import field_guide
 from astrally.model import compile_model
 from astrally.movie.project import Name, Record, Text, read_json, sha256
-from astrally.production import model_guard
+from astrally.production import model_guard, portrait_guard
 from astrally.production.color_quality import recommendations
 from astrally.surface import game_mesh as game_checks
 from astrally.surface import game_ready
@@ -58,7 +58,7 @@ class Component(Record):
     game_mesh: game_checks.GameMesh | None = None
     source: Text | None = None
     objects: list[Text] = Field(default_factory=list)
-    authoring: Literal["humanoit", "humanoit-hands", "anyhair"] | None = None
+    authoring: Literal["humanoit", "humanoit-hands", "anyhair", "hair-views"] | None = None
     performance: Literal["dialogue-cues", "unimate"] | None = None
     positions_m: list[Position] = Field(default_factory=list)
     size_m: Annotated[list[Extent], Field(min_length=3, max_length=3)] | None = None
@@ -80,6 +80,8 @@ class Component(Record):
             raise ValueError("Humanoit is a character authoring route")
         if self.authoring == "humanoit-hands" and self.kind not in {"character", "rig"}:
             raise ValueError("The Humanoit hand route requires a character or rig")
+        if self.authoring == "hair-views" and self.kind != "hair":
+            raise ValueError("hair-views requires a hair component")
         if self.authoring == "anyhair" and self.kind != "hair":
             raise ValueError("AnyHair requires a hair component")
         if self.performance == "unimate" and self.kind not in {"character", "rig"}:
@@ -139,6 +141,7 @@ class Creation(Record):
     version: Literal["astrally.creation/1"]
     master: Text | None = None
     game_export: game_ready.Export | None = None
+    character_art: portrait_guard.Artwork | None = None
     parts: dict[Name, Component] = Field(min_length=1)
     shorts: shorts_workflow.Shorts | None = None
     pixel_layers: list[PixelLayer] = Field(default_factory=list, max_length=255)
@@ -211,7 +214,23 @@ def _part_plan(part: Component) -> dict:
             "status": "pending",
             "scope": "Two-view diagnostic. Keep the actor's own signed face policy and references.",
         }
-    if part.authoring == "anyhair":
+    if part.authoring == "hair-views":
+        row["handoff"] = {
+            "authoring": "hair-views",
+            "mcp": "astrally_hair",
+            "editable_source": "Registered per-lock masks, views.json and stations.json",
+            "tool": "astrally surface groom reconstruct views.json fit --simplify-mm 0.35",
+            "revise": "astrally surface groom reconstruct views.json r2 --stations edit.json",
+            "transfer": "Blender copy of hair.obj or groom generate with --guides fit/guides.json",
+            "guide": "astrally docs prompts hair-views",
+            "checks": (
+                "Inspect millimetre errors and overlays for every lock including held-out views",
+                "Recheck edited OBJ with check-hair --baseline fit/report.json",
+                "Check eight directions, scalp contact, separation, materials and movement",
+            ),
+            "status": "review_required",
+        }
+    elif part.authoring == "anyhair":
         row["handoff"] = {
             "authoring": "AnyHair",
             "editable_source": "Approved polygon hair shell in the Blender master",
@@ -325,6 +344,7 @@ def split_plan(source: PixelSource) -> dict:
 
 def plan(recipe: Creation) -> dict:
     report = {
+        **portrait_guard.plan(recipe.parts),
         "finish": "Blender",
         "field_guide": field_guide.plan(part.kind for part in recipe.parts.values()),
         "contour_review": {
@@ -489,6 +509,14 @@ def assemble(
     *,
     require_mcp: bool = False,
 ) -> dict:
+    return _assemble_checked(
+        recipe, root, output, blender, timeout, require_mcp=require_mcp,
+        check_art=lambda: portrait_guard.verify(recipe, root),
+    )
+
+
+def _assemble_checked(recipe, root, output, blender, timeout, *, require_mcp, check_art):
+    """Share stage mechanics with the separate pinned head-fit diagnostic."""
     from astrally.production.gates import guard_work
 
     guard_work(root, output, stage=5, method="3d")
@@ -497,6 +525,7 @@ def assemble(
         raise ValueError("Choose a fresh .blend output path")
     if timeout <= 0:
         raise ValueError("Expected a positive timeout")
+    artwork = check_art()
     ask_before_blender()
     use_bridge = creation_mcp.enabled(require_mcp)
     mcp = {}
@@ -536,10 +565,13 @@ def assemble(
             if sha256(draft) != digest:
                 raise ValueError("Draft changed during geometry verification")
             saved.pop("scene_objects")
+            if check_art() != artwork:
+                raise ValueError("Character art changed during staging")
             os.link(draft, output)
         finally:
             draft.unlink(missing_ok=True)
     return dict(
+        **artwork,
         output_path=str(output),
         sha256=digest,
         solids=stats,
@@ -579,6 +611,11 @@ def command(args: argparse.Namespace) -> int:
             recipe = Creation.model_validate(read_json(args.recipe))
             source, parts = recipe.pixel_source, recipe.parts
             report = plan(recipe)
+            if args.art_check:
+                evidence = portrait_guard.verify(recipe, root)
+                if not evidence:
+                    raise ValueError("No character, face or hair in recipe")
+                report.update(evidence)
             if args.plan and creation_mcp.enabled(args.require_mcp):
                 report["mcp"] = {"astrally": asyncio.run(creation_mcp.check_recipe(recipe, report))}
         if (args.examples or args.lights) and not args.infer:
@@ -664,6 +701,9 @@ def register(commands: argparse._SubParsersAction) -> None:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument(
         "--plan", action="store_true", help="List engines and checks without building"
+    )
+    mode.add_argument(
+        "--art-check", action="store_true", help="Verify reviewed artwork before staging"
     )
     mode.add_argument(
         "--game-ready", type=Path, metavar="DIR", help="CurioMesh and glTF-Transform game export"

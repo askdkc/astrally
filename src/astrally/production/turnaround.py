@@ -149,7 +149,10 @@ def verify_turnaround(lock: Path, source: Path, out: Path, *, reuse=False):
     design = state.board
     if not isinstance(design, TurnaroundBoard) or not design.cast:
         raise ValueError("Eight-view verification requires a version 3 board with a cast")
+    from .portrait_guard import check_source
+
     digest = sha256(source)
+    check_source(state.board, lock.parent, digest)
     assembly = Assembly.model_validate(read_json(source))
     if assembly.board_sha256 != state.digest or assembly.subjects.keys() != design.cast.keys():
         raise ValueError("Turnaround requires the same locked artwork and complete cast")

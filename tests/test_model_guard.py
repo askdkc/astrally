@@ -209,6 +209,12 @@ bpy.ops.wm.save_as_mainfile(filepath={str(animated)!r})
     assert result.success, result.stdout + result.stderr
     spec = recipe()
     spec.parts["shell"].kind = kind
+    if kind == "face":
+        from test_portrait_guard import fixture as review_fixture
+
+        evidence = review_fixture(folder, source)
+        evidence["actors"] = {"shell": "lead"}
+        spec.character_art = creation.portrait_guard.Artwork.model_validate(evidence)
     spec.parts["shell"].objects.append("Cube")
     output = folder / "stage.blend"
     with pytest.raises(ValueError, match="Lispect rejected.*shell"):

@@ -417,6 +417,14 @@ def cli(args):
 def register(ops: argparse._SubParsersAction) -> None:
     group = ops.add_parser("motion", help="Simulate fixed-step motion on guide curves only")
     sub = group.add_subparsers(dest="motion_op", required=True)
+    from . import interpolated_clearance
+
+    audit = sub.add_parser(
+        "audit-interpolation", help="Bound between-frame sphere clearance in a saved guide cache"
+    )
+    audit.add_argument("groom", type=Path)
+    audit.add_argument("motion", type=Path)
+    audit.set_defaults(func=interpolated_clearance.cli)
     p = sub.add_parser("simulate", help="Produce a checked sequence of shared groom packets")
     p.add_argument("groom", type=Path)
     p.add_argument("out", type=Path)

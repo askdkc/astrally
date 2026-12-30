@@ -157,6 +157,9 @@ def references(plan, root, asset, trust):
     path = plan.sheet.resolve(root)
     sheet = art.Sheet.model_validate(read_json(path))
     master = sheet.check(path.parent)
+    art.portrait_guard.independent_sources(sheet.model.sha256, asset.source_sha256)
+    if master.portrait or sheet.portrait:
+        art.check_file(path)
     for role, name in (
         ("artist", master.creator),
         ("art_director", master.director),

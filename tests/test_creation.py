@@ -126,6 +126,8 @@ obj.keyframe_insert(data_path="location", frame=1)
 bpy.ops.wm.save_as_mainfile(filepath={str(master)!r})
 """)
     assert result.success, result.stdout + result.stderr
+    from test_portrait_guard import fixture
+
     before = sha256(master)
     (tmp_path / "panel.sculta").write_text(
         'units("mm")\npanel=box(100,60,6)\npost=box(3,3,3,at=(150,0,0))'
@@ -134,6 +136,7 @@ bpy.ops.wm.save_as_mainfile(filepath={str(master)!r})
     recipe = Creation(
         version="astrally.creation/1",
         master=master.name,
+        character_art=fixture(tmp_path, master),
         parts={
             "performer": dict(kind="character", objects=["Performer"]),
             "floor": dict(**panel, positions_m=[[0, 0, 0], [1, 0, 0]]),
@@ -230,3 +233,13 @@ def test_humanoit_and_performance_handoff_is_operational_plan():
 def test_component_handoffs_reject_incompatible_routes(row):
     with pytest.raises(ValueError):
         Component(**row)
+
+
+def test_hair_views_plan():
+    parts = {"fringe": {"kind": "hair", "authoring": "hair-views"}}
+    row = creation.plan(Creation(version="astrally.creation/1", parts=parts))["parts"]["fringe"]
+    assert row["geometry"] == "Blender"
+    assert "groom reconstruct" in row["handoff"]["tool"]
+    assert "--stations" in row["handoff"]["revise"]
+    with pytest.raises(ValueError, match="requires a hair"):
+        Component(kind="face", authoring="hair-views")

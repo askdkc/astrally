@@ -57,6 +57,102 @@ and leaves `art_approved` false. Keep the later fit, performance quality,
 user GO and final review requirements. Legacy locks remain readable for
 diagnostics. A new character production requires reviewed version 3 artwork.
 
+### Portrait proportions
+
+Start with approved art or generate at least two genuinely different, polished
+illustrated design pairs. Frame the whole head, neck and both shoulders.
+Record the accepted candidate's measurements in `portrait` in the master
+record. The independent sheet reviewer measures the corresponding front and
+oblique projections from the saved design model. Enter those measurements
+separately in the same structure in the sheet record. Never copy numbers
+from the reference to fill missing observations.
+
+```json
+{
+  "portrait": {
+    "oblique": "front_right",
+    "front": {
+      "top_y": 40, "chin_y": 350, "neck_base_y": 409,
+      "face_x": [191, 441], "shoulder_x": [71, 561]
+    },
+    "three_quarter": {
+      "top_y": 42, "chin_y": 352, "neck_base_y": 410,
+      "face_x": [194, 431], "shoulder_x": [114, 531]
+    }
+  }
+}
+```
+
+Coordinates are integer pixels from the upper left of each original image.
+Mark the crown, chin and centre of the neck base at the shoulder line.
+Measure both cheek edges and both shoulder tips from left to right. Use the
+same landmarks, pose and camera direction in each pair. Use `front_left`
+for the other diagonal. Missing shoulders, obscured landmarks or conflicting
+angles require new evidence. These sample numbers describe no character.
+
+Run `astrally board art-check master.json` before design modeling and
+`astrally board art-check sheet.json` before using the sheet. Legacy reviews
+without measurements remain readable with `portrait_checked: false`.
+They cannot clear the portrait check. For a measured sheet, Lispect checks
+face width, chin-to-neck-base distance and shoulder width independently in
+both views. Scale by crown-to-chin height. Each difference must be within
+two original master pixels, including exactly two. This screening tolerance
+is separate from the eight-view, per-part, final pixel and quality checks.
+
+For `create-3d`, bind every character, face and hair part name to its actor
+in the pinned v3 board. The board holds the **design** sheet. Keep it
+separate from the **candidate** sheet in the recipe. The latter pins the
+Blender revision being staged. Both sheets must pin the same accepted
+illustration pair through their master JSON. A multi-actor production
+requires a candidate review for every bound actor.
+
+```json
+{
+  "version":"astrally.creation/1",
+  "master":"cast.blend",
+  "parts":{"hero":{"kind":"character","objects":["Body"]},
+           "fringe":{"kind":"hair","objects":["Locks"]}},
+  "character_art":{
+    "board":{"file":"board.lock.json","sha256":"REPLACE_WITH_FILE_SHA256"},
+    "actors":{"hero":"lead","fringe":"lead"},
+    "candidate_reviews":{
+      "lead":{"file":"candidate.json","sha256":"REPLACE_WITH_CANDIDATE_SHEET_SHA256"}
+    }
+  }
+}
+```
+
+`astrally create-3d parts.json --plan` lists prerequisites. Use
+`astrally --json create-3d parts.json --art-check` or MCP
+`astrally_art_check({"recipe":"parts.json"})` for evidence. Staging repeats
+the check before Blender and before publication. Keep the returned
+`art_guard`, proof program, exact pins and individual errors. Studio head
+clay fitting remains a separate eight-view diagnostic. It cannot supply a
+character approval.
+
+The candidate uses the same sheet schema, pose, cameras and canvas as the
+design sheet. Supply fresh projections and four close-ups. Only the neutral
+body study can be shared. The comparison checks decoded visible pixels,
+so a renamed image or new metadata cannot turn a design view into a new
+candidate view. Never recolour or re-encode a reference to manufacture a
+difference. The final exact-pixel replay is a separate comparison with
+independent capture provenance.
+
+A front and an oblique in level orthographic projection must allow a common
+neck-to-head ratio. Lispect tests the two intervals before hair fitting or
+staging. A failed measured sheet cannot be locked or reopened as approved
+artwork. A previous `decision: accept` is a visual opinion only. The CLI and
+MCP compare all eight words of each model digest. They reject a candidate
+whose bytes match any reviewed reference model. Frozen boards from older
+projects remain evidence for inspection, but staging requires fresh candidate
+reviews. The proof is local to the supplied files. It cannot authenticate
+how an unmarked image was produced or identify every derivative model.
+
+Lispect verifies the review conditions and arithmetic on supplied coordinates.
+It cannot identify the artist, attest to who wrote a record, detect a false
+landmark or judge character appeal. Inspect pair overlays at native size.
+Preserve signed authority checks and director approval wherever applicable.
+
 ## Required artwork
 
 After master approval, use the design model to create and

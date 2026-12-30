@@ -500,6 +500,12 @@ def main(args: argparse.Namespace) -> int:
                 return 1 if result["conflicts"] or result["unmeasured"] else 0
             elif op == "reconstruct":
                 from .reconstruct import reconstruct
+                from .portrait_guard import board_evidence
+
+                state = checked(path)
+                cast = getattr(state.board, "cast", {})
+                if cast:
+                    board_evidence(state, path.parent, cast)
 
                 setup = args.setup.resolve(strict=True) if args.setup else None
                 result = reconstruct(

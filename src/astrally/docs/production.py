@@ -11,6 +11,7 @@ PROMPTS = {
     "walkthrough": "PhotorealWalkthrough.md",
     "candid": "CandidFootage.md",
     "unreal-background": "UnrealBackground.md",
+    "hair-views": "HairReconstruction.md",
     "anyhair": "AnyHair.md",
     "conceptual-smooth-rigging": "ConceptualSmoothRigging.md",
     "unimate": "UniMateMotion.md",

@@ -105,6 +105,10 @@ class Job:
         if design.request != self.intent["task"].strip():
             raise ValueError("Board request differs from the director task")
         board.require_character_art(design)
+        if design.cast and design.character_style != "non-humanoid":
+            from .portrait_guard import board_evidence
+
+            board_evidence(state, self.lock.parent, design.cast)
         go = Go.model_validate(read_json(self.go))
         if go.board_sha256 != state.digest or go.user.casefold() == "astra":
             raise ValueError("Expected user GO for this exact locked board")
@@ -118,6 +122,16 @@ class Job:
             master = local(self.recipe.parent, spec.master)
             spec.master = str(master.relative_to(self.root))
             self.pins[spec.master] = sha256(master)
+        if spec.character_art:
+            pin = spec.character_art.board
+            if pin.resolve(self.recipe.parent).resolve() != self.lock.resolve():
+                raise ValueError("Character art must use the workflow board")
+            pin.file = str(self.lock.relative_to(self.root))
+            for review in spec.character_art.candidate_reviews.values():
+                path = review.resolve(self.recipe.parent)
+                review.file = str(path.relative_to(self.root))
+                self.pins[review.file] = review.sha256
+        creation.portrait_guard.verify(spec, self.root)
         if not model_guard.plan(spec.parts)["required_parts"]:
             raise ValueError("Assembly requires at least one volume subject to model_guard")
         for name, part in spec.parts.items():

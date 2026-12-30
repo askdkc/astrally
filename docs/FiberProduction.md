@@ -143,6 +143,25 @@ astrally surface groom blender groom motion-blend --model HUANG --motion motion
 
 `--motion` はガイド専用の出力を読み、元のパケットと変位のハッシュ、初期姿勢と根元の固定を確認する。Blender の「Guide displacement in metres」にシェイプキーとして格納し、フレーム間は線形補間する。「Follow guide displacement」の Geometry Nodes が、ガイドと描画用の各点を `guide_point` で対応付ける。保存後は外部の変位ファイルなしで再生できる。点を増減した場合は再構築する。保存後の座標検査は全フレームで行う。画像のちらつきや物理モデルの妥当性は別の検査になる。
 
+#### フレーム間の球との交差を検査する
+
+髪の描画点は、線形補間したガイド変位から Geometry Nodes が区間長を保つよう再計算する。
+出力フレームだけが球の外にあっても、その間を横切る可能性がある。
+[Blender の衝突設定](https://docs.blender.org/manual/en/5.2/physics/cloth/settings/collisions.html) と
+[Bridson らの連続衝突処理の研究](https://graphics.stanford.edu/papers/cloth-sig02/) を参考に、
+既存のガイド専用キャッシュを読み取り専用で検査する。
+
+```sh
+astrally surface motion audit-interpolation groom-r01 motion-preload-r01
+```
+
+全ガイド・全描画毛の区間について、補間中の端点速度の上限と球からの距離の下限を算出する。
+`status=bounded` は固定された頭部局所球と線分カプセルに対する数学的下限が
+1 µm の数値余裕以上であることを示す。`unproven` または縮退した区間には exit 2 を返す。
+下限が負でも実際の貫通を断定せず、該当区間を細分して実際の形状を確認する。
+元の毛髪、キャッシュ、Blend は変更しない。シミュレーション内部、頭部の実メッシュ、
+衣装、自己接触、レンダー曲線や芸術的品質の保証とは別の検査である。
+
 <a id="gravity-preload"></a>
 
 ### 重力下のデザイン形状を維持する

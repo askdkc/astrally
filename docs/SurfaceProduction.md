@@ -45,6 +45,8 @@ validates the record and file hashes only. Keep unobserved conditions open.
 
 ## Shared curve grooming
 
+Use [OpenCV hair reconstruction and checking](HairReconstruction.md) to fit named locks from registered masks, export style guides and check an edited OBJ against held-out views.
+
 ```sh
 astrally surface groom generate output/ringlet --template ringlet
 astrally surface groom verify output/ringlet

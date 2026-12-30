@@ -504,7 +504,21 @@ def fit(
     (out / "build.log").write_text(result.stdout + result.stderr)
     if not result.success:
         raise ValueError((result.stdout + result.stderr)[-1400:])
-    stage = creation.assemble(recipe, out, out / "portrait.blend", None, 600, require_mcp=True)
+    # An eight-camera clay fit is the diagnostic used to obtain the reviewed model.
+    # It must never attest that the character or the artwork is approved.
+    source_pin = sha256(out / "model.blend")
+
+    def check_clay():
+        if load_pack(path, pin)[0] != pack or sha256(out / "model.blend") != source_pin:
+            raise ValueError("Changed head-fit inputs")
+        return dict(art_guard=dict(
+            status="head_fit_only", art_approved=False, references_sha256=pin,
+            model_sha256=source_pin,
+        ))
+
+    stage = creation._assemble_checked(
+        recipe, out, out / "portrait.blend", None, 600, require_mcp=True, check_art=check_clay
+    )
     (out / "stage.json").write_text(json.dumps(stage, indent=2))
     saved = reopen(out, pack, labels, model, values, pin)
     if stage["sha256"] != saved["source_sha256"] or load_pack(path, pin)[0] != pack:

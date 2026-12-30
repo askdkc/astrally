@@ -556,6 +556,20 @@ Lispect で四角面率、UV の有効数、予算、指定時の PBR 4種とス
 [Conceptual Smooth Rigging](ConceptualSmoothRigging.md) に沿って関節の断面と接触を検査し、動作の生成方法とは別に結果を記録する。
 承認済みの身体やリグは保存済みのマスターを再利用する。
 体・顔・毛束・衣装をHumanoitで作る場合は[Humanoit→Blenderの制作ルート](HumanoitCharacterWorkflow.md)を選べる。
+人物の原画は正面・斜めを2案以上用意する。顔だけを切り出したテンプレートを見本にしない。
+[顔・首・肩の原画照合](ImageBoard.md#portrait-proportions) に従い、審査済みの原画と同じ角度で
+頭頂・顎・首の付け根・頬・肩先を実測する。`create-3d parts.json --art-check` または
+MCP の `astrally_art_check` で確認する。`--plan` は制作許可を出さない。
+ボードには審査済みの設計モデルを固定する。制作候補の別のモデルと新たに撮影した8方向・4詳細は
+部品表の `character_art.candidate_reviews` に人物ごとのシートとして登録する。
+同一モデルや見本画像の再利用、原画間の首の比率の矛盾、技術検査の未達があれば作業を止める。
+
+正投影の設定画から毛束を組む場合は、`hair` に `"authoring": "hair-views"` を指定する。
+[毛束の復元と再計測](HairReconstruction.md) に従い、同じ束のマスクを複数方向で登録する。
+`surface groom reconstruct` で断面表と OBJ を作り、各方向の差分と高さ別の左右の誤差を確認する。
+`stations.json` の複製を mm 単位で直し、`--stations` で別の出力先へ再生成する。
+軽量化した OBJ と毛髪用のガイドは別々に検査し、Blender に取り込んだ後も全方向を確認する。
+
 承認済みの髪メッシュから毛束を生成する場合は、`hair` に `"authoring": "anyhair"` を指定する。
 [AnyHair](AnyHair.md) で Alembic の毛髪と頭皮 OBJ、または軽量なヘアカード GLB（ベータ）を作り、
 Blender の複製で生え際、分け目、背面の輪郭、首を振ったときの接触を比較する。

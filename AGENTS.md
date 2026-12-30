@@ -243,6 +243,25 @@ speed. If the guard rejects a shot, repair its source before rendering.
 
 ## Highest priority — artwork comes first
 
+For anime characters start with high-quality original illustrations or the
+director's approved artwork. Compare at least two distinct front and
+three-quarter pairs. Show the whole head, neck and both shoulders. Never
+present a detached template head, an isolated neck or a diagnostic as a
+character proposal. Preserve rejected examples as negative evidence only.
+
+Follow [the Lispect portrait check](docs/ImageBoard.md#portrait-proportions).
+Check master artwork before fitting hair or building a design model. Check
+the sheet and run `astrally create-3d parts.json --art-check` or
+`astrally_art_check` before staging. Retain the proof and image pins.
+Keep the approved design sheet in the board and the separately reviewed
+production revision in `character_art.candidate_reviews`. Never compare
+a design model with its own projections. Check the neck-ratio intervals
+before building. A rejected revision stays excluded from production even
+if an earlier visual review accepted it as a design study.
+Do not author the other reviewers' decisions, mark production as a diagnostic,
+or launch a standalone script to avoid a failed check. A failed or missing
+check blocks production. Inspect the real images separately for appeal.
+
 For every new production or design revision, first inventory the cast and all
 required artwork. Apply the [Character Art Quality Gate](.agents/skills/astrally-image-board/SKILL.md#character-art-quality-gate)
 even for a standalone character sheet. Separate character creation, art direction

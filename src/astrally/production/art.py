@@ -11,6 +11,7 @@ from pydantic import Field, FiniteFloat
 from astrally.direct.shot import Asset
 from astrally.movie.project import Name, Record, Sha, Text, read_json, sha256
 
+from . import portrait_guard
 from .board import TURNAROUND, TurnaroundSheets, inspect_still
 
 
@@ -32,6 +33,7 @@ class Master(Record):
     silhouette_and_costume: Text
     line_and_color: Text
     decision: Literal["accept", "reject"]
+    portrait: portrait_guard.Portrait | None = None
 
     def images(self):
         for candidate in self.candidates.values():
@@ -68,6 +70,7 @@ class Sheet(Record):
     studies: dict[Name, Asset]
     reviewer: Text
     decision: Literal["accept", "reject"]
+    portrait: portrait_guard.Portrait | None = None
     identity_and_appeal: Text
     face_consistency: Text
     hair_construction: Text
@@ -96,6 +99,8 @@ class Sheet(Record):
             raise ValueError("expected body_base and all four feature studies")
         images = self.images()
         seen = set()
+        for asset in master.images():
+            inspect_still(asset, path.parent, master.actor, seen=seen)
         sizes = {key: inspect_still(image, root, key, seen=seen) for key, image in images.items()}
         front = self.views["front"]
         for key, view in self.views.items():
@@ -115,16 +120,28 @@ class Sheet(Record):
 
 def check_file(path: Path) -> dict:
     raw = read_json(path)
+    sheet = None
+    master_root = path.parent
     if raw.get("version") == "astrally.character-master/1":
         master = Master.model_validate(raw)
         master.check(path.parent)
     else:
-        master = Sheet.model_validate(raw).check(path.parent)
+        sheet = Sheet.model_validate(raw)
+        master = sheet.check(path.parent)
+        master_root = sheet.master.resolve(path.parent).parent
+    rows = {}
+    if master.portrait or (sheet and sheet.portrait):
+        rows = portrait_guard.portrait_checks(master, master_root, sheet, path.parent)
+    proof = portrait_guard.prove(master, rows, sheet)
     return dict(
         actor=master.actor,
         selected=master.selected,
         review_sha256=sha256(path),
         evidence_valid=True,
+        scope="design_sheet" if sheet else "master_artwork",
+        production_approved=False,
+        lispect=proof,
+        portrait_checked=bool(rows),
         art_approved=False,
     )
 
@@ -137,6 +154,11 @@ def check_cast(board, root: Path) -> None:
         path = ref.resolve(root)
         sheet = Sheet.model_validate(read_json(path))
         master = sheet.check(path.parent)
+        if board.character_style == "anime" or master.portrait or sheet.portrait:
+            rows = portrait_guard.portrait_checks(
+                master, sheet.master.resolve(path.parent).parent, sheet, path.parent
+            )
+            portrait_guard.prove(master, rows, sheet)
         if master.actor != actor:
             raise ValueError(f"{actor}: wrong character master")
         for key, image in sheet.images().items():
