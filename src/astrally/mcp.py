@@ -1074,6 +1074,52 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
         return compact({**result, "out": out})
 
     @server.tool(annotations=evidence, structured_output=False)
+    async def astrally_motion_natupy_rig(
+        source: str,
+        blend: str,
+        out: str,
+        adult: Literal[True],
+        rig: str | None = None,
+        left: str | None = None,
+        right: str | None = None,
+        start: int | None = None,
+    ) -> str:
+        """Bake NatuPy JSON onto free Blender controls in a new sibling .blend. See motion guide."""
+        return await motion_call(
+            "natupy-rig",
+            source=local(root, source),
+            blend=local(root, blend),
+            out=project_path(root, out),
+            adult=adult,
+            rig=rig,
+            left=left,
+            right=right,
+            start=start,
+        )
+
+    @server.tool(annotations=evidence, structured_output=False)
+    async def astrally_motion_natupy(
+        source: str,
+        out: str,
+        volume: float,
+        adult: Literal[True],
+        condition: Literal["none", "bra", "sports", "bikini"] = "none",
+        softness: float = 1.0,
+        damping: float = 1.0,
+    ) -> str:
+        """Bake adult thorax poses. Volume in mL per side. See the motion guide."""
+        return await motion_call(
+            "natupy",
+            source=local(root, source),
+            out=project_path(root, out),
+            adult=adult,
+            volume=volume,
+            condition=condition,
+            softness=softness,
+            damping=damping,
+        )
+
+    @server.tool(annotations=evidence, structured_output=False)
     async def astrally_motion_analyze(
         source: str, parts: str | None = None, out: str | None = None
     ) -> str:

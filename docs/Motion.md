@@ -143,6 +143,79 @@ node_yaw (node to degrees) and friction (surface character to coefficient).
 World controls replace the named track with a constant. Use the library for
 animated tracks. Recompute simulation after changing physics.
 
+## NatuPy secondary motion
+
+For adult avatars only. Run this short synthetic example from the checkout.
+
+```sh
+astrally motion natupy examples/motion/thorax.json --adult --volume 400 --condition sports -o sway.json
+```
+
+Supply JSON with `fps` (at least 1) and 3–36000 evenly spaced `frames`.
+Each frame contains the thorax origin in world metres (`position`), a 3×3
+`rotation` matrix stored as rows, and optional `arm` from −1 to 1 (default 0).
+The columns give body left, up and forward in a right-handed Y-up world.
+Align the origin on the trunk midline using the resting N3 point. Smooth
+captured motion before differentiation. Set top-level `loop` to true only
+for in-place cycles without a duplicated end frame. Three warm-up cycles
+precede the saved cycle.
+
+Use 100, 200, 300, 400, 534.21, 635.07, 743.54, 859.93 or 984.55 mL per
+side. Conditions are `none` (default), `bra`, `sports` and `bikini`.
+`--softness` ranges from 1 to 2 and `--damping` from 0.25 to 1. Both default to 1.
+
+The new file records the input hash, settings, bilateral `rest_m` and
+`displacements_m[frame][side][point]` for L and R, 19 points each.
+For a chest parent with matching axes, add N3 displacement to the local
+rest offset of a child control. For a skinned world-space vertex, rotate
+the weighted displacement by the frame rotation before adding it. Avoid
+driving the same area twice with spring bones. The bake leaves the rig untouched.
+
+Python callers can import `SwayModel`, `arm_swing` and `drive_from_poses` from
+`astrally.motion.natupy`. The upstream CSV interface is also available via
+`python -m astrally.motion.natupy --help` and outputs millimetres for one side.
+See the [NatuPy usage guide](https://github.com/mino-minomushi/NatuPy/blob/dfc65a6cee27d32ca167632c95808764f6039b1a/docs/USAGE.md)
+for bone offsets and vertex weights. Astrally bundles the MIT-licensed 0.1.0
+runtime with losslessly compressed coefficients and local formatting changes.
+This experimental model was compared with FEM simulations. It does not
+establish medical outcomes or garment performance.
+
+### Apply a bake to a Blender rig
+
+Use Blender 5.3, Lispect and Z3. Start with a saved file and the JSON
+from `motion natupy`. The following writes a new file beside the original.
+
+```sh
+astrally --json motion natupy-rig sway.json actor.blend --adult -o actor-sway.blend
+```
+
+The command selects the sole local armature and one pair of free controls
+such as `breast_L` and `breast_R`, `breast_01_L` and `breast_01_R`, or
+`breast.L` and `breast.R`. Use `--rig Actor --left CTRL.L --right CTRL.R`
+to resolve other names. Set `--start 101` to place the first sample at
+frame 101. The default is the scene start. Match scene fps to the bake
+and keep all samples within the scene range. The action holds the endpoint
+values beyond the sampled interval.
+
+This applies the N3 displacement to each control in its local basis.
+Use an upright rest rig facing −Y with +X toward body left, constant positive
+uniform object scale, and two disconnected sibling controls under the chest.
+Keep the chest hierarchy at unit pose scale. Scene units and bone roll
+are accounted for. Disable external spring simulation on the same controls.
+The worker rejects locked or constrained controls, existing location keys
+or drivers on the targets, and NLA tracks. It copies the active single-strip
+action, preserves the original and adds six linear location curves.
+It does not create bones, paint weights or infer thorax poses from the scene.
+
+The worker reopens the file and compares every key time and value.
+Lispect checks the reported inclusive span, six keys per sample and
+maximum per-axis local error of at most one micrometre. Review evaluated
+deformation and contacts separately. The JSON report includes file hashes
+and `write_seconds` for curve writing alone. To benchmark on a disposable
+directory, run Blender with `-b --factory-startup --disable-autoexec
+--python-exit-code 1 -P tests/natupy_blender_fixture.py -- --bench DIR`.
+The 36,000-frame standard insertion baseline can take several minutes.
+
 ## MCP tools
 
 Use the same arguments as the CLI with project-relative paths. CLI `--tag`
@@ -150,6 +223,8 @@ maps to a `tags` array. Keep large observation tracks on disk.
 
 | Tool | Inputs |
 | --- | --- |
+| astrally_motion_natupy | source, out, volume, adult=true, optional condition, softness and damping |
+| astrally_motion_natupy_rig | source, blend, out, adult=true, optional rig, left, right and start |
 | astrally_motion_analyze | source, optional parts and out. Include out when tracking |
 | astrally_motion_inspect | source, optional parts, plan and out |
 | astrally_motion_extract | source, name, channel, optional parts, start, end, tags and library |

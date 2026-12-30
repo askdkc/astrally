@@ -1,4 +1,5 @@
 include pyproject.toml
+include src/astrally/motion/natupy/LICENSE src/astrally/motion/natupy/data/*.json.gz
 recursive-include src/astrally *.py *.pyi
 recursive-include src/astrally/direct *.html *.mm *.metal *.cpp *.c *.lisp
 include src/astrally/direct/data/gait.json.gz src/astrally/direct/data/gait-LICENSE
@@ -28,3 +29,4 @@ recursive-include examples/world *.json *.jpg
 prune output
 prune private
 global-exclude **/private/**
+include examples/motion/thorax.json

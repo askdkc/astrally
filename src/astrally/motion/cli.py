@@ -27,6 +27,14 @@ def execute(action: str, **args: Any) -> dict:
                 )
             return dict(written, **report)
         return report
+    if action == "natupy-rig":
+        from .rig import apply_rig
+
+        return apply_rig(**args)
+    if action == "natupy":
+        from .sway import bake
+
+        return bake(**args)
     if action == "extract":
         return library.extract(**args)
     if action == "search":
@@ -72,6 +80,8 @@ def register(commands: argparse._SubParsersAction) -> None:
     motion = commands.add_parser("motion", help="Inspect motion and reuse timing curves")
     director = commands.add_parser("director", help="Preview and revise shot controls")
     help_text = {
+        "natupy-rig": "Apply a NatuPy bake to a new sibling Blender file",
+        "natupy": "Bake adult avatar chest motion from thorax poses with NatuPy",
         "analyze": "Probe local video or record seeded Muse tracks",
         "inspect": "Review per-part cadence, contact, acceleration or Muse dialogue timing",
         "extract": "Save a source-pinned curve from a reference or recipe",
@@ -82,7 +92,7 @@ def register(commands: argparse._SubParsersAction) -> None:
         "revise": "Apply a pinned JSON patch to a new sibling recipe",
     }
     for group, ops in (
-        (motion, ("analyze", "inspect", "extract", "search", "apply")),
+        (motion, ("analyze", "inspect", "extract", "search", "apply", "natupy", "natupy-rig")),
         (director, ("describe", "preview", "revise")),
     ):
         sub = group.add_subparsers(required=True)
@@ -100,6 +110,22 @@ def _operation(p: argparse.ArgumentParser, op: str) -> None:
         else:
             p.add_argument(name, **kwargs)
 
+    if op == "natupy-rig":
+        arg("source", type=Path, help="JSON from motion natupy")
+        arg("blend", type=Path)
+        arg("rig", "--rig", help="Armature name")
+        arg("left", "--left", help="Left control name")
+        arg("right", "--right", help="Right control name")
+        arg("start", "--start", type=int, help="First sample frame (default scene start)")
+        arg("out", "--out", "-o", type=Path, required=True)
+    if op in ("natupy", "natupy-rig"):
+        arg("adult", "--adult", action="store_true", required=True, help="Confirm adult body")
+    if op == "natupy":
+        arg("source", type=Path, help="Thorax pose JSON (see docs/Motion.md)")
+        arg("volume", "--volume", type=float, required=True, help="Volume per side in mL")
+        arg("condition", "--condition", choices=("none", "bra", "sports", "bikini"), default="none")
+        arg("softness", "--softness", type=float, default=1.0)
+        arg("damping", "--damping", type=float, default=1.0)
     if op in ("analyze", "inspect", "extract"):
         arg("source", type=Path)
         arg("parts", "--parts", type=Path, help="Muse tracking seed file for video")
@@ -135,6 +161,6 @@ def _operation(p: argparse.ArgumentParser, op: str) -> None:
         arg("pane", "--pane", type=Path, default=Path(PANE))
     if op == "revise":
         arg("patch", type=Path)
-    if op in ("apply", "preview", "revise"):
+    if op in ("apply", "preview", "revise", "natupy"):
         arg("out", "--out", "-o", type=Path, required=True)
     p.set_defaults(func=command, operation=op, fields=fields)
