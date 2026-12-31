@@ -344,6 +344,7 @@ def test_real_blender_capture_and_registration(tmp_path, monkeypatch):
     assert cli.catalog(args.library)["masters"][0]["pin"] == result["pin"]
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_mcp_dispatches_to_same_gate(fixture, monkeypatch):
     import asyncio
 

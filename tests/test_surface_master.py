@@ -103,6 +103,7 @@ def test_source_measurement_and_revision_bound_observation(tmp_path):
         master.load(write_record(tmp_path, body))
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_cli_round_trip_and_mapping(tmp_path):
     path, out = tmp_path / "master.json", tmp_path / "satin.mtlx"
     first = surface("master", "init", "silk_satin", path)

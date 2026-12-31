@@ -36,7 +36,7 @@ def codex(home, *args):
 
 
 @pytest.mark.skipif(not shutil.which("codex"), reason="Codex CLI required")
-def test_global_install_stdio_and_uninstall(tmp_path):
+def test_global_install_stdio_and_uninstall(tmp_path, gateway_mode):
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
@@ -60,7 +60,9 @@ def test_global_install_stdio_and_uninstall(tmp_path):
             await client.initialize()
             await client.send_ping()
             tools = {t.name for t in (await client.list_tools()).tools}
-            assert {"astrally_plan", "astrally_face_inventory", "astrally_check"} <= tools
+            assert {"astrally_plan", "astrally_face_inventory"} <= tools
+            assert ("astrally_gateway" in tools) == gateway_mode
+            assert ("astrally_check" in tools) != gateway_mode
             assert "astrally_finish_render" not in tools
             assert not (await client.call_tool("astrally_plan", {})).isError
             assert not list(workspace.iterdir())

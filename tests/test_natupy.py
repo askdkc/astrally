@@ -20,6 +20,7 @@ def test_profiles():
             assert max(abs(x) for v in moved.values() for x in v) < 1e-9
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_cli(tmp_path, monkeypatch, capsys):
     from astrally.cli import main
 
@@ -98,6 +99,7 @@ def test_reflected_rotation(tmp_path):
         bake(source, tmp_path / "out.json", volume=400, adult=True)
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_mcp(tmp_path):
     pytest.importorskip("mcp")
     from astrally.mcp import create_server

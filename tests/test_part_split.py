@@ -34,6 +34,7 @@ def cli(*args, code=0):
     return json.loads(proc.stdout if code == 0 else proc.stderr)
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_plan_without_image_or_lispect(tmp_path, monkeypatch):
     monkeypatch.setenv("LISPECT", "/missing")
     path = tmp_path / "parts.json"
@@ -54,6 +55,7 @@ def test_plan_without_image_or_lispect(tmp_path, monkeypatch):
 
 
 @native
+@pytest.mark.usefixtures("standalone_install")
 def test_cli_round_trip_exclusive_visible_planes(tmp_path):
     # The same colour on disconnected islands stays separate. A diagonal
     # corner is not a shared edge. Hidden RGB must survive, without a hit.
@@ -112,6 +114,7 @@ def test_cli_round_trip_exclusive_visible_planes(tmp_path):
 
 
 @native
+@pytest.mark.usefixtures("standalone_install")
 def test_named_fragments_and_residual(tmp_path):
     rgba = np.array([[[v, 0, 0, 255] for v in [20, 90, 20, 230, 11, 210]]], "u1")
     Image.fromarray(rgba).save(tmp_path / "art.png")
@@ -194,6 +197,7 @@ def test_bad_seeds_and_empty_input_never_publish(tmp_path):
 
 
 @native
+@pytest.mark.usefixtures("standalone_install")
 def test_jpeg_decoded_reference_and_no_compiler_fallback(tmp_path, monkeypatch):
     photo = tmp_path / "photo.jpeg"
     Image.new("RGB", (11, 7), "tomato").save(photo)

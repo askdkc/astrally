@@ -31,6 +31,7 @@ def cli(source, target):
     ("external-image", "embedded"),
     ("static", "skinned"),
 ])
+@pytest.mark.usefixtures("standalone_install")
 def test_reject_before_creating_outputs(tmp_path, kind, expected):
     glb = tmp_path / "asset.glb"
     doc = {"asset": {"version": "2.0"}}

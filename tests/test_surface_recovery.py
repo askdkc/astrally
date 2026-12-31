@@ -119,6 +119,7 @@ def test_automatic_separation_and_shadows(tmp_path, kind):
     np.testing.assert_array_equal(rgb(replay / "composite.png"), relit)
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_per_light_cli_and_overlap(tmp_path):
     base, flat, disc, masks = case(tmp_path, "weave")
     out = tmp_path / "lit"

@@ -410,6 +410,7 @@ async def check_estimate(call, client, root):
         assert (await client.call_tool(tool, {**request, key: "../escape"})).isError
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_opt_in_finish_stdio(tmp_path):
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
@@ -451,6 +452,7 @@ def test_opt_in_finish_stdio(tmp_path):
     asyncio.run(asyncio.wait_for(exercise(), timeout=30))
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_stdio(tmp_path):
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client

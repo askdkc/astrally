@@ -80,6 +80,7 @@ def test_anyhair_guide_only_follows_named_shots():
     assert guide.stdout.strip() in run("docs", "scene", "--task", "Use AnyHair").stdout
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_unimate_guide_only_follows_named_shots_and_reaches_agent():
     shots = {"a": "ＵｎｉＭａｔｅで歩く", "b": "IK rig", "c": "UniMate", "d": "unimated"}
     report = scene_skills(shots, ["action"])
@@ -113,6 +114,7 @@ def test_candid_review_follows_only_matching_shots_and_respects_genre():
     assert "candid" not in scene_skills({"show": "アニメのライブ映像"})
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_candid_guide_reaches_agent_and_cli():
     task = ("--task", "AI slopを消して")
     guide = run("docs", "prompts", "candid")
@@ -144,6 +146,7 @@ def test_unreal_background_guidance_is_shot_scoped():
     assert "unreal_background" not in scene_skills({"city": "Blender landscape"})
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_unreal_background_guide_reaches_agent_and_cli():
     guide = run("docs", "prompts", "unreal-background")
     assert guide.returncode == 0, guide.stderr
@@ -159,6 +162,7 @@ def test_unreal_background_guide_reaches_agent_and_cli():
         assert "UnrealBackground.md" in payload["agent_context"]["skills"][name]
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_agent_receives_automatic_selection_and_explicit_override():
     task = "夜の会話"
     echo = ("--", sys.executable, "-c", "import sys; print(sys.stdin.read())")

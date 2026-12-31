@@ -51,6 +51,7 @@ with wave.open(a.output,"wb") as w:
             "--yomi-words",str(dictionary)], out
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_voice_preview_conforms_on_finishing_clock(tmp_path):
     cmd,out=request(tmp_path)
     p=subprocess.run(cmd,capture_output=True,text=True)
@@ -76,6 +77,7 @@ def test_voice_preview_conforms_on_finishing_clock(tmp_path):
     assert master.returncode==2 and "only be used with finish render --proxy" in master.stderr
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_overrun_keeps_listenable_line_but_no_edit_fragment(tmp_path):
     cmd,out=request(tmp_path,span=6)
     p=subprocess.run(cmd,capture_output=True,text=True)
@@ -91,6 +93,7 @@ def test_overrun_keeps_listenable_line_but_no_edit_fragment(tmp_path):
     ({"rate":16000},"24 kHz mono"),
     ({"silent":True},"silent"),
 ])
+@pytest.mark.usefixtures("standalone_install")
 def test_invalid_audio_does_not_publish_a_take(tmp_path,kwargs,error):
     cmd,out=request(tmp_path,**kwargs)
     p=subprocess.run(cmd,capture_output=True,text=True)

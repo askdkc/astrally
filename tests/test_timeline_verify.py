@@ -102,6 +102,7 @@ def test_fractional_clock_skips_and_holds(edit, tmp_path):
     assert verify(edit)["clocks"][0]["fps"] == "24000/1001"
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_cli_detects_early_source_in_generator(monkeypatch, capsys, tmp_path):
     original = Timeline.locate
 

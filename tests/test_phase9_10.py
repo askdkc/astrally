@@ -49,6 +49,7 @@ MB_LAB_BONE_MAP = {
 # Phase 9 — The Awakening: CLI, Spec, and Bone Mapping
 # ═══════════════════════════════════════════════════════════════════════════════
 
+@pytest.mark.usefixtures("standalone_install")
 class TestCLIDryRun:
     """CLI --dry-run validates spec without launching Blender."""
 

@@ -34,7 +34,7 @@ def test_live_ai_gateway(account):
     assert automatic.produce(account) == result
 
 
-def test_gateway_restrictions_cli_and_mcp(tmp_path, monkeypatch, account):
+def test_gateway_restrictions_cli_and_mcp(tmp_path, monkeypatch, account, capsys):
     import asyncio
 
     from astrally import cli, mcp
@@ -47,10 +47,16 @@ def test_gateway_restrictions_cli_and_mcp(tmp_path, monkeypatch, account):
         ["agent", "run", "--task", "Create a chart", "--", "/usr/bin/true"],
         ["world", "generate", "recipe.json", "--out", "world"],
         ["model", "prop.sculta", "-o", "prop.glb"],
+        ["create-3d", "parts.json", "--art-check"],
+        ["blender", "--tool", "env_report"],
+        ["build", "model.yaml", "--dry-run"],
+        ["direct", "inbetween", "keys", "take", "--fps", "24"],
+        ["finish", "render", "edit.json", "output"],
     ]:
         monkeypatch.setattr(sys, "argv", ["astrally", *args])
         assert cli.main() == 2
-    assert not (tmp_path / "AGENTS.md").exists()
+        assert "Lispect gateway" in capsys.readouterr().err
+    assert list(tmp_path.iterdir()) == [marker]
 
     async def check():
         for global_stdio in (True, False):
@@ -59,22 +65,43 @@ def test_gateway_restrictions_cli_and_mcp(tmp_path, monkeypatch, account):
             )
             names = {t.name for t in await server.list_tools()}
             assert {"astrally_gateway", "astrally_plan"} <= names
-            assert not names.intersection(
-                {
-                    "astrally_master_register",
-                    "astrally_finish_render",
-                    "astrally_face_actor",
-                    "astrally_hair",
-                }
-            )
-            with pytest.raises(ValueError, match="Host-supervised"):
-                await server.call_tool("astrally_hair", {})
+            for tool in (
+                "astrally_master_register", "astrally_finish_render", "astrally_face_actor",
+                "astrally_hair", "astrally_art_check", "astrally_check", "astrally_world_query",
+            ):
+                assert tool not in names
+                with pytest.raises(ValueError, match="Host-supervised"):
+                    await server.call_tool(tool, {})
             from mcp.server.fastmcp.exceptions import ToolError
 
             with pytest.raises(ToolError):
                 await server.call_tool("astrally_gateway", {"project": "../unregistered"})
 
     asyncio.run(check())
+
+
+def test_required_host_rejects_legacy_jobs(account, monkeypatch):
+    from test_agent_workflow import options, setup
+    from test_quality_supervision import fixture
+
+    from astrally.movie.project import sha256
+    from astrally.production import initialization, supervision, workflow
+
+    marker = account.parent / "mandatory"
+    marker.touch()
+    monkeypatch.setattr(host_policy, "GATEWAY_MARKER", marker)
+    account.mkdir()
+    setup(account)
+    with pytest.raises(ValueError, match="Lispect gateway"):
+        workflow.Job(options(account))
+    plan, workers = fixture(account)
+    history = account / "history"
+    with pytest.raises(ValueError, match="gateway"):
+        initialization.initialize(account, plan, sha256(plan), history)
+    with pytest.raises(ValueError, match="gateway"):
+        supervision.run(plan, sha256(plan), history, workers, 1)
+    assert not history.exists()
+    assert not (account / host_policy.MARKER).exists()
 
 
 def test_role_boundaries_and_registration(account, monkeypatch):

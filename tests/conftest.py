@@ -10,6 +10,13 @@ All fixtures produce pure-Python objects — no bpy import required.
 
 from __future__ import annotations
 
+import os
+import site
+import sys
+import venv
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
 import pytest
 
 from astrally.core.gpu_profiles import GPU_PROFILES, GPUProfile
@@ -30,6 +37,59 @@ from astrally.core.models import (
     SkinSpec,
 )
 
+
+@pytest.fixture(scope="session")
+def test_installations():
+    """Separate test prefixes for the two supported installation policies.
+
+    Real CLI and stdio children (including python -I) discover policy from
+    sys.prefix. Share installed dependencies, never modify the runner's marker.
+    """
+    from astrally.production import host_policy
+
+    installed = host_policy.gateway_required()
+    with TemporaryDirectory(prefix="astrally-test-host-") as tmp:
+        root = Path(tmp).resolve()
+        builder = venv.EnvBuilder(with_pip=False, symlinks=os.name != "nt")
+        builder.create(root)
+        python = builder.ensure_directories(root).env_exe
+        packages = next(
+            Path(p) for p in site.getsitepackages([str(root)]) if p.endswith("site-packages")
+        )
+        paths = [str(Path(__file__).resolve().parents[1] / "src")]
+        paths.extend(p for p in sys.path if Path(p).name in {"site-packages", "dist-packages"})
+        (packages / "test-dependencies.pth").write_text("\n".join(paths) + "\n", encoding="utf-8")
+        marker = root / host_policy.GATEWAY_MARKER.name
+        if not installed:
+            marker.touch()
+        yield {installed: None, not installed: (python, marker)}
+
+
+def _use_installation(monkeypatch, installation):
+    from astrally.production import host_policy
+
+    if installation is not None:
+        python, marker = installation
+        monkeypatch.setattr(sys, "executable", python)
+        monkeypatch.setattr(host_policy, "GATEWAY_MARKER", marker)
+
+
+@pytest.fixture
+def standalone_install(test_installations, monkeypatch):
+    """Opt in only for compatibility tests of the standalone CLI or MCP."""
+    _use_installation(monkeypatch, test_installations[False])
+
+
+@pytest.fixture(params=[True, False], ids=["gateway-required", "standalone"])
+def gateway_mode(request, test_installations, monkeypatch):
+    """Run the same boundary assertions against each real installation."""
+    from astrally.production import host_policy
+
+    _use_installation(monkeypatch, test_installations[request.param])
+    assert host_policy.gateway_required() is request.param
+    return request.param
+
+
 # ── Custom markers ──────────────────────────────────────────────────────────
 
 def pytest_configure(config):
@@ -49,7 +109,6 @@ def pytest_runtest_setup(item):
 
 def pytest_collection_modifyitems(config, items):
     """Skip Blender-dependent tests if Blender is not available."""
-    import os
     skip_blender = pytest.mark.skip(
         reason="Blender not available — set RUN_BLENDER=1 to enable"
     )

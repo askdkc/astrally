@@ -70,6 +70,7 @@ def call(*args):
                           env=env, cwd=ROOT, text=True, capture_output=True, timeout=20)
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_gait_audit_only_accepts_the_saved_motion_revision(tmp_path):
     artifact = tmp_path / "rig.bvh"
     artifact.write_bytes(b"HIERARCHY\n")
@@ -86,6 +87,7 @@ def test_gait_audit_only_accepts_the_saved_motion_revision(tmp_path):
     assert "does not identify" in result.stderr
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_rig_and_motion_routes_block_natural_language_questions_before_output(tmp_path):
     out = tmp_path / "not-created"
     question = "どうやって相手の右手首の下に左手の指が見えるのか？"
@@ -99,6 +101,7 @@ def test_rig_and_motion_routes_block_natural_language_questions_before_output(tm
     assert not out.exists()
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_motion_route_does_not_render_failed_gait_candidate(tmp_path):
     motion_path = tmp_path / "motion.json"
     motion_path.write_text("{}")

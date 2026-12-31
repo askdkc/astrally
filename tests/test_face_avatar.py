@@ -42,6 +42,7 @@ def unpack(output):
     return json.loads(text.split('id="avatar">')[1].split("</script>")[0])
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_cli_reopens_packed_geometry(portrait, monkeypatch, capsys):
     source, marks, output = portrait
     monkeypatch.setattr(

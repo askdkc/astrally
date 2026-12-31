@@ -57,6 +57,7 @@ def test_never_follow_links(tmp_path, name):
     assert other.read_text() == "protected"
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_command_and_handoff_initialize_real_test_projects(tmp_path):
     for args in (["version"], ["--help"], ["agent", "preflight", "--task", "What is this?"]):
         run(tmp_path, *args)

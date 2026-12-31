@@ -36,6 +36,7 @@ def run(path, *args, code=0):
     return json.loads(proc.stderr if code == 2 else proc.stdout)
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_plan_and_mcp_use_same_owners_without_reading_images(tmp_path, monkeypatch):
     monkeypatch.setenv("LISPECT", "/missing")
     spec = tmp_path / "parts.json"
@@ -69,6 +70,7 @@ def test_invalid_layer(spec):
 
 
 @native
+@pytest.mark.usefixtures("standalone_install")
 def test_snapshot_replay_hidden_hits_and_reference(tmp_path):
     red, blue, clear = [255, 0, 0, 255], [0, 0, 255, 128], [0, 0, 0, 0]
     for name, row in [
@@ -271,6 +273,7 @@ def test_deep_stack_keeps_farthest_sample_and_validates_limit():
         recipe(*[dict(part="glass", rgba="a.png", depth_m=1)] * 256)
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_missing_compiler_does_not_publish_or_fall_back(tmp_path, monkeypatch):
     monkeypatch.setenv("LISPECT", "/missing")
     spec = tmp_path / "parts.json"

@@ -41,6 +41,7 @@ def test_unsigned_name_cannot_authorize_texture(tmp_path, monkeypatch):
         head_fit.before_texture(tmp_path, lock, sha256(lock), tmp_path / "next")
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_interrupted_workflow_resumes_exact_request(tmp_path, monkeypatch):
     from mcp.server.fastmcp.exceptions import ToolError
 
@@ -109,6 +110,7 @@ def test_all_cards_have_full_supervision_and_face_order():
     assert len([k for k in stages["appearance"] if k.startswith("orbit.")]) == 24
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_supervised_repair_and_blind_redesign(tmp_path):
     from astrally.production import supervision as q
 
@@ -204,7 +206,7 @@ print(json.dumps(review))
     return plan, programs
 
 
-def test_registered_project_guards_cli_and_mcp(tmp_path, monkeypatch):
+def test_registered_project_guards_cli_and_mcp(tmp_path, monkeypatch, gateway_mode):
     import sys
 
     from astrally import cli, mcp
@@ -225,8 +227,15 @@ def test_registered_project_guards_cli_and_mcp(tmp_path, monkeypatch):
     host_policy.enforce([project], job=(plan, sha256(plan), out, transitions.POLICY_SHA256))
     with pytest.raises(ValueError, match="Host-supervised"):
         host_policy.enforce([project], job=(plan, "0" * 64, out, transitions.POLICY_SHA256))
-    with pytest.raises(ValueError, match="Host-supervised"):
-        mcp.create_server(tmp_path)
+    if gateway_mode:
+        server = mcp.create_server(tmp_path)
+        tools = {t.name for t in asyncio.run(server.list_tools())}
+        assert "astrally_gateway" in tools and "astrally_check" not in tools
+        with pytest.raises(ValueError, match="Host-supervised"):
+            asyncio.run(server.call_tool("astrally_check", {"files": ["plan.json"]}))
+    else:
+        with pytest.raises(ValueError, match="Host-supervised"):
+            mcp.create_server(tmp_path)
     monkeypatch.chdir(project)
     monkeypatch.setattr(
         sys,
@@ -307,6 +316,7 @@ def test_independent_channel_rechecks_every_capture(tmp_path, monkeypatch):
         visual.approved_head(folder, "scene", "art")
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_interruption_and_forged_visual_evidence(tmp_path, monkeypatch):
     from astrally.production import supervision as q
 
@@ -363,6 +373,7 @@ def test_head_limits_and_full_lispect_check():
         q.policy(plan)
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_cumulative_inspection_blocks_stage_regression(tmp_path, monkeypatch):
     from astrally.production import supervision as q
 

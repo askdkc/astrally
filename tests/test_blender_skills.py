@@ -22,6 +22,7 @@ def invoke(*args: str, **env: str) -> subprocess.CompletedProcess[str]:
     )
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_catalog_and_workflow() -> None:
     context = agent_context()
     skills = context["skills"]
@@ -56,12 +57,14 @@ def test_catalog_and_workflow() -> None:
     assert unknown.returncode == 2 and not json.loads(unknown.stdout)["ok"]
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_invalid_override_never_falls_back_to_a_real_install(tmp_path: Path) -> None:
     result = invoke("--tool", "env_report", BLENDER_PATH=str(tmp_path / "missing"))
     assert result.returncode == 2 and "executable not found" in result.stderr
 
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX shell stub")
+@pytest.mark.usefixtures("standalone_install")
 def test_command_forwarding_and_rejected_check(tmp_path: Path) -> None:
     fake = tmp_path / "fake blender"
     fake.write_text(

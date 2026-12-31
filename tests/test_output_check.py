@@ -45,7 +45,7 @@ def write_json(path: Path, data: dict) -> Path:
 
 
 @pytest.fixture
-def case(tmp_path):
+def case(tmp_path, standalone_install):
     source = tmp_path / "cel.png"
     im = Image.new("RGB", (64, 48), "white")
     ImageDraw.Draw(im).line((6, 9, 42, 32), fill="black", width=3)

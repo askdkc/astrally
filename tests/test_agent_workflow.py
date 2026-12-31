@@ -15,6 +15,9 @@ from astrally.production import board
 from astrally.production.workflow import Job
 from astrally.project_instructions import BLOCK, USAGE
 
+# This module exercises the older agent workflow protocol including its real stdio server.
+pytestmark = pytest.mark.usefixtures("standalone_install")
+
 TASK = "Create a 3D test block for the lighting test."
 SOURCES = {"block.sculta": 'units("mm")\nblock=box(100,60,6)'}
 RUN = "astrally_workflow_execute"

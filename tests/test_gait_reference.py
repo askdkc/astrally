@@ -81,6 +81,7 @@ def test_contact_load_and_com_have_distinct_timing(tmp_path):
     assert run[4]["reference_com_m"][2] < run[2]["reference_com_m"][2]
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_cli_never_overwrites_a_previous_take(tmp_path):
     dest = tmp_path / "walk"
     cmd = [sys.executable, "-m", "astrally.cli", "direct", "gait-reference", str(dest)]

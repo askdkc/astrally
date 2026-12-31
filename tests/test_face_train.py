@@ -1,7 +1,10 @@
 """Exercise multi-view depth, Gaussian gradients and a saved held-out evaluation."""
 
+import importlib.util
 import json
 import shutil
+import subprocess
+import sys
 
 import numpy as np
 import pytest
@@ -180,8 +183,8 @@ def test_preflight_masks_and_dimensions(tmp_path):
 
 
 def test_sfm_pose_estimation(tmp_path):
-    pytest.importorskip("pycolmap")
-    from astrally.face.sfm import recover
+    if importlib.util.find_spec("pycolmap") is None:
+        pytest.skip("requires pycolmap")
 
     rng = np.random.default_rng(23)
     d = tmp_path / "color_image"
@@ -207,7 +210,20 @@ def test_sfm_pose_estimation(tmp_path):
             )
             cv2.warpPerspective(tex, warp, (320, 320), dst=image, borderMode=cv2.BORDER_TRANSPARENT)
         Image.fromarray(image).save(d / f"c{i}.png")
-    result = recover(tmp_path, tmp_path, ["c4"])
+    # The macOS PyTorch and COLMAP wheels can load incompatible OpenMP
+    # runtimes. Isolate just the native reconstruction, keeping the numerical
+    # assertions and held-out camera readback here in the test process.
+    subprocess.run(
+        [
+            sys.executable, "-c",
+            "import sys; from pathlib import Path; from astrally.face.sfm import recover; "
+            "root = Path(sys.argv[1]); recover(root, root, ['c4'])",
+            str(tmp_path),
+        ],
+        check=True,
+        timeout=120,
+    )
+    result = tmp_path / "calibration"
     stats = json.loads((result / "sfm.json").read_text())
     assert len(stats["training"]) == 8 and "c4.png" not in stats["training"]
     assert stats["tracks"] > 100 and stats["test_inliers"]["c4"] > 12

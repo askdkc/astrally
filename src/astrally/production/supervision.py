@@ -598,7 +598,9 @@ def build(root, inputs, plan, programs, header, packet, check, *, isolated):
     pending = root / "pending"
     if not pending.exists():
         with TemporaryDirectory(prefix="astrally-build-") as temp:
-            trial = Path(temp)
+            # macOS can return /var/... for a directory under /private/var.
+            # Canonicalize only our own root before checking individual inputs.
+            trial = Path(temp).resolve(strict=True)
             copy_references(root / "board/work" if plan.views else inputs, trial, plan.references)
             # Point both creators at their actual, verified copies. Never scan the host
             # project or send unselected filenames to the independent designer.
@@ -648,7 +650,7 @@ def build(root, inputs, plan, programs, header, packet, check, *, isolated):
 def inspect(plan, inputs, program, folder, row, packet):
     # No prior work, producer scripts, diagnosis or intermediate notes in the review directory.
     with TemporaryDirectory(prefix="astrally-check-") as temp:
-        trial = Path(temp)
+        trial = Path(temp).resolve(strict=True)
         if inputs is not None:
             copy_references(inputs, trial, plan.references)
         shutil.copytree(folder / "work", trial / "work")

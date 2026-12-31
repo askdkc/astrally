@@ -15,7 +15,16 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def cli(*args):
+    from astrally.production.host_policy import gateway_required
+
     env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
+    if gateway_required() and args[0] == "run":
+        blocked = subprocess.run(
+            [sys.executable, "-m", "astrally.cli", "agent", *args],
+            cwd=ROOT, env=env, text=True, capture_output=True, timeout=20,
+        )
+        assert blocked.returncode == 2 and "Lispect gateway" in blocked.stderr
+        args = ("preflight", *args[1:args.index("--")])
     return subprocess.run([sys.executable, "-m", "astrally.cli", "agent", *args],
                           cwd=ROOT, env=env, text=True, capture_output=True, timeout=20)
 
@@ -48,9 +57,10 @@ def test_line_only_preserves_exact_words_and_review_gate():
     assert r.returncode == 0, r.stderr
     result = json.loads(r.stdout)
     assert result["task"] == raw
-    assert result["intent_guard"]["task"] == raw
-    assert result["intent_guard"]["operation"] == "line-art"
-    assert result["intent_guard"]["review_required"] is True
+    guard = result.get("intent_guard", result)
+    assert guard["task"] == raw
+    assert guard["operation"] == "line-art"
+    assert guard["review_required"] is True
 
 
 def test_pending_review_cannot_dispatch_followup_color(tmp_path):

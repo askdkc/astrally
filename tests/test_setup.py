@@ -41,12 +41,12 @@ cp builder "$3/tools/setup-macos.sh"
         assert output.strip() == f"{checkout}/tools/setup-macos.sh --skip-brew --extras"
 
 
-def test_session_uses_current_project_and_installed_python(tmp_path):
+def test_session_uses_current_project_and_installed_python(tmp_path, gateway_mode):
     project = tmp_path / 'CG "作品"'
     project.mkdir()
     script(
         tmp_path / "codex",
-        'test -s AGENTS.md; test -s ASTRALLY-AI-USAGE.md; pwd; printf "%s\\n" "$@"',
+        'pwd; printf "%s\\n" "$@"',
     )
     env = dict(os.environ, PATH=f"{tmp_path}:{os.environ['PATH']}")
     result = subprocess.check_output(
@@ -57,8 +57,16 @@ def test_session_uses_current_project_and_installed_python(tmp_path):
     config = result[2]
     assert config.startswith("mcp_servers.astrally={required=true,")
     command, args = config.split("command=", 1)[1].split(",args=", 1)
-    assert json.loads(command) == sys.executable
-    assert json.loads(args[:-1]) == ["-I", "-m", "astrally.cli", "mcp", "--root", str(project)]
+    # Python can normalize ".." on re-exec. Do not resolve symlinks here:
+    # two virtual environments may share a binary but have different policies.
+    assert os.path.normpath(json.loads(command)) == os.path.normpath(sys.executable)
+    expected = ["global-stdio"] if gateway_mode else ["--root", str(project)]
+    assert json.loads(args[:-1]) == ["-I", "-m", "astrally.cli", "mcp", *expected]
+    for name in ("AGENTS.md", "ASTRALLY-AI-USAGE.md"):
+        if gateway_mode:
+            assert not (project / name).exists()
+        else:
+            assert (project / name).stat().st_size > 0
 
     for args in (["version"], ["--help"], ["mcp", "--help"]):
         output = subprocess.check_output(

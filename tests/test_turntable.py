@@ -142,6 +142,7 @@ def test_build_uses_only_fit_images_and_reopens_mesh(turn, tmp_path):
     assert not changed["measurements_passed"]
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_replay_cli_detects_color_regression_without_geometry_loss(turn, tmp_path):
     out = tmp_path / "check"
     args = [
@@ -188,6 +189,7 @@ def test_stale_inputs_and_invalid_regions(turn, tmp_path):
         turntable.run(turn, tmp_path / "wrong")
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_mcp_preflight(turn, tmp_path):
     pytest.importorskip("mcp")
     from astrally.mcp import create_server

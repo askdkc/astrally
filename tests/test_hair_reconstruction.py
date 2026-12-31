@@ -212,6 +212,7 @@ def test_eight_views_after_simplification(tmp_path):
     assert (out / "hair.obj").read_bytes() == (rebuilt / "hair.obj").read_bytes()
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_hair_maps_mcp(refs, tmp_path):
     import asyncio
     import shutil

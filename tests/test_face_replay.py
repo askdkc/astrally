@@ -334,7 +334,7 @@ def test_transparent_occluders_and_strand_lines():
     assert line.sum() == 6 and line[:, 4].sum() == 6
 
 
-def test_stdio_refuses_rebound_black(tmp_path):
+def test_stdio_refuses_rebound_black(tmp_path, gateway_mode):
     import asyncio
     import sys
 
@@ -357,8 +357,11 @@ def test_stdio_refuses_rebound_black(tmp_path):
             result = await client.call_tool(
                 "astrally_fit", {"lock": lock.name, "source": source.name}
             )
-            assert not face.isError and not result.isError
-            assert not json.loads(face.content[0].text)["passed"]
+            assert not result.isError
+            if gateway_mode:
+                assert face.isError and "requires its gateway" in face.content[0].text
+            else:
+                assert not face.isError and not json.loads(face.content[0].text)["passed"]
             summary = json.loads(result.content[0].text)
             assert summary["exact"] and not summary["passed"]
             assert not summary["face_edges"]["passed"] and not summary["art_approved"]

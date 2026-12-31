@@ -8,14 +8,14 @@ from pathlib import Path
 
 import pytest
 
-CLI = (
-    [os.environ["ASTRALLY_CLI"]]
-    if os.getenv("ASTRALLY_CLI")
-    else [sys.executable, "-m", "astrally.cli"]
-)
+
+def cli():
+    if os.getenv("ASTRALLY_CLI"):
+        return [os.environ["ASTRALLY_CLI"]]
+    return [sys.executable, "-m", "astrally.cli"]
 
 
-def test_shoulder_cli_refuses_a_different_body_file(tmp_path):
+def test_shoulder_cli_refuses_a_different_body_file(tmp_path, gateway_mode):
     bad = tmp_path / "not-the-approved-body.blend"
     bad.write_bytes(b"changed body")
     desc = tmp_path / "asset.json"
@@ -23,7 +23,7 @@ def test_shoulder_cli_refuses_a_different_body_file(tmp_path):
     dst = tmp_path / "out"
     got = subprocess.run(
         [
-            *CLI,
+            *cli(),
             "surface",
             "shoulder-fit",
             str(bad),
@@ -39,7 +39,8 @@ def test_shoulder_cli_refuses_a_different_body_file(tmp_path):
         capture_output=True,
         text=True,
     )
-    assert got.returncode == 2 and "pinned" in got.stderr
+    assert got.returncode == 2
+    assert ("Lispect gateway" if gateway_mode else "pinned") in got.stderr
     assert not dst.exists()
 
 
@@ -49,7 +50,7 @@ def test_fitting_uses_real_master_and_preserves_meshes(tmp_path):
     dst = tmp_path / "result"
     got = subprocess.run(
         [
-            *CLI,
+            *cli(),
             "surface",
             "shoulder-fit",
             str(master / "master.blend"),

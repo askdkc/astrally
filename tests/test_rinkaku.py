@@ -33,6 +33,7 @@ def inputs(tmp_path):
 
 
 @proof
+@pytest.mark.usefixtures("standalone_install")
 def test_cli_all_views_and_signed_bands(inputs):
     ref, v1, v2, out = inputs
     for folder in (ref, v1, v2):
@@ -148,6 +149,7 @@ def test_proof_required(inputs, monkeypatch):
 
 
 @proof
+@pytest.mark.usefixtures("standalone_install")
 def test_mcp_compare(inputs):
     import asyncio
 

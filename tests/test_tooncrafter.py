@@ -13,6 +13,7 @@ from PIL import Image, ImageDraw
 from astrally import tooncrafter as tc
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_cli_missing_install(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("ASTRALLY_TOONCRAFTER_HOME", str(tmp_path))
     from astrally.cli import main
@@ -115,6 +116,7 @@ def test_interpolation_failure_preserves_inputs(tmp_path, monkeypatch):
             tc.interpolate(image, image, out, prompt="bounce", **options)
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_mcp_paths(tmp_path, monkeypatch):
     pytest.importorskip("mcp")
     from astrally.mcp import create_server

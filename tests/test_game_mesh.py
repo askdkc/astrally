@@ -21,6 +21,7 @@ def recipe(*objects, **limits):
     )
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_plan_over_mcp():
     pytest.importorskip("mcp")
     spec = recipe("Pin")

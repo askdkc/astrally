@@ -73,6 +73,7 @@ def server(monkeypatch, audio=b"", model=MODEL):
     return calls
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_offline_plan(monkeypatch, capsys):
     calls = server(monkeypatch)
     monkeypatch.setattr(sys, "argv", ["astrally", "--json", "music", "plan", str(EXAMPLE)])
@@ -135,6 +136,7 @@ def pcm24(seconds, value=1000000):
 
 
 @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="music preparation requires ffmpeg")
+@pytest.mark.usefixtures("standalone_install")
 def test_render(monkeypatch, tmp_path, capsys):
     audio = pcm24(10)
     calls = server(monkeypatch, audio)

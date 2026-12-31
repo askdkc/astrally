@@ -16,6 +16,7 @@ def proof(tmp_path):
         passes[name] = dict(common, path=p.name, sha256=hashlib.sha256(PNG).hexdigest())
     return {"version":"astrally.studio-proof/1","shots":{"contact":passes}}
 
+@pytest.mark.usefixtures("standalone_install")
 def test_real_review_path(tmp_path):
     manifest = proof(tmp_path)
     p=tmp_path/"proof.json"

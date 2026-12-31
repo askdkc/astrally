@@ -12,6 +12,7 @@ from astrally.creation import Component, Creation, assemble, check_solids
 from astrally.movie.project import sha256
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_plan_without_tools(tmp_path, monkeypatch):
     monkeypatch.setenv("ASTRALLY_SCULTA", "/unavailable")
     monkeypatch.setenv("BLENDER_PATH", "/unavailable")
@@ -66,7 +67,10 @@ def test_invalid_route(row):
         Component(**row)
 
 
-def test_unsafe_or_incomplete_input(tmp_path):
+def test_unsafe_or_incomplete_input(tmp_path, monkeypatch):
+    # Check local input validation independently of any saved desktop bridge preference.
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.delenv("ASTRALLY_BLENDER_MCP", raising=False)
     folder = tmp_path / "scene"
     folder.mkdir()
     outside = tmp_path / "panel.sculta"

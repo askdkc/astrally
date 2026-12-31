@@ -164,6 +164,7 @@ def test_init_cli_binds_the_project_without_trusting_its_files(tmp_path, monkeyp
         host.enforce([root / "new"])
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_pinned_project_rejects_replacement_and_nested_init(tmp_path, monkeypatch):
     from test_quality_supervision import fixture
 
@@ -195,28 +196,39 @@ def test_pinned_project_rejects_replacement_and_nested_init(tmp_path, monkeypatc
     reason="requires sandbox-exec outside the outer test sandbox",
 )
 def test_live_macos_registered_job(tmp_path, monkeypatch):
+    from test_quality_gateway import job
     from test_quality_supervision import fixture
 
     from astrally.movie.project import sha256
     from astrally.production import initialization, supervision
 
-    root = tmp_path / "art"
-    root.mkdir()
-    monkeypatch.setattr(host, "USER_REGISTRY", tmp_path / "config" / "supervision.json")
-    monkeypatch.setattr(host, "REGISTRY", tmp_path / "system.json")
     monkeypatch.setattr(supervision, "invoke", lambda *_: pytest.fail("unisolated worker"))
-    plan, programs = fixture(root)
-    out = root / "history"
-    initialization.initialize(root, plan, sha256(plan), out)
-    result = supervision.run(plan, sha256(plan), out, programs, 2)
-    assert result["status"] == "pending" and result["next"] == "compare"
-    result = supervision.run(plan, sha256(plan), out, programs, 5)
+    # Use the actual host interpreter and its matching sandbox library paths.
+    if host.gateway_required():
+        plan, pin, out, programs, _ = job(tmp_path, monkeypatch, live=True)
+        result = supervision.run(plan, pin, out, programs, 1)
+        assert result["misses"] == {"view.side": 0}
+        winner = "r000001"
+    else:
+        root = tmp_path / "art"
+        root.mkdir()
+        monkeypatch.setattr(host, "USER_REGISTRY", tmp_path / "config" / "supervision.json")
+        monkeypatch.setattr(host, "REGISTRY", tmp_path / "system.json")
+        plan, programs = fixture(root)
+        out = root / "history"
+        pin = sha256(plan)
+        initialization.initialize(root, plan, pin, out)
+        result = supervision.run(plan, pin, out, programs, 2)
+        assert result["next"] == "compare"
+        winner = "r000004"
+    assert result["status"] == "pending"
+    result = supervision.run(plan, pin, out, programs, 5)
     assert result["status"] == "candidate" and result["certified"] is False
-    assert result["best"] == "r000004"
-    assert "sandbox" in json.loads((out / "r000004/result.json").read_text())
+    assert result["best"] == winner
+    assert "sandbox" in json.loads((out / winner / "result.json").read_text())
 
 
-def test_already_running_mcp_observes_new_guard(tmp_path, monkeypatch):
+def test_already_running_mcp_observes_new_guard(tmp_path, monkeypatch, gateway_mode):
     import asyncio
 
     from astrally.mcp import create_server
@@ -227,6 +239,15 @@ def test_already_running_mcp_observes_new_guard(tmp_path, monkeypatch):
     monkeypatch.setattr(host, "USER_REGISTRY", tmp_path / "config" / "supervision.json")
     monkeypatch.setattr(host, "REGISTRY", tmp_path / "system.json")
     server = create_server(root)
+    assert "astrally_face_inventory" in {t.name for t in asyncio.run(server.list_tools())}
     initialize(root)
+    if gateway_mode:
+        names = {t.name for t in asyncio.run(server.list_tools())}
+        assert {"astrally_plan", "astrally_gateway"} <= names
+        assert "astrally_face_inventory" not in names
+        assert asyncio.run(server.call_tool("astrally_plan", {"brief": "Create a lamp"}))
+    else:
+        with pytest.raises(ValueError, match="Host-supervised"):
+            asyncio.run(server.call_tool("astrally_plan", {"brief": "Create a lamp"}))
     with pytest.raises(ValueError, match="Host-supervised"):
-        asyncio.run(server.call_tool("astrally_plan", {"brief": "Create a lamp"}))
+        asyncio.run(server.call_tool("astrally_face_inventory", {}))

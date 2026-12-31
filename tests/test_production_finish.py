@@ -22,6 +22,7 @@ def test_lispect_release_and_build_tree(tmp_path, monkeypatch):
     header.parent.mkdir()
     header.touch()
     assert runtime_dir(tmp_path / "lispect") == header.parent
+    assert runtime_dir(tmp_path / "tools" / "lispect") == header.parent
     assert runtime_dir(tmp_path / "target" / "selfhost" / "lispect") == header.parent
     monkeypatch.setenv("LISPECT_RUNTIME_DIR", str(tmp_path))
     assert runtime_dir(tmp_path / "lispect") == tmp_path

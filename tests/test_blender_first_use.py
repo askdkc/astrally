@@ -75,6 +75,7 @@ def test_automation_and_library_calls_never_consume_input(session):
     assert len(launches) == 3
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_tool_list_and_deferral_precede_launch(session, monkeypatch):
     run, choice, launches = session
     assert run("blender", "--list", answer="unused") == "unused"

@@ -41,6 +41,7 @@ def run(*args):
     )
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_missing_or_modified_script_is_never_run(tmp_path):
     tool = tmp_path / "scripts/measure_motion.py"
     assert run("trace.json", "--skill", tmp_path).returncode == 2
@@ -50,6 +51,7 @@ def test_missing_or_modified_script_is_never_run(tmp_path):
     assert result.returncode == 2 and REVISION in result.stderr
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_moving_support_and_quaternion_sign(tmp_path):
     skill = production_root() / "local-engine" / SKILL
     if not skill.exists():

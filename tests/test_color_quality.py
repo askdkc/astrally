@@ -25,6 +25,7 @@ def cli(*args):
     )
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_shared_guide_and_cel_handoffs():
     root = production_root()
     result = cli()
@@ -116,6 +117,7 @@ def test_fallback_transparency_and_bad_buffers(monkeypatch, tmp_path):
     assert json.loads(json.dumps(frame))["backend"] == "numpy"
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_cli_read_only_and_no_silent_downconversion(tmp_path):
     path = tmp_path / "test.png"
     image = Image.new("RGBA", (5, 1))

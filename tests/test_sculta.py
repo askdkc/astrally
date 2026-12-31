@@ -113,6 +113,7 @@ def rigged(folder: Path) -> Path:
 
 
 @native
+@pytest.mark.usefixtures("standalone_install")
 def test_rich_scene_and_automatic_build(tmp_path):
     source = rigged(tmp_path)
     report = cli("build", source, "-o", tmp_path / "built")

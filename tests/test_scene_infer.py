@@ -32,6 +32,7 @@ def cli(*args, code=0):
     return json.loads(proc.stderr if code else proc.stdout)
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_plan_without_render_or_compiler(tmp_path, monkeypatch):
     monkeypatch.setenv("LISPECT", "/missing")
     plan = cli(tmp_path / "absent.png", "--plan")["pixel_plan"]["inference"]
@@ -64,6 +65,7 @@ def plate():
 
 
 @native
+@pytest.mark.usefixtures("standalone_install")
 def test_withheld_gradient_and_silhouette(tmp_path):
     base, disc, visible = plate()
     source = tmp_path / "test.png"
@@ -129,6 +131,7 @@ def test_hidden_middle_layer_and_far_plane(tmp_path):
 
 
 @native
+@pytest.mark.usefixtures("standalone_install")
 def test_named_appearance_match_and_ambiguity(tmp_path):
     _, disc, visible = plate()
     Image.fromarray(visible).save(tmp_path / "flat.png")

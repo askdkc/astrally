@@ -251,6 +251,7 @@ def clip(tmp_path):
     )
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_cli_video_and_revisions(tmp_path):
     clip(tmp_path)
     mesh_file(tmp_path)
@@ -289,6 +290,7 @@ def test_cli_video_and_revisions(tmp_path):
     assert read_json(tmp_path / "revised.json")["source"]["height_units"] == 220
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_mcp_motion_tools(tmp_path):
     pytest.importorskip("mcp")
     from astrally.mcp import create_server

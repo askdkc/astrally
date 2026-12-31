@@ -104,6 +104,7 @@ def test_native_probe_reads_back_known_values(gpu):
     assert compute.probe() == compute._host().device_name
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_audit_covers_bundled_tools():
     import json
     import subprocess

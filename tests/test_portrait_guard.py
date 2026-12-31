@@ -15,7 +15,6 @@ from test_turnaround import _design
 
 from astrally import creation
 from astrally.production import board, portrait_guard
-from astrally.production.host_policy import gateway_required
 from astrally.scripts import cel_law
 
 
@@ -73,14 +72,14 @@ def recipe(root, change=None):
     )
 
 
-def test_cli_mcp_and_full_chain(tmp_path):
+def test_cli_mcp_and_full_chain(tmp_path, gateway_mode):
     spec = recipe(tmp_path)
     assert creation.plan(spec)["art_guard"]["status"] == "pending"
     path = tmp_path / "parts.json"
     path.write_text(spec.model_dump_json(exclude_unset=True))
     args = [sys.executable, "-m", "astrally.cli", "--json", "create-3d", str(path), "--art-check"]
     guard = portrait_guard.verify(spec, tmp_path)["art_guard"]
-    if gateway_required():
+    if gateway_mode:
         blocked = subprocess.run(args, capture_output=True, text=True)
         assert blocked.returncode == 2 and "Lispect gateway" in blocked.stderr
     else:
@@ -97,19 +96,29 @@ def test_cli_mcp_and_full_chain(tmp_path):
         async def call():
             return await server.call_tool("astrally_art_check", {"recipe": "parts.json"})
 
-        if gateway_required():
-            assert "astrally_art_check" not in {t.name for t in await server.list_tools()}
+        names = {t.name for t in await server.list_tools()}
+        if gateway_mode:
+            assert "astrally_gateway" in names
+            assert "astrally_art_check" not in names
+            with pytest.raises(ValueError, match="requires its gateway"):
+                await call()
         else:
+            assert "astrally_art_check" in names
             assert json.loads((await call())[0].text)["art_guard"] == guard
         (tmp_path / "design.blend").write_bytes(b"another revision")
         with pytest.raises(ValueError, match="stale"):
             portrait_guard.verify(spec, tmp_path)
-        if not gateway_required():
-            with pytest.raises(Exception, match="stale"):
-                await call()
+        from mcp.server.fastmcp.exceptions import ToolError
+
+        error = ValueError if gateway_mode else ToolError
+        reason = "requires its gateway" if gateway_mode else "stale"
+        with pytest.raises(error, match=reason):
+            await call()
 
     asyncio.run(run())
-    assert subprocess.run(args).returncode == 2
+    rejected = subprocess.run(args, capture_output=True, text=True)
+    assert rejected.returncode == 2
+    assert ("Lispect gateway" if gateway_mode else "stale") in rejected.stderr
 
 
 @pytest.mark.parametrize("angle", ["front", "three_quarter"])

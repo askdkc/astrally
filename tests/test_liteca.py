@@ -31,6 +31,7 @@ def models(tmp_path, monkeypatch):
     return tmp_path / "models"
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_cli_worker(models, tmp_path, monkeypatch, capsys):
     from astrally.cli import main
 
@@ -162,6 +163,7 @@ def test_preserve_outputs_on_failure_and_race(models, tmp_path, monkeypatch):
     assert out.read_bytes() == b"user"
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_mcp(tmp_path, monkeypatch):
     pytest.importorskip("mcp")
     from mcp.server.fastmcp.exceptions import ToolError

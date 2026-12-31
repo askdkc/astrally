@@ -111,8 +111,18 @@ def test_global_mcp_refresh_and_registration_boundary(project):
     asyncio.run(check())
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_only_host_references_reach_workers(project, monkeypatch):
+    import tempfile
+
     from test_quality_supervision import fixture
+
+    # Reproduce a host temporary directory reached through an OS alias.
+    temp = project.parent / "temp"
+    temp.mkdir()
+    alias = project.parent / "tmp-alias"
+    alias.symlink_to(temp, target_is_directory=True)
+    monkeypatch.setattr(tempfile, "tempdir", str(alias))
 
     plan, programs = fixture(project)
     image = artwork(project, "plates/lead.png")
@@ -130,6 +140,7 @@ def test_only_host_references_reach_workers(project, monkeypatch):
     calls = []
 
     def isolated(program, folder, packet, *, writable):
+        assert folder == folder.resolve(strict=True)
         if writable:
             resources = packet["project_resources"]
             assert resources["root"] == "references"
@@ -191,6 +202,7 @@ def test_review_tracks_bytes_and_select_stays_closed(project, monkeypatch, capsy
     assert info["archives"]["output/originals.zip"]
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_rejection_blocks_plan_and_replay(project, monkeypatch):
     from types import SimpleNamespace
 
@@ -269,6 +281,7 @@ def test_visual_veto_cannot_promote_a_new_base():
     assert "visual.naturalness" in state["misses"]
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_reviewed_media_follow_signed_stage_decisions(project, monkeypatch, capsys):
     from test_quality_supervision import fixture
 
@@ -362,6 +375,7 @@ def test_reviewed_media_follow_signed_stage_decisions(project, monkeypatch, caps
         project_resources.registered_resources(project)
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_comparison_holds_art_until_winner_and_preserves_originals(project, monkeypatch):
     from test_quality_supervision import fixture
 
@@ -399,6 +413,7 @@ def test_comparison_holds_art_until_winner_and_preserves_originals(project, monk
         project_resources.registered_resources(project)
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_explicit_source_link_follows_review_and_scopes_worker(project, monkeypatch, capsys):
     from types import SimpleNamespace
 

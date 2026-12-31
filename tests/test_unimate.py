@@ -66,6 +66,7 @@ def batch(tmp_path):
     return tmp_path, rig
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_check_cli_and_changed_rig(batch):
     root, rig = batch
     args = [sys.executable, "-m", "astrally.cli", "--json", "unimate-check", root, rig]

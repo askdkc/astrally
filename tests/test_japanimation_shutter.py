@@ -109,6 +109,7 @@ def cli(*args):
 @pytest.mark.skipif(
     not shutil.which("ffmpeg") or not shutil.which("ffprobe"), reason="needs FFmpeg"
 )
+@pytest.mark.usefixtures("standalone_install")
 def test_pinned_edit_with_audio(tmp_path: Path):
     frames = plates(tmp_path / "clean")
     pin = {"file": "source", "sha256": sha256(frames[0])}
@@ -142,6 +143,7 @@ def test_pinned_edit_with_audio(tmp_path: Path):
     assert not (tmp_path / "other").exists()
 
 
+@pytest.mark.usefixtures("standalone_install")
 def test_reject_invalid_input_before_publication(tmp_path):
     frames = plates(tmp_path / "clean")
     out = tmp_path / "review"
