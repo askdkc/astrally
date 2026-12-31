@@ -10,6 +10,7 @@ build/
 .pytest_cache/
 output/
 /build_output/
+/native/symplect3d/target/
 /test_output_fixed/
 private/
 .mypy_cache/

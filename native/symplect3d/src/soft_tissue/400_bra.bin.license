@@ -1,0 +1,5 @@
+SPDX-License-Identifier: MIT
+Adapted from mino-minomushi/NatuPy · MIT · Copyright (c) 2026 るー (@ru__ru__ru__ru)
+https://github.com/mino-minomushi/NatuPy/blob/dfc65a6cee27d32ca167632c95808764f6039b1a/src/natupy/data/400_bra.json
+Converted to little-endian binary64 with scripts/convert_natupy.py.
+Adult avatars only. No medical or garment performance claims. See LICENSES/NatuPy-MIT.txt.

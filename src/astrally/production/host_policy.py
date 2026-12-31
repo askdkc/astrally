@@ -153,7 +153,9 @@ def dispatch(args, argv):
         }:
             # These are the signed 13-stage Lispect gate itself. No generation commands.
             return
-        if args.command in {"list-presets", "catalog", "check-env", "validate", "inspect"}:
+        if args.command in {
+            "list-presets", "catalog", "check-env", "validate", "inspect", "symplect3d"
+        }:
             return
         if args.command == "docs" and args.docs_command in {
             "astra",
