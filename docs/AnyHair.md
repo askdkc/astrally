@@ -1,10 +1,13 @@
 # AnyHair で髪メッシュから毛髪を作る
 
-[スタンドアロン版 AnyHair v1.4.1](https://github.com/baitouwuya/any-hair/tree/b4eb275ef5fd71dc490278274b07ae50fac8ba63)
+[AnyHair v1.4.3](https://github.com/baitouwuya/any-hair/tree/0918d6aaddd548c826232ad13fb264cfb47edd52)
 は、髪型の立体を表すポリゴンから毛流れを推定する。寄りのカットには Alembic の毛髪と頭皮 OBJ、
 リアルタイム表示にはテクスチャを含むヘアカード GLB（ベータ）を試せる。
 原画しかない場合は先に髪の外形、分け目、前髪と後ろ髪の重なりを造形する。
 既存のガイドから増毛する場合は [Astrally の groom](FiberProduction.md) を使える。
+
+上流の CLI、ネイティブ C++ コア、Blender アドオン、MCP、WebGPU Studio、データ、テストとライセンスを
+`tools/any-hair` に同梱している。Astrally の変換コマンドは同梱した v1.4.3 を優先して使う。
 
 ## 3D 制作に組み込む
 
@@ -28,21 +31,27 @@ MCP では `astrally_plan` の ID と `astrally_guide` の name に `anyhair` �
 
 ## ローカル CLI の準備
 
-Astrally の Python 環境にネイティブライブラリ込みのホイールを入れるか、別環境の
-`anyhair` を PATH に通す。Apple Silicon では Python 3.11 以降と C++20 コンパイラを用意し、
-以下のようにビルドできる。例では Astrally の仮想環境を有効にしておく。
+同梱 CLI は Astrally の Python から起動する。初回に Apple Silicon 用ネイティブ C++20 コアを
+ビルドする。Xcode Command Line Tools と Astrally の仮想環境を用意し、リポジトリのルートで実行する。
 
 ```sh
-git clone --depth 1 --branch v1.4.1 https://github.com/baitouwuya/any-hair.git
-cd any-hair
-git rev-parse HEAD  # b4eb275ef5fd71dc490278274b07ae50fac8ba63
-python build.py --with-cli
-python -m pip install dist/anyhair-1.4.1-py3-none-macosx_*_arm64.whl
-cd ..
+.venv/bin/python tools/any-hair/build.py --native-only
+.venv/bin/astrally anyhair --help
 ```
 
-pip のない uv 環境では `uv pip install` を使う。Blender アドオンや追加の MCP 設定は不要。
-顔ひげの専用設定や Maya XGen は[上流の CLI](https://github.com/baitouwuya/any-hair/blob/v1.4.1/docs/cli.md)を参照する。
+生成したライブラリは `tools/any-hair/addon/any_hair/bin` に置かれ、`.gitignore` 対象のローカル成果物。
+他の対応 OS では上流 `build.py --native-only` のプラットフォーム要件を確認する。
+既存の Blender アドオンを配布用にビルドする場合は `python tools/any-hair/build.py` を使う。
+Browser Studio は同梱したlockfileで依存を用意し、Astrallyのルートから起動する。
+
+```sh
+pnpm --dir tools/any-hair/web install --frozen-lockfile --allow-build=esbuild
+pnpm --dir tools/any-hair/web dev
+```
+
+`http://127.0.0.1:5173` を開く。
+顔ひげの専用設定、Maya XGen、MCP は同梱した `tools/any-hair/docs` と
+[上流の CLI ガイド](https://github.com/baitouwuya/any-hair/blob/v1.4.3/docs/cli.md)を参照する。
 
 ## 変換と照合
 
@@ -86,10 +95,10 @@ astrally surface motion simulate groom-r01 motion-r01 --device cpu --guides-only
 astrally surface groom blender groom-r01 check-r01 --motion motion-r01 --model HUANG --lod near
 ```
 
-- 対応入力は standalone 1.4.1 の静的な `ue-abc` と `scalp-obj`。
+- 対応入力は AnyHair 1.4.3 の静的な `ue-abc` と `scalp-obj`。
   `manifest.json` の出力パス、サイズ、SHA-256 を変換の前後に照合する。
   カードだけの出力、一般の Alembic、複数時刻や未知の書式は対象外。
-- [上流の書き出し処理](https://github.com/baitouwuya/any-hair/blob/v1.4.1/anyhair/export_io.py)
+- [上流の書き出し処理](https://github.com/baitouwuya/any-hair/blob/v1.4.3/anyhair/export_io.py)
   に合わせ、UE の (X,Y,Z) cm を (−Y,Z,X) × 0.01 m、直径を半径に変換する。
   OBJ は (x,z,−y) に `input.meters_per_unit` を掛ける。各カーブの位置と半径を
   弧長で等間隔に再標本化する（4〜128 点、半径の下限 1 nm）。曲がりの強い箇所は元の輪郭とも比べる。

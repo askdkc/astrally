@@ -1,0 +1,23 @@
+{
+  "name": "any-hair-webgpu",
+  "private": true,
+  "version": "1.4.3",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5173",
+    "build": "tsc && vite build",
+    "start": "node server.mjs",
+    "preview": "vite preview --host 127.0.0.1 --port 4173"
+  },
+  "dependencies": {
+    "@baitouwuya/webgpu-xpbd": "file:vendor/baitouwuya-webgpu-xpbd-0.1.0.tgz",
+    "three": "^0.174.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.174.0",
+    "@webgpu/types": "^0.1.54",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.0"
+  }
+}

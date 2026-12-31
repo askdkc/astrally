@@ -128,7 +128,7 @@ Cues · any-hair mesh-to-groom hair-grooming hair-cards hair-mesh hair-creation 
 
 **Repair** Check units, axes, node selection and scalp UVs before adjusting density. Repair gaps or penetrations at the source and repeat the same views and turn.
 
-- [AnyHair](https://github.com/baitouwuya/any-hair) · [Standalone CLI](https://github.com/baitouwuya/any-hair/blob/v1.4.1/docs/cli.md)
+- [AnyHair](https://github.com/baitouwuya/any-hair) · [Bundled v1.4.3 CLI](https://github.com/baitouwuya/any-hair/blob/v1.4.3/docs/cli.md)
 
 ## conceptual-smooth-rigging
 

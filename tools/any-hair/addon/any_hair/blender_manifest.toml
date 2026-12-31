@@ -1,0 +1,24 @@
+schema_version = "1.0.0"
+
+id = "any_hair"
+version = "1.4.3"
+name = "AnyHair"
+tagline = "Convert hair meshes to Blender Hair Curves or Hair Cards"
+maintainer = "baitouwuya"
+type = "add-on"
+
+platforms = ["windows-x64", "macos-arm64", "linux-x64"]
+blender_version_min = "5.0.0"
+license = ["SPDX:Apache-2.0"]
+tags = ["Mesh", "Object"]
+
+[permissions]
+network = "Optional localhost-only MCP control bridge for AnyHair"
+files = "Import hair meshes and export Hair Curves or Hair Cards"
+
+[build]
+paths_exclude_pattern = [
+    "__pycache__/",
+    ".*",
+    "*.pyc",
+]

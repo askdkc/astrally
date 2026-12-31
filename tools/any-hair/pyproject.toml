@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "anyhair"
+version = "1.4.3"
+description = "Command-line tools for AnyHair mesh-to-groom and hair-card conversion"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24"]
+
+[project.optional-dependencies]
+textures = ["Pillow>=10.0"]
+dev = ["pytest>=7.0"]
+
+[project.scripts]
+anyhair = "anyhair.cli:main"
+anyhair-mcp = "anyhair.mcp_server:main"
+
+[tool.setuptools]
+packages = ["anyhair"]

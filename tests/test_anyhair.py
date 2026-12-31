@@ -3,6 +3,7 @@
 import argparse
 import json
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -17,6 +18,25 @@ def options(root, *args):
     hair = root / "hair shell.glb"
     hair.write_bytes(b"hair")
     return parser.parse_args(["anyhair", str(hair), "-o", str(root / "out"), *args])
+
+
+def test_bundled_cli_uses_source_checkout(monkeypatch, tmp_path):
+    upstream = tmp_path / "upstream"
+    package = upstream / "anyhair"
+    package.mkdir(parents=True)
+    (package / "__main__.py").write_text("")
+    monkeypatch.setattr(anyhair, "BUNDLED_ROOT", upstream)
+    args = options(tmp_path, "--plan")
+    called = {}
+
+    def inspect(cmd, **kwargs):
+        called.update(cmd=cmd, kwargs=kwargs)
+        return subprocess.CompletedProcess(cmd, 0, '{"ok":true,"dry_run":true}')
+
+    monkeypatch.setattr(subprocess, "run", inspect)
+    assert anyhair.convert(args)["dry_run"]
+    assert called["cmd"][:3] == [sys.executable, "-m", "anyhair"]
+    assert called["kwargs"]["cwd"] == upstream
 
 
 def test_read_only_plan(monkeypatch, tmp_path):
@@ -74,6 +94,7 @@ def test_verified_export_and_no_overwrite(monkeypatch, tmp_path, target):
 
 def test_missing_tool_and_solver_error(monkeypatch, tmp_path):
     args = options(tmp_path, "--plan")
+    monkeypatch.setattr(anyhair, "BUNDLED_ROOT", tmp_path / "no-bundled-anyhair")
     monkeypatch.setattr(anyhair, "find_spec", lambda _: None)
     monkeypatch.setattr(anyhair.shutil, "which", lambda _: None)
     with pytest.raises(ValueError, match="docs prompts anyhair"):

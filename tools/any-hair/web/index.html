@@ -1,0 +1,993 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AnyHair · WebGPU Studio</title>
+  <script src="./coi-serviceworker.js"></script>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div id="app" data-layout="radial" data-groom-mode="head" data-drawer-open="true" data-stage="landing" data-entering="false">
+    <!-- Global Frosted-Glass Top-Right Controls: Feedback + Language Switcher (Start Screen + Studio) -->
+    <div class="top-right-tools">
+      <button type="button" id="btn-mode-drawer" class="feedback-trigger-btn" aria-controls="spatial-ui" aria-expanded="false"
+        data-i18n-title="drawer.title" data-i18n-aria="drawer.title" aria-label="便当盒参数抽屉">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="3"/><path d="M14 4v16"/>
+        </svg>
+      </button>
+      <button type="button" id="btn-feedback-open" class="feedback-trigger-btn" title="提交问题反馈或上传复现模型" aria-label="问题反馈">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+        </svg>
+        <span id="btn-feedback-label">反馈</span>
+      </button>
+      <div id="lang-switch" class="lang-switch" data-i18n-aria="lang.aria" aria-label="语言切换">
+        <button
+          type="button"
+          id="lang-trigger"
+          class="lang-trigger-btn"
+          aria-haspopup="menu"
+          aria-expanded="false"
+          aria-controls="lang-menu"
+          data-i18n-aria="lang.aria"
+          aria-label="语言切换"
+        >
+          <svg class="lang-globe-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9.5" />
+            <path d="M2.5 12h19" />
+            <path d="M12 2.5a14.5 14.5 0 0 1 0 19 14.5 14.5 0 0 1 0-19Z" />
+          </svg>
+          <span id="lang-current-label">中文</span>
+          <svg class="lang-caret-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 8l4 4 4-4" />
+          </svg>
+        </button>
+        <div id="lang-menu" class="lang-menu" role="menu" aria-labelledby="lang-trigger">
+          <button type="button" class="lang-option active" role="menuitemradio" data-lang-btn="zh" aria-checked="true" aria-pressed="true">
+            <span class="lang-option-name">简体中文</span>
+            <span class="lang-option-meta">
+              <span class="lang-option-code">ZH</span>
+              <svg class="lang-option-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5" /></svg>
+            </span>
+          </button>
+          <button type="button" class="lang-option" role="menuitemradio" data-lang-btn="en" aria-checked="false" aria-pressed="false">
+            <span class="lang-option-name">English</span>
+            <span class="lang-option-meta">
+              <span class="lang-option-code">EN</span>
+              <svg class="lang-option-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5" /></svg>
+            </span>
+          </button>
+          <button type="button" class="lang-option" role="menuitemradio" data-lang-btn="ja" aria-checked="false" aria-pressed="false">
+            <span class="lang-option-name">日本語</span>
+            <span class="lang-option-meta">
+              <span class="lang-option-code">JA</span>
+              <svg class="lang-option-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5" /></svg>
+            </span>
+          </button>
+          <button type="button" class="lang-option" role="menuitemradio" data-lang-btn="ko" aria-checked="false" aria-pressed="false">
+            <span class="lang-option-name">한국어</span>
+            <span class="lang-option-meta">
+              <span class="lang-option-code">KO</span>
+              <svg class="lang-option-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5" /></svg>
+            </span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Layer 0: Clean Studio Neutral Grey Cyclorama & 3D Camera Interaction Plane -->
+    <div id="viewport-hit" class="studio-backdrop" aria-label="3D Viewport">
+      <div class="studio-bg-wordmark" aria-hidden="true">AnyHair</div>
+    </div>
+
+    <!-- Landing Stage (Start Screen): Subtle Background Wordmark + Single GPU 2D Canvas Pool + Centered Frosted-Glass "+" Hub -->
+    <section id="landing-stage" class="landing-stage" data-i18n-aria="landing.aria" aria-label="开始界面">
+      <div class="landing-bg-wordmark" aria-hidden="true">AnyHair</div>
+      <canvas id="landing-canvas" class="landing-canvas" aria-hidden="true"></canvas>
+      <div id="landing-liquid-layer" class="landing-liquid-layer" aria-hidden="true"></div>
+      <div id="landing-field" class="landing-field"></div>
+      <button type="button" id="landing-hub" class="landing-hub" data-i18n-title="landing.hubTitle" data-i18n-aria="landing.hubAria" title="点击导入本地模型，或拖动/点击任意参考案例开始" aria-label="导入或投放参考案例">
+        <span class="landing-hub-ripple landing-hub-ripple-a" aria-hidden="true"></span>
+        <span class="landing-hub-ripple landing-hub-ripple-b" aria-hidden="true"></span>
+        <span class="landing-hub-ring" aria-hidden="true"></span>
+        <img id="landing-hub-preview" class="landing-hub-preview" alt="" draggable="false" />
+        <svg class="landing-hub-plus" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
+          <line x1="24" y1="11" x2="24" y2="37" />
+          <line x1="11" y1="24" x2="37" y2="24" />
+        </svg>
+      </button>
+    </section>
+
+    <!-- Layer 1: 3D Spatial Frosted-Glass Bento UI (Sits behind WebGPU Hair in Radial Mode so zooming in occludes UI!) -->
+    <aside id="spatial-ui" class="spatial-ui" aria-label="Spatial Configuration">
+      <!-- Drawer Header (only shown in Bento Drawer Mode) -->
+      <div class="drawer-header">
+        <div class="drawer-title">
+          <span class="drawer-title-dot"></span>
+          <span data-i18n="drawer.title">便当盒参数抽屉</span>
+        </div>
+        <div class="drawer-actions">
+          <button id="btn-drawer-to-radial" class="icon-btn" data-i18n="drawer.toRadial" data-i18n-title="drawer.toRadialTitle" title="切回 3D 放射环绕">放射</button>
+          <button id="btn-drawer-close" class="icon-btn" data-i18n-title="drawer.closeTitle" title="收起抽屉">×</button>
+        </div>
+      </div>
+
+      <!-- Spatial Collapsible Bento Modules: Left 4 (Home, Samples, Status, Import), Right 4 (Finish, Shader, Physics, Export) -->
+      <div id="spatial-ring" class="spatial-ring">
+        <!-- LEFT 00: Return to Start Screen (Single-Click Radial Action Card) -->
+        <section class="bento-module bento-action-card collapsed" data-slot="l0" data-side="left" data-module="home">
+          <button type="button" id="btn-back-home" class="bento-trigger" data-i18n-title="home.tooltip" title="聚合所有控件并散发返回开始主页">
+            <div class="bento-trigger-top">
+              <span class="bento-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M15 18l-6-6 6-6" />
+                </svg>
+              </span>
+              <span class="bento-meta">
+                <span class="bento-kicker" data-i18n="home.kicker">HOME · 主页</span>
+                <span class="bento-title" data-i18n="home.title">返回主页</span>
+              </span>
+              <span class="bento-chevron bento-chevron-static" aria-hidden="true">↩</span>
+            </div>
+          </button>
+        </section>
+
+        <!-- LEFT 01: Built-in Showcase Samples -->
+        <section class="bento-module collapsed" data-slot="l1" data-side="left" data-module="samples">
+          <button type="button" class="bento-trigger" aria-expanded="false">
+            <div class="bento-trigger-top">
+              <span class="bento-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                  <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                  <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                  <rect x="14" y="14" width="7" height="7" rx="1.5" />
+                </svg>
+              </span>
+              <span class="bento-meta">
+                <span class="bento-kicker" data-i18n="samples.kicker">SAMPLES · 案例</span>
+                <span class="bento-title" data-i18n="samples.title">切换案例</span>
+              </span>
+              <span class="bento-chevron" aria-hidden="true">+</span>
+            </div>
+            <div class="bento-mini-cells">
+              <span id="sum-sample" class="mini-cell">P2.0</span>
+              <span id="sum-sample-count" class="mini-cell mini-tag">27 案例</span>
+            </div>
+          </button>
+          <div class="bento-body">
+            <div class="bento-grid">
+              <div class="bento-tile span-2">
+                <div class="sample-filter-row" role="tablist" data-i18n-aria="samples.filterAria" aria-label="案例筛选">
+                  <button type="button" class="sample-filter-btn active" data-filter="ALL" data-i18n="samples.all">全部</button>
+                  <button type="button" class="sample-filter-btn" data-filter="P2.0">P2.0</button>
+                  <button type="button" class="sample-filter-btn" data-filter="H3.5">H3.5</button>
+                </div>
+                <div id="sample-grid" class="sample-grid"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- LEFT 02: Live Scene & Performance Telemetry -->
+        <section class="bento-module collapsed" data-slot="l2" data-side="left" data-module="status">
+          <button type="button" class="bento-trigger" aria-expanded="false">
+            <div class="bento-trigger-top">
+              <span class="bento-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+                </svg>
+              </span>
+              <span class="bento-meta">
+                <span class="bento-kicker" data-i18n="status.kicker">STATUS · 状态</span>
+                <span class="bento-title" data-i18n="status.title">实时状态</span>
+              </span>
+              <span class="bento-chevron" aria-hidden="true">+</span>
+            </div>
+            <div class="bento-mini-cells">
+              <span id="sum-stats-main" class="mini-cell" data-i18n="status.ready">WebGPU 就绪</span>
+              <span id="sum-stats-fps" class="mini-cell mini-tag">60 FPS</span>
+            </div>
+          </button>
+          <div class="bento-body">
+            <div class="bento-grid">
+              <div id="stats-bar" class="bento-tile span-2 stats-detail-grid">
+                <span class="stats-kv"><em data-i18n="status.stateLabel">状态</em><strong data-i18n="status.ready">WebGPU 就绪</strong></span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- LEFT 03: Local Model & Head Mesh Import -->
+        <section class="bento-module collapsed" data-slot="l3" data-side="left" data-module="import">
+          <button type="button" class="bento-trigger" aria-expanded="false">
+            <div class="bento-trigger-top">
+              <span class="bento-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" />
+                  <path d="M12 12l8-4.5M12 12v9M12 12L4 7.5" />
+                </svg>
+              </span>
+              <span class="bento-meta">
+                <span class="bento-kicker" data-i18n="import.kicker">IMPORT · 导入</span>
+                <span class="bento-title" data-i18n="import.title">导入模型</span>
+              </span>
+              <span class="bento-chevron" aria-hidden="true">+</span>
+            </div>
+            <div class="bento-mini-cells">
+              <span id="sum-input" class="mini-cell">Blue Hair · 52k 面</span>
+              <span class="mini-cell mini-tag">GLB / OBJ</span>
+            </div>
+          </button>
+          <div class="bento-body">
+            <div class="bento-grid">
+              <div class="bento-tile span-2">
+                <div class="tile-label" data-i18n="import.localLabel">导入本地三维发块模型</div>
+                <div class="btn-row">
+                  <label class="btn btn-accent file-btn">
+                    <span data-i18n="import.chooseFile">选择 .glb / .gltf / .obj</span>
+                    <input id="file-source" type="file" accept=".glb,.gltf,.obj" hidden />
+                  </label>
+                  <button id="btn-rotate-up" class="btn btn-subtle btn-compact" data-i18n-title="import.rotateUpTitle" title="旋转模型朝向 90°（修复平躺/倒置）" disabled>↻90°</button>
+                </div>
+                <div id="mesh-meta" class="meta-line" data-i18n="import.waiting">待选择源网格</div>
+              </div>
+              <div class="bento-tile span-2">
+                <div class="tile-label" data-i18n="import.headLabel">可选：角色头模避让</div>
+                <div class="btn-row">
+                  <label class="btn btn-primary file-btn">
+                    <span data-i18n="import.headBtn">导入避让头模</span>
+                    <input id="file-head" type="file" accept=".glb,.gltf,.obj" hidden />
+                  </label>
+                  <button id="btn-clear-head" class="btn btn-subtle btn-compact" data-i18n-title="import.headClearTitle" title="清除头模">×</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- RIGHT 01: Real-time Finish (WebGPU Compute) -->
+        <section class="bento-module collapsed" data-slot="r0" data-side="right" data-module="finish">
+          <button type="button" class="bento-trigger" aria-expanded="false">
+            <div class="bento-trigger-top">
+              <span class="bento-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 18c4-12 8-12 12 0M8 18c4-10 8-10 12 0" />
+                  <path d="M2 14c3-7 6-7 9 0" />
+                </svg>
+              </span>
+              <span class="bento-meta">
+                <span class="bento-kicker" data-i18n="finish.kicker">01 · FINISH</span>
+                <span class="bento-title strands-only" data-i18n="finish.title">实时造型</span>
+                <span class="bento-title cards-only" data-i18n="cards.finishTitle">发片材质</span>
+              </span>
+              <span class="bento-chevron" aria-hidden="true">+</span>
+            </div>
+            <div class="bento-mini-cells">
+              <span id="sum-finish" class="mini-cell">×2 · 密度 100% · 聚束 0.35</span>
+              <span class="mini-cell mini-tag">GPU</span>
+            </div>
+          </button>
+          <div class="bento-body">
+            <div class="bento-grid">
+              <div class="bento-tile strands-only">
+                <div class="field compact">
+                  <label><span data-i18n="finish.children">子发倍率</span> <span id="val-children">2</span></label>
+                  <input id="inp-children" type="range" min="1" max="5" step="1" value="2" />
+                </div>
+              </div>
+              <div class="bento-tile strands-only">
+                <div class="field compact">
+                  <label><span data-i18n="finish.density">密度</span> <span id="val-density">1.00</span></label>
+                  <input id="inp-density" type="range" min="0.05" max="1.0" step="0.01" value="1.0" />
+                </div>
+              </div>
+              <div class="bento-tile strands-only span-2">
+                <div class="tile-head">
+                  <span class="tile-label" data-i18n="finish.shaping">发丝微调</span>
+                  <span class="tag-gpu">GPU Compute</span>
+                </div>
+                <div class="field compact">
+                  <label><span data-i18n="finish.radius">粗细倍率 Radius</span> <span id="val-radius">1.00</span></label>
+                  <input id="inp-radius" type="range" min="0.2" max="3.0" step="0.05" value="1.0" />
+                </div>
+                <div class="field compact">
+                  <label><span data-i18n="finish.clump">聚束 Clump</span> <span id="val-clump">0.35</span></label>
+                  <input id="inp-clump" type="range" min="0.0" max="1.5" step="0.01" value="0.35" />
+                </div>
+                <div class="field compact">
+                  <label><span data-i18n="finish.flyaways">碎发 Flyaways</span> <span id="val-flyaways">0.25</span></label>
+                  <input id="inp-flyaways" type="range" min="0.0" max="2.0" step="0.01" value="0.25" />
+                </div>
+              </div>
+              <div id="cards-look" class="bento-tile span-2 cards-only">
+                <div class="field compact" id="cards-alpha-field">
+                  <label for="sel-cards-alpha" data-i18n="cards.alpha">透明模式</label>
+                  <select id="sel-cards-alpha">
+                    <option value="a2c" data-i18n="cards.a2c" selected>柔边 A2C</option>
+                    <option value="mask" data-i18n="cards.mask">Mask 裁切</option>
+                    <option value="blend" data-i18n="cards.blend">Blend 混合</option>
+                  </select>
+                </div>
+                <div class="field compact" id="cards-cutoff-field">
+                  <label for="inp-cards-cutoff"><span data-i18n="cards.cutoff">裁切阈值 Cutoff</span> <output id="val-cards-cutoff">0.35</output></label>
+                  <input id="inp-cards-cutoff" type="range" min="0.05" max="0.95" step="0.01" value="0.35" />
+                </div>
+                <div class="field compact" id="cards-normal-field">
+                  <label for="inp-cards-normal"><span data-i18n="cards.normal">法线强度 Normal</span> <output id="val-cards-normal">1.00</output></label>
+                  <input id="inp-cards-normal" type="range" min="0" max="2" step="0.01" value="1" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- RIGHT 02: Material, Lighting & Viewport Display Layers -->
+        <section class="bento-module collapsed" data-slot="r1" data-side="right" data-module="shader">
+          <button type="button" class="bento-trigger" aria-expanded="false">
+            <div class="bento-trigger-top">
+              <span class="bento-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+                </svg>
+              </span>
+              <span class="bento-meta">
+                <span class="bento-kicker" data-i18n="shader.kicker">02 · SHADER</span>
+                <span class="bento-title strands-only" data-i18n="shader.title">发丝着色</span>
+                <span class="bento-title cards-only" data-i18n="cards.shaderTitle">发片着色</span>
+              </span>
+              <span class="bento-chevron" aria-hidden="true">+</span>
+            </div>
+            <div class="bento-mini-cells">
+              <span id="sum-shader" class="mini-cell">源采样色 · 35° · R 0.28</span>
+              <span class="mini-cell mini-tag">PBR</span>
+            </div>
+          </button>
+          <div class="bento-body">
+            <div class="bento-grid">
+              <div class="bento-tile span-2">
+                <div class="tile-label" data-i18n="shader.presetLabel">材质着色预设</div>
+                <select id="sel-shader">
+                  <option value="0" data-i18n="shader.opt0" selected>源模型采样色 (Source Color)</option>
+                  <option value="4" data-i18n="shader.opt4">宝石蓝渐变 (Sapphire Blue)</option>
+                  <option value="1" data-i18n="shader.opt1">意式深棕琥珀 (Italian Dark Brown)</option>
+                  <option value="2" data-i18n="shader.opt2">香槟金 (Golden Champagne)</option>
+                  <option value="3" data-i18n="shader.opt3">自定义三段渐变 (Custom Ombre)</option>
+                </select>
+                <div id="custom-colors" class="color-row hidden" style="margin-top:6px;">
+                  <label><span data-i18n="shader.root">根部</span><input id="col-root" type="color" value="#1a1210" /></label>
+                  <label><span data-i18n="shader.mid">中段</span><input id="col-mid" type="color" value="#4a3126" /></label>
+                  <label><span data-i18n="shader.tip">发梢</span><input id="col-tip" type="color" value="#8f6347" /></label>
+                </div>
+              </div>
+              <div class="bento-tile">
+                <div class="field compact">
+                  <label><span data-i18n="shader.light">主光</span> <span id="val-light">35°</span></label>
+                  <input id="inp-light" type="range" min="-180" max="180" step="5" value="35" />
+                </div>
+              </div>
+              <div class="bento-tile">
+                <div class="field compact">
+                  <label><span data-i18n="shader.roughness">粗糙</span> <span id="val-roughness">0.28</span></label>
+                  <input id="inp-roughness" type="range" min="0.15" max="0.60" step="0.01" value="0.28" />
+                </div>
+              </div>
+              <div class="bento-tile span-2">
+                <div class="field compact">
+                  <label><span data-i18n="shader.shadow">体积自阴影 Shadow</span> <span id="val-shadow">1.00</span></label>
+                  <input id="inp-shadow" type="range" min="0.0" max="1.5" step="0.05" value="1.00" />
+                </div>
+                <div class="field compact strands-only" style="margin-top:6px;">
+                  <label><span data-i18n="shader.selfAo">发丝自遮蔽 Self-AO</span> <span id="val-self-ao">0.85</span></label>
+                  <input id="inp-self-ao" type="range" min="0.0" max="1.5" step="0.05" value="0.85" />
+                </div>
+                <div class="toggle-grid strands-only" style="margin-top:6px;">
+                  <label class="chk"><input id="chk-ao" type="checkbox" checked /> Inner AO</label>
+                  <label class="chk"><input id="chk-cavity" type="checkbox" checked /> <span data-i18n="shader.cavity">Cavity 压暗</span></label>
+                </div>
+              </div>
+              <div class="bento-tile span-2">
+                <div class="tile-label" data-i18n="shader.layers">显示图层</div>
+                <div class="toggle-grid layer-grid">
+                  <label class="chk"><input id="chk-show-hair" type="checkbox" checked /> <span class="strands-only" data-i18n="shader.showHair">渲染发丝</span><span class="cards-only" data-i18n="cards.show">渲染发片</span></label>
+                  <label class="chk"><input id="chk-show-scalp" type="checkbox" checked /> <span data-i18n="shader.showScalp">哑光头皮</span></label>
+                  <label class="chk"><input id="chk-show-source" type="checkbox" /> <span data-i18n="shader.showSource">原模线框</span></label>
+                  <label class="chk strands-only"><input id="chk-show-guides" type="checkbox" /> <span data-i18n="shader.showGuides">宏观导发</span></label>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- RIGHT 03: XPBD Physics Dynamics -->
+        <section class="bento-module collapsed" data-slot="r2" data-side="right" data-module="xpbd">
+          <button type="button" class="bento-trigger" aria-expanded="false">
+            <div class="bento-trigger-top">
+              <span class="bento-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2" />
+                </svg>
+              </span>
+              <span class="bento-meta">
+                <span class="bento-kicker" data-i18n="physics.kicker">03 · PHYSICS</span>
+                <span class="bento-title" data-i18n="physics.title">物理晃动</span>
+              </span>
+              <span class="bento-chevron" aria-hidden="true">+</span>
+            </div>
+            <div class="bento-mini-cells">
+              <span id="sum-xpbd" class="mini-cell">XPBD 开启 · 1.00</span>
+              <span class="mini-cell mini-tag">XPBD</span>
+            </div>
+          </button>
+          <div class="bento-body">
+            <div class="bento-grid">
+              <div class="bento-tile span-2">
+                <div class="tile-head">
+                  <label class="chk"><input id="chk-xpbd" type="checkbox" checked /> <span data-i18n="physics.sway">旋转惯性晃动</span></label>
+                  <span class="tag-gpu">Dual XPBD</span>
+                </div>
+                <div class="btn-row" style="margin-top:6px;">
+                  <button id="btn-head-shake" class="btn btn-primary" data-i18n="physics.shake" disabled>甩头测试</button>
+                  <button id="btn-xpbd-reset" class="btn btn-subtle" data-i18n="physics.reset" disabled>重置姿态</button>
+                </div>
+              </div>
+              <div class="bento-tile">
+                <div class="field compact">
+                  <label><span data-i18n="physics.inertia">惯性</span> <span id="val-inertia">1.00</span></label>
+                  <input id="inp-inertia" type="range" autocomplete="off" min="0.0" max="2.5" step="0.05" value="1.00" />
+                </div>
+              </div>
+              <div class="bento-tile">
+                <div class="field compact">
+                  <label><span data-i18n="physics.stiffness">刚度</span> <span id="val-stiffness">0.50</span></label>
+                  <input id="inp-stiffness" type="range" autocomplete="off" min="0.0" max="1.0" step="0.02" value="0.50" />
+                </div>
+              </div>
+              <div class="bento-tile">
+                <div class="field compact">
+                  <label><span data-i18n="physics.damping">阻尼</span> <span id="val-damping">0.140</span></label>
+                  <input id="inp-damping" type="range" autocomplete="off" min="0.04" max="0.28" step="0.005" value="0.140" />
+                </div>
+              </div>
+              <div class="bento-tile">
+                <div class="field compact">
+                  <label><span data-i18n="physics.wind">微风</span> <span id="val-wind">0.00</span></label>
+                  <input id="inp-wind" type="range" autocomplete="off" min="0.0" max="1.5" step="0.05" value="0.00" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- RIGHT 04: Export -->
+        <section class="bento-module collapsed" data-slot="r3" data-side="right" data-module="export">
+          <button type="button" class="bento-trigger" aria-expanded="false">
+            <div class="bento-trigger-top">
+              <span class="bento-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+              </span>
+              <span class="bento-meta">
+                <span class="bento-kicker" data-i18n="export.kicker">04 · EXPORT</span>
+                <span class="bento-title" data-i18n="export.title">导出资产</span>
+              </span>
+              <span class="bento-chevron" aria-hidden="true">+</span>
+            </div>
+            <div class="bento-mini-cells">
+              <span id="sum-export" class="mini-cell">UE / Maya XGen</span>
+              <span id="sum-export-formats" class="mini-cell mini-tag">ABC / XGEN</span>
+            </div>
+          </button>
+          <div class="bento-body">
+            <div class="bento-grid">
+              <div class="bento-tile span-2 strands-only">
+                <div class="tile-label" data-i18n="export.label">UE / Blender Alembic 毛发与头皮</div>
+                <div class="btn-row">
+                  <button id="btn-export-abc" class="btn btn-primary" data-i18n="export.fullAbc" disabled>完整毛发 .abc</button>
+                  <button id="btn-export-guides" class="btn" data-i18n="export.guidesAbc" disabled>仅导发 .abc</button>
+                </div>
+                <div class="btn-row" style="margin-top:6px;">
+                  <button id="btn-export-scalp" class="btn btn-subtle" data-i18n="export.scalpObj" disabled>导出绑定头皮 .obj</button>
+                </div>
+              </div>
+              <div class="bento-tile span-2 strands-only">
+                <div class="tile-label" data-i18n="export.xgenLabel">Maya XGen (.abc + 头皮 + 一键导入脚本)</div>
+                <div class="xgen-scale-fields">
+                  <div class="field compact">
+                    <label for="sel-xgen-scale-mode" data-i18n="export.xgenScale">Maya 导出比例</label>
+                    <select id="sel-xgen-scale-mode" aria-describedby="xgen-scale-preview">
+                      <option value="SCENE_METERS_TO_CM" data-i18n="export.xgenScene" selected>场景单位（米转厘米）</option>
+                      <option value="RAW_CM" data-i18n="export.xgenRaw">原始厘米（1:1）</option>
+                      <option value="GROOM_CALIBRATED" data-i18n="export.xgenCalibrated">按毛发校准</option>
+                      <option value="CUSTOM" data-i18n="export.xgenCustom">自定义</option>
+                    </select>
+                  </div>
+                  <div id="xgen-custom-field" class="field compact" hidden>
+                    <label for="inp-xgen-scale-cm" data-i18n="export.xgenUnit">厘米/单位</label>
+                    <input type="number" id="inp-xgen-scale-cm" value="100" step="any" min="0" required
+                           aria-describedby="xgen-scale-preview" />
+                  </div>
+                </div>
+                <output id="xgen-scale-preview" for="sel-xgen-scale-mode inp-xgen-scale-cm" aria-live="polite" hidden></output>
+                <div class="btn-row">
+                  <button id="btn-export-xgen-guides" class="btn btn-primary" data-i18n="export.xgenGuides" disabled>XGen 导发 .zip</button>
+                  <button id="btn-export-xgen-interactive" class="btn" data-i18n="export.xgenInteractive" disabled>XGen 交互毛发 .zip</button>
+                </div>
+              </div>
+              <div class="bento-tile span-2 cards-only cards-export">
+                <div class="tile-label" data-i18n="cards.export">发片与贴图集</div>
+                <button id="btn-export-cards-glb" class="btn btn-primary" data-i18n="cards.glb" disabled>导出发片 .glb</button>
+                <div id="cards-atlas-export">
+                  <div class="field compact">
+                    <label for="sel-export-cards-plane" data-i18n="cards.plane">贴图通道</label>
+                    <select id="sel-export-cards-plane" disabled>
+                      <option value="513" data-i18n="cards.albedo">颜色与透明度</option>
+                      <option value="514" data-i18n="cards.normalFlow">法线与流向</option>
+                      <option value="515" data-i18n="cards.attributes">发丝属性与深度</option>
+                    </select>
+                  </div>
+                  <button id="btn-export-cards-atlas" class="btn" data-i18n="cards.png" disabled>导出贴图 .png</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </aside>
+
+    <!-- Layer 2: Transparent Premultiplied WebGPU Hair Canvas (Physically occludes Layer 1 UI when zoomed in!) -->
+    <canvas id="gpu-canvas"></canvas>
+
+    <!-- Top Bento Pills: GitHub Repository & Tripo Creator Invite -->
+    <nav class="hud-top" aria-label="External Links">
+      <a
+        id="btn-top-github"
+        class="bento-module bento-top-github"
+        href="https://github.com/baitouwuya/any-hair"
+        target="_blank"
+        rel="noopener noreferrer"
+        data-i18n-title="github.title"
+        title="访问 GitHub 仓库"
+      >
+        <span class="bento-bottom-btn-inner">
+          <span class="bento-icon bento-icon-github" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
+            </svg>
+          </span>
+          <span class="bento-bottom-label">GitHub</span>
+          <span class="bento-chevron bento-chevron-static" aria-hidden="true">↗</span>
+        </span>
+      </a>
+      <a
+        id="btn-top-tripo"
+        class="bento-module bento-top-github bento-top-tripo"
+        href="https://studio.tripo3d.ai/?utm_source=creator_invite&utm_medium=linkcopy&utm_campaign=referral_landing_page&invite_code=5G0XIM&uid=78607"
+        target="_blank"
+        rel="noopener noreferrer"
+        data-i18n-title="tripo.title"
+        title="使用 Tripo 生成 AI 3D 发块模型（创作者邀请）"
+      >
+        <span class="bento-bottom-btn-inner">
+          <span class="bento-icon bento-icon-tripo" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill-rule="evenodd">
+              <path fill="#F6D85A" d="M12.661 4.752a.04.04 0 00-.013-.055.038.038 0 00-.02-.005H6.496a.19.19 0 01-.165-.092L4.245 1.052a.034.034 0 01.014-.047A.038.038 0 014.275 1c5.492 0 10.733 0 15.721.002 2.089 0 3.699 1.54 4.003 3.598.008.062-.019.092-.08.092h-6.67a.204.204 0 00-.174.1c-1.414 2.41-2.82 4.803-4.218 7.178-.28.472-.92.62-1.373.342-.19-.116-.357-.304-.502-.561a37.917 37.917 0 00-.882-1.489c-.222-.356-.234-.707-.035-1.052a661.77 661.77 0 012.597-4.46v.002z" />
+              <path fill="#ffffff" d="M10.772 16.986c.57.972 1.935.916 2.489-.028L19 7.164a.127.127 0 01.116-.067h4.23c.017 0 .03.014.028.03 0 .005-.001.01-.003.013-2.605 4.432-5.232 8.906-7.88 13.42-1.283 2.191-4.278 2.517-6.179.947-.308-.254-.665-.727-1.069-1.417-2.525-4.324-5.098-8.71-7.72-13.162-1.063-1.803-.424-3.947 1.19-5.2.053-.041.095-.033.129.023 2.905 4.95 5.882 10.029 8.93 15.236z" />
+            </svg>
+          </span>
+          <span class="bento-bottom-label">Tripo</span>
+          <span class="bento-chevron bento-chevron-static" aria-hidden="true">↗</span>
+        </span>
+      </a>
+    </nav>
+
+    <!-- Status Toast (Errors / Head Mesh Parsing Only) -->
+    <div id="status-pill" class="status-pill hidden">
+      <div class="status-row">
+        <span class="spinner"></span>
+        <span id="status-text" data-i18n="solver.solving">求解中...</span>
+        <span id="status-pct" class="status-pct hidden">0%</span>
+        <span id="status-time" class="status-time hidden">0.0s</span>
+      </div>
+      <div id="status-progress-wrap" class="status-progress-wrap hidden">
+        <div id="status-progress-bar" class="status-progress-bar"></div>
+      </div>
+    </div>
+
+    <!-- Bottom Horizontal Mode Dock: Direct Groom Mode Tabs + Wide Bento Parameter Drawer -->
+    <nav class="spatial-dock" aria-label="Hair Solver Controls">
+      <section id="bottom-solver-module" class="bento-module bento-bottom collapsed" data-slot="bottom" data-side="bottom" data-module="solver">
+        <select id="sel-groom-mode" class="sr-only" tabindex="-1" aria-hidden="true">
+          <option value="head" data-i18n="facial.head">头发</option>
+          <option value="facial" data-i18n="facial.beard">胡须 / 面部毛发</option>
+          <option value="cards" data-i18n="cards.mode">发片 (Beta)</option>
+        </select>
+        <div class="bento-body">
+          <div class="bento-grid solver-wide-grid">
+            <div class="bento-tile span-2 solver-mode-header">
+              <div class="groom-mode-tabs" role="tablist" data-i18n-aria="facial.mode" aria-label="梳理模式" style="--tab-index: 0">
+                <span class="groom-mode-pill" aria-hidden="true"></span>
+                <button type="button" class="groom-mode-tab active" role="tab" aria-selected="true" data-groom-tab="head">
+                  <span data-i18n="mode.tabHead">头发</span>
+                </button>
+                <button type="button" class="groom-mode-tab" role="tab" aria-selected="false" data-groom-tab="facial">
+                  <span data-i18n="mode.tabFacial">胡须</span>
+                </button>
+                <button type="button" class="groom-mode-tab" role="tab" aria-selected="false" data-groom-tab="cards">
+                  <span data-i18n="mode.tabCards">发片</span>
+                  <span class="groom-tab-badge">Beta</span>
+                </button>
+              </div>
+            </div>
+            <div id="part-picker" class="bento-tile span-2 field compact hidden">
+              <label for="sel-source-part" data-i18n="facial.source">毛发来源部件</label>
+              <select id="sel-source-part"></select>
+              <small id="part-hint" data-i18n="facial.pick">选择单个来源部件后，可将其他部件用于碰撞。</small>
+              <details id="collision-parts" class="hidden">
+                <summary data-i18n="facial.colliders">碰撞部件（可多选）</summary>
+                <div id="collision-options"></div>
+              </details>
+            </div>
+            <div id="cards-settings" class="bento-tile cards-only solver-col-left">
+              <p class="cards-beta" data-i18n="cards.beta">Beta · 发片与贴图支持 GLB / PNG 导出</p>
+              <div class="field compact" id="cards-atlas-field">
+                <label for="sel-cards-atlas" data-i18n="cards.atlasSize">贴图集分辨率</label>
+                <select id="sel-cards-atlas">
+                  <option value="512">512 × 512</option>
+                  <option value="1024" selected>1024 × 1024</option>
+                  <option value="2048">2048 × 2048</option>
+                </select>
+              </div>
+              <div class="field compact">
+                <label for="inp-cards-budget"><span data-i18n="cards.budget">三角面预算</span> <output id="val-cards-budget">15,000</output></label>
+                <input id="inp-cards-budget" type="range" min="5000" max="35000" step="1000" value="15000" />
+                <div class="preset-row">
+                  <button type="button" class="btn" data-card-budget="8000">8k</button>
+                  <button type="button" class="btn active" data-card-budget="15000" aria-pressed="true">15k</button>
+                  <button type="button" class="btn" data-card-budget="25000">25k</button>
+                </div>
+              </div>
+            </div>
+            <div id="facial-settings" class="bento-tile span-2 facial-only">
+              <div class="field compact span-full hidden" id="skin-picker">
+                <label for="sel-base-part" data-i18n="facial.base">生长皮肤（可选）</label>
+                <select id="sel-base-part"></select>
+              </div>
+              <div class="field compact">
+                <label for="facial-preset" data-i18n="facial.preset">胡须预设</label>
+                <select id="facial-preset">
+                  <option value="1" data-i18n="facial.stubble">胡茬</option>
+                  <option value="5" data-i18n="facial.scruffy">重胡茬 / 短杂须</option>
+                  <option value="2" data-i18n="facial.short" selected>短胡须</option>
+                  <option value="3" data-i18n="facial.full">浓密胡须</option>
+                  <option value="4" data-i18n="facial.long">长胡须</option>
+                </select>
+              </div>
+              <div class="field compact">
+                <label for="facial-topology" data-i18n="facial.topology">拓扑模式</label>
+                <select id="facial-topology">
+                  <option value="0" data-i18n="solver.auto">auto</option>
+                  <option value="1" data-i18n="facial.open">开放薄壳</option>
+                  <option value="2" data-i18n="facial.closed">闭合体积</option>
+                </select>
+              </div>
+              <div class="field compact">
+                <label for="facial-forward" data-i18n="facial.forward">正面轴</label>
+                <select id="facial-forward">
+                  <option value="0" data-i18n="solver.auto">auto</option>
+                  <option value="5">+Z</option>
+                  <option value="6">-Z</option>
+                  <option value="4">-Y</option>
+                  <option value="3">+Y</option>
+                  <option value="1">+X</option>
+                  <option value="2">-X</option>
+                </select>
+              </div>
+              <div class="field compact">
+                <label for="facial-up" data-i18n="facial.up">上方轴</label>
+                <select id="facial-up">
+                  <option value="5">+Z</option>
+                  <option value="6">-Z</option>
+                  <option value="4">-Y</option>
+                  <option value="3">+Y</option>
+                  <option value="1">+X</option>
+                  <option value="2">-X</option>
+                </select>
+              </div>
+              <label class="chk"><input id="facial-autoScale" type="checkbox" checked /> <span data-i18n="facial.autoScale">自动归一化比例</span></label>
+              <div class="field compact">
+                <label for="facial-scale" data-i18n="facial.scale">比例倍数</label>
+                <input id="facial-scale" type="number" min="0.001" max="1000" step="any" value="1" required />
+              </div>
+              <div class="field compact">
+                <label for="facial-guides" data-i18n="facial.guides">引导线</label>
+                <input id="facial-guides" type="number" min="1" max="32768" step="1" value="850" required />
+              </div>
+              <div class="field compact">
+                <label for="facial-count" data-i18n="facial.count">渲染毛发</label>
+                <input id="facial-count" type="number" min="1" max="500000" step="1" value="32000" required />
+              </div>
+              <div class="field compact">
+                <label for="facial-points" data-i18n="facial.points">每根控制点</label>
+                <input id="facial-points" type="number" min="4" max="64" step="1" value="9" required />
+              </div>
+              <div class="field compact">
+                <label for="facial-length" data-i18n="facial.length">长度倍数</label>
+                <input id="facial-length" type="number" min="0.01" max="16" step="0.01" value="1" required />
+              </div>
+              <div class="field compact">
+                <label for="facial-density" data-i18n="facial.density">密度倍数</label>
+                <input id="facial-density" type="number" min="0.01" max="16" step="0.01" value="1" required />
+              </div>
+              <div class="field compact">
+                <label for="facial-width" data-i18n="facial.width">粗细倍数</label>
+                <input id="facial-width" type="number" min="0.01" max="16" step="0.01" value="1" required />
+              </div>
+              <div class="field compact">
+                <label for="facial-launch" data-i18n="facial.launch">出射角 (°)</label>
+                <input id="facial-launch" type="number" min="0" max="85" step="0.1" value="28" required />
+              </div>
+              <div class="field compact">
+                <label for="facial-mouth" data-i18n="facial.mouth">嘴部退距 (mm)</label>
+                <input id="facial-mouth" type="number" min="0" max="25" step="0.01" value="1" required />
+              </div>
+              <div class="field compact">
+                <label for="facial-clump" data-i18n="facial.clump">聚束</label>
+                <input id="facial-clump" type="number" min="0" max="1" step="0.01" value="0.52" required />
+              </div>
+              <div class="field compact">
+                <label for="facial-frizz" data-i18n="facial.frizz">毛躁</label>
+                <input id="facial-frizz" type="number" min="0" max="1" step="0.01" value="0.28" required />
+              </div>
+              <div class="field compact">
+                <label for="facial-curl" data-i18n="facial.curl">卷曲</label>
+                <input id="facial-curl" type="number" min="0" max="1" step="0.01" value="0.32" required />
+              </div>
+              <div class="field compact">
+                <label for="facial-feather" data-i18n="facial.feather">边缘羽化</label>
+                <input id="facial-feather" type="number" min="0" max="1" step="0.01" value="0.8" required />
+              </div>
+              <details id="facial-lookdev" class="facial-lookdev span-full" open>
+                <summary data-i18n="facial.lookdev">实时胡须微调</summary>
+                <div class="facial-lookdev-grid">
+                  <label><span data-i18n="facial.tipTaper">发梢收尖</span><input id="facial-look-tip" type="range" min="0" max="1" step="0.01" value="0.50"></label>
+                  <label><span data-i18n="facial.strayAmount">轮廓翘须</span><input id="facial-look-stray" type="range" min="0" max="1" step="0.01" value="1"></label>
+                  <label><span data-i18n="facial.creviceShadow">根部缝隙暗影</span><input id="facial-look-shadow" type="range" min="0" max="1" step="0.01" value="0.55"></label>
+                  <label><span data-i18n="facial.colorContrast">花白反差</span><input id="facial-look-contrast" type="range" min="0" max="1" step="0.01" value="0.50"></label>
+                  <label><span data-i18n="facial.lockVariation">毛簇色块对比</span><input id="facial-look-lock" type="range" min="0" max="1" step="0.01" value="0.65"></label>
+                </div>
+              </details>
+            </div>
+            <div id="head-style-tile" class="bento-tile head-only solver-col-left">
+              <div class="field compact">
+                <label for="hair-style" data-i18n="hair.style">头发风格预设</label>
+                <select id="hair-style">
+                  <option value="default" data-i18n="hair.default">默认 / 风格化</option>
+                  <option value="realistic-fine" data-i18n="hair.realisticFine">写实细丝</option>
+                  <option value="tousled" data-i18n="hair.tousled">沧桑凌乱</option>
+                </select>
+              </div>
+              <div class="tile-head">
+                <span class="tile-label" id="hair-lookdev-label" data-i18n="hair.lookdev">实时头发微调</span>
+              </div>
+              <div class="field-2col" id="hair-lookdev" role="group" aria-labelledby="hair-lookdev-label">
+                <div class="field compact">
+                  <label for="hairTipTaper"><span data-i18n="hair.tipTaper">发梢收尖</span> <span id="val-hairTipTaper">0.50</span></label>
+                  <input id="hairTipTaper" type="range" min="0" max="1" step="0.01" value="0.50" />
+                </div>
+                <div class="field compact">
+                  <label for="hairFrizzWave"><span data-i18n="hair.frizzWave">自然微卷/凌乱</span> <span id="val-hairFrizzWave">0.00</span></label>
+                  <input id="hairFrizzWave" type="range" min="0" max="1" step="0.01" value="0.00" />
+                </div>
+                <div class="field compact">
+                  <label for="hairRootShadow"><span data-i18n="hair.rootShadow">发根内层暗影</span> <span id="val-hairRootShadow">0.50</span></label>
+                  <input id="hairRootShadow" type="range" min="0" max="1" step="0.01" value="0.50" />
+                </div>
+                <div class="field compact">
+                  <label for="hairColorContrast"><span data-i18n="hair.colorContrast">明暗反差</span> <span id="val-hairColorContrast">0.50</span></label>
+                  <input id="hairColorContrast" type="range" min="0" max="1" step="0.01" value="0.50" />
+                </div>
+                <div class="field compact">
+                  <label for="hairSaturation"><span data-i18n="hair.saturation">饱和度</span> <span id="val-hairSaturation">1.00</span></label>
+                  <input id="hairSaturation" type="range" min="0.5" max="1.5" step="0.01" value="1.00" />
+                </div>
+                <div class="field compact">
+                  <label for="hairLockVariation"><span data-i18n="hair.lockVariation">发束色差层次</span> <span id="val-hairLockVariation">0.25</span></label>
+                  <input id="hairLockVariation" type="range" min="0" max="1" step="0.01" value="0.25" />
+                </div>
+              </div>
+            </div>
+            <div class="bento-tile head-only solver-spec-tile">
+              <div class="tile-head">
+                <span class="tile-label" data-i18n="solver.spec">WASM C++20 规格</span>
+              </div>
+              <div class="preset-row">
+                <button class="btn btn-preset active" data-preset="light" data-i18n="solver.presetLight">轻量 20k</button>
+                <button class="btn btn-preset" data-preset="standard" data-i18n="solver.presetStd">标准 42k</button>
+                <button class="btn btn-preset" data-preset="hero" data-i18n="solver.presetHero">影视 64k</button>
+              </div>
+              <div class="field-2col" style="margin-top:8px;">
+                <div class="field compact">
+                  <label><span data-i18n="solver.strands">发丝</span> <span id="val-strands">20000</span></label>
+                  <input id="inp-strands" type="range" min="4000" max="64000" step="2000" value="20000" />
+                </div>
+                <div class="field compact">
+                  <label><span data-i18n="solver.points">点数</span> <span id="val-points">24</span></label>
+                  <input id="inp-points" type="range" min="12" max="32" step="2" value="24" />
+                </div>
+              </div>
+            </div>
+            <div class="bento-tile solver-shared-tile">
+              <div class="field-2col head-or-cards">
+                <div class="field compact">
+                  <label data-i18n="solver.front">正脸朝向</label>
+                  <select id="sel-front">
+                    <option value="0" data-i18n="solver.auto" selected>Auto 自动</option>
+                    <option value="4">-Y</option>
+                    <option value="3">+Y</option>
+                    <option value="1">+X</option>
+                    <option value="2">-X</option>
+                  </select>
+                </div>
+                <div class="field compact">
+                  <label data-i18n="solver.parting">发缝模式</label>
+                  <select id="sel-parting">
+                    <option value="0" data-i18n="solver.auto" selected>Auto 自动</option>
+                    <option value="1" data-i18n="solver.partCenter">中分</option>
+                    <option value="2" data-i18n="solver.partLeft">左偏分</option>
+                    <option value="3" data-i18n="solver.partRight">右偏分</option>
+                    <option value="4" data-i18n="solver.partWhorl">发旋</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field-2col" style="margin-top:6px;">
+                <div class="field compact head-or-cards">
+                  <label data-i18n="solver.flow">流场精度</label>
+                  <select id="sel-flow">
+                    <option value="2" selected>Standard (10mm)</option>
+                    <option value="3">Ultra-Fine (4.5mm)</option>
+                    <option value="1">Coarse (24mm)</option>
+                    <option value="0" data-i18n="solver.auto">Auto 自动</option>
+                  </select>
+                </div>
+                <div class="field compact">
+                  <label data-i18n="solver.threads">CPU 多线程</label>
+                  <select id="sel-threads">
+                    <option value="auto" data-i18n="solver.threadAuto" selected>自动最优</option>
+                    <option value="max" data-i18n="solver.threadMax">满核极限</option>
+                    <option value="half" data-i18n="solver.threadHalf">均衡半核</option>
+                    <option value="single" data-i18n="solver.threadSingle">单线程 (1T)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field compact head-or-cards" style="margin-top:6px;">
+                <label><span data-i18n="solver.loft">体积蓬松 Loft</span> <span id="val-loft">1.00</span></label>
+                <input id="inp-loft" type="range" min="0.4" max="1.8" step="0.05" value="1.0" />
+              </div>
+            </div>
+            <div class="bento-tile span-2 tile-plain solver-action-tile">
+              <button id="btn-solve" class="btn btn-accent btn-full" data-i18n="solver.confirm" disabled>
+                确认生成毛发
+              </button>
+            </div>
+          </div>
+        </div>
+        <button type="button" class="bento-trigger bento-bottom-trigger" aria-expanded="false">
+          <span id="bottom-solve-fill" class="bottom-solve-fill" aria-hidden="true"></span>
+          <span class="bento-bottom-btn-inner">
+            <span class="bento-icon bento-icon-accent">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="4" y="4" width="16" height="16" rx="3" />
+                <rect x="9" y="9" width="6" height="6" rx="1" />
+                <path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 15h3M1 9h3M1 15h3" />
+              </svg>
+            </span>
+            <span id="solver-bottom-label" class="bento-bottom-label" data-i18n="solver.trigger">发丝解算</span>
+            <span class="bento-chevron" aria-hidden="true">+</span>
+          </span>
+          <span class="bento-bottom-progress-inner" aria-live="polite">
+            <span id="bottom-stage-badge" class="bottom-stage-badge">1/5</span>
+            <span id="bottom-stage-name" class="bottom-stage-name" data-i18n="solver.stage1">网格拓扑与颅骨拟合</span>
+            <span class="bottom-progress-meta">
+              <span id="bottom-stage-pct" class="bottom-stage-pct">0%</span>
+              <span id="bottom-stage-time" class="bottom-stage-time">0.0s</span>
+            </span>
+          </span>
+        </button>
+      </section>
+    </nav>
+
+    <!-- Drop overlay -->
+    <div id="drop-overlay" class="drop-overlay hidden">
+      <div class="drop-box" data-i18n="drop.hint">松开以加载发块模型 (.glb / .gltf / .obj)</div>
+    </div>
+
+    <!-- Auto-dismiss Top Capsule for Web-only Updates -->
+    <div id="web-update-pill" class="web-update-pill hidden" role="status" aria-live="polite">
+      <span id="web-update-badge" class="web-update-badge">Web 2026.12.07-0330</span>
+      <span id="web-update-text" class="web-update-text"></span>
+      <button id="web-update-close" type="button" class="web-update-close" aria-label="关闭更新提示">×</button>
+      <span id="web-update-bar" class="web-update-bar" aria-hidden="true"></span>
+    </div>
+
+    <!-- Feedback / Bug Report Modal (Auto-Capture Studio Mesh Draco+Gzip & WebP Render -> R2) -->
+    <div id="feedback-modal" class="release-modal feedback-modal hidden" role="dialog" aria-modal="true" aria-labelledby="feedback-title">
+      <div class="release-card feedback-card">
+        <div class="release-head">
+          <span id="feedback-kicker" class="release-kicker">问题反馈 · FEEDBACK</span>
+          <button id="feedback-close" type="button" class="release-close" aria-label="关闭反馈弹窗">×</button>
+        </div>
+        <h2 id="feedback-title" class="release-title">提交问题反馈</h2>
+        <p id="feedback-subtitle" class="release-subtitle"></p>
+        <form id="feedback-form" class="feedback-form">
+          <div class="feedback-field">
+            <label for="feedback-category" class="feedback-label">
+              <span id="feedback-category-label">问题类型</span>
+            </label>
+            <select id="feedback-category" class="feedback-select"></select>
+          </div>
+          <div class="feedback-field">
+            <label for="feedback-message" class="feedback-label">
+              <span id="feedback-desc-label">问题描述</span>
+              <span id="feedback-desc-opt" class="feedback-optional">（可选）</span>
+            </label>
+            <textarea id="feedback-message" class="feedback-textarea" rows="3" maxlength="4000"></textarea>
+          </div>
+
+          <div class="feedback-consent-list">
+            <div id="feedback-consent-assets-box" class="feedback-consent-card">
+              <label class="feedback-consent-row">
+                <input id="chk-feedback-assets" type="checkbox" checked />
+                <span class="feedback-consent-copy">
+                  <span id="feedback-consent-assets-title" class="feedback-consent-title">同意上传当前原模型与 6 视图结果渲染图</span>
+                  <span id="feedback-consent-assets-sub" class="feedback-consent-sub"></span>
+                </span>
+              </label>
+            </div>
+
+            <div class="feedback-consent-card">
+              <label class="feedback-consent-row">
+                <input id="chk-feedback-device" type="checkbox" checked />
+                <span class="feedback-consent-copy">
+                  <span id="feedback-consent-device-title" class="feedback-consent-title">同意附带设备信息与运行日志</span>
+                  <span id="feedback-consent-device-sub" class="feedback-consent-sub"></span>
+                </span>
+              </label>
+            </div>
+          </div>
+
+          <div id="feedback-landing-note" class="feedback-diag hidden"></div>
+          <div id="feedback-status" class="feedback-status hidden"></div>
+          <div class="release-foot">
+            <button id="feedback-submit" type="submit" class="btn btn-accent release-cta">提交反馈</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Versioned Welcome / Release Notes Modal -->
+    <div id="release-modal" class="release-modal hidden" role="dialog" aria-modal="true" aria-labelledby="release-title">
+      <div class="release-card">
+        <div class="release-head">
+          <span id="release-kicker" class="release-kicker">AnyHair · v1.0.0</span>
+          <button id="release-close" type="button" class="release-close" aria-label="关闭弹窗">×</button>
+        </div>
+        <h2 id="release-title" class="release-title">欢迎使用 AnyHair WebGPU Studio</h2>
+        <p id="release-subtitle" class="release-subtitle"></p>
+        <ul id="release-list" class="release-list"></ul>
+        <div id="release-notice" class="release-notice"></div>
+        <div class="release-foot">
+          <button id="release-cta" type="button" class="btn btn-accent release-cta">开始体验</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

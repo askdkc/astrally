@@ -133,8 +133,9 @@ def convert(args):
     target = "both" if any(a["kind"] == "cards" for a in data["artifacts"]) else "groom"
     report = anyhair._check_outputs(source, target)
     _check(
-        report["anyhair"] == "1.4.1" and data["input_backend"] == "standalone",
-        "expected AnyHair 1.4.1 standalone groom",
+        report["anyhair"] in {"1.4.1", "1.4.3"}
+        and data["input_backend"] == "standalone",
+        "expected a supported standalone AnyHair groom (1.4.1 or 1.4.3)",
     )
     files = {item["kind"]: source / item["path"] for item in report["artifacts"]}
     guides, render = anyhair_abc.read(files["groom"])

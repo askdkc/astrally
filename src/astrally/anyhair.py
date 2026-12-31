@@ -1,4 +1,4 @@
-"""Convert a polygon hair shell with the optional standalone AnyHair CLI."""
+"""Convert a polygon hair shell with bundled or external AnyHair."""
 
 from __future__ import annotations
 
@@ -15,15 +15,19 @@ from astrally.movie.project import read_json, sha256
 GROOM = {"groom": "ue-abc", "scalp": "scalp-obj"}
 CARDS = {"cards": "glb"}
 TARGETS = {"groom": GROOM, "cards": CARDS, "both": GROOM | CARDS}
+BUNDLED_ROOT = Path(__file__).resolve().parents[2] / "tools" / "any-hair"
 
 
 def _cli() -> list[str]:
+    if (BUNDLED_ROOT / "anyhair" / "__main__.py").is_file():
+        return [sys.executable, "-m", "anyhair"]
     if find_spec("anyhair") is not None:
         return [sys.executable, "-I", "-m", "anyhair"]
     executable = shutil.which("anyhair")
     if not executable:
         raise ValueError(
-            "Install the AnyHair CLI and native core. See astrally docs prompts anyhair"
+            "Build the bundled AnyHair native core or install the standalone CLI. "
+            "See astrally docs prompts anyhair"
         )
     return [executable]
 
@@ -103,7 +107,12 @@ def convert(args: argparse.Namespace) -> dict:
     hashes = {k: sha256(v) for k, v in paths.items()}
     if not args.plan:
         out.mkdir(parents=True)
-    proc = subprocess.run(cmd, capture_output=True, text=True)
+    proc = subprocess.run(
+        cmd,
+        capture_output=True,
+        text=True,
+        cwd=BUNDLED_ROOT if cmd[:3] == [sys.executable, "-m", "anyhair"] else None,
+    )
     try:
         result = json.loads(proc.stdout)
     except ValueError as exc:
