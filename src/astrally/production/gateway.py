@@ -52,6 +52,8 @@ def requirements(plan, stages):
         if stage not in stages:
             raise ValueError("Unknown gateway view stage")
         result[stage]["view." + name] = view.minimum
+        if plan.studio and plan.studio.kind == "character" and not plan.studio.drafting:
+            result[stage]["panel." + name] = 1000000
     return result
 
 

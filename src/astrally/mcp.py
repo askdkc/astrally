@@ -1489,7 +1489,7 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
             structured_output=False,
         )
         async def astrally_gateway(project: str = ".") -> str:
-            """Resume one registered automatic AI job. No override of task, workers or views."""
+            """Resume a registered job. Character modeling runs up to seven measured revisions."""
             from astrally.production.automatic import produce
 
             if root in {Path("/"), Path.home().resolve()} or not gateway_required():
@@ -1497,7 +1497,7 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
             target = project_path(root, project)
             if not target.is_dir():
                 raise ValueError("An operator must prepare this job with astrally produce")
-            return compact(await asyncio.to_thread(produce, target, budget=1))
+            return compact(await asyncio.to_thread(produce, target))
 
     return server
 

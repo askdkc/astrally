@@ -115,6 +115,12 @@ def _difference(art, cg):
     return mask.point(lambda x: 255 if x else 0), count
 
 
+def half_overlay(art, cg):
+    layer = cg.copy()
+    layer.putalpha(cg.getchannel("A").point(lambda x: (x + 1) // 2))
+    return Image.alpha_composite(art, layer)
+
+
 def _compare(root: Path, panel: Panel, capture: Path, out: Path | None, *, device="auto") -> dict:
     art = _still(panel.image.resolve(root))
     digest = sha256(capture)
@@ -134,8 +140,7 @@ def _compare(root: Path, panel: Panel, capture: Path, out: Path | None, *, devic
     if out is not None:
         out.mkdir()
         mask.save(out / "difference.png")
-        cg.putalpha(cg.getchannel("A").point(lambda x: (x + 1) // 2))
-        Image.alpha_composite(art, cg).save(out / "overlay-50.png")
+        half_overlay(art, cg).save(out / "overlay-50.png")
     return {
         "similarity": score,
         "line_detail": detail,

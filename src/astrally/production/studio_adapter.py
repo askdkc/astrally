@@ -206,9 +206,12 @@ def _design(spec, role, folder, packet, inventory):
         kind=spec.kind, inventory=inventory, frames=spec.frames, fps=spec.fps, targets=spec.timeline
     )
     if spec.kind == "character":
+        from .studio_character import repair_feedback
+
         standard, details = character_standard.references(spec)
         data.update(
             standard=standard,
+            feedback=repair_feedback(packet, folder, images),
             guides=character_standard.handoff(),
             exercise=character_standard.PROBES,
         )
@@ -447,6 +450,15 @@ def diagnostics(folder):
     ]
 
 
+def comparisons(folder, views):
+    review = folder / "work/scene.blend.fit/review"
+    return [
+        (name + " " + kind, review / name / (kind + ".png"))
+        for name in views
+        for kind in ("overlay-50", "difference")
+    ]
+
+
 def _inspect(spec, folder, packet, task):
     work = folder / "work"
     report = read_json(work / "studio.json")
@@ -460,9 +472,18 @@ def _inspect(spec, folder, packet, task):
     }
     standard = None
     details = []
+    extra = {}
+    instructions = ""
     if spec.kind == "character":
         standard, details = character_standard.references(spec)
-        details += diagnostics(folder)
+        details += diagnostics(folder) + comparisons(folder, views)
+        panel = ai_team._object(dict(verdict=ai_team.VERDICT, observation=ai_team.TEXT))
+        fields["panels"] = ai_team._object(dict.fromkeys(views, panel))
+        instructions = (
+            " For every panel compare target, reopened CG, half overlay and difference mask. "
+            "Record a specific observation and verdict for each, even on failed revisions. "
+            "Identify the editable part responsible for each visible defect."
+        )
         fields["construction"] = ai_team.VERDICT
         if packet["stage"] != "sculpt":
             fields.update(dict.fromkeys(("smile", "wave", "run"), ai_team.VERDICT))
@@ -472,7 +493,8 @@ def _inspect(spec, folder, packet, task):
         "inspector",
         "Compare the reopened captures and the target artwork. Inspect the Blender recipe and "
         "audit for editability, brief compliance, silhouette, contacts and defects. For a cut "
-        "also check motion and timing. Require revision for visible defects or missing evidence.",
+        "also check motion and timing. Require revision for visible defects or missing evidence."
+        + instructions,
         dict(
             task=task,
             stage=packet["stage"],
@@ -510,6 +532,14 @@ def _inspect(spec, folder, packet, task):
             bool(audit["rigs"]) and all(v["pass"] is True for v in audit["rigs"].values())
         )
     if spec.kind == "character":
+        panels = answer["panels"]
+        if panels.keys() != views.keys():
+            raise ValueError("Missing or unexpected character panel observations")
+        extra["panels"] = panels
+        fit = read_json(work / "scene.blend.fit/review/fit.json")
+        for name, panel in panels.items():
+            exact = fit["panels"][name]["different_pixels"] == 0
+            scores["panel." + name] = 1000000 * int(exact and panel["verdict"] == "pass")
         scores["topology"] = 1000000 * int(report["comparison_fab"]["passed"])
         scores["construction"] = 1000000 * int(answer["construction"] == "pass")
         if packet["stage"] != "sculpt":
@@ -533,6 +563,7 @@ def _inspect(spec, folder, packet, task):
             measurements=scores,
             diagnosis=answer["diagnosis"],
             technical_limit=answer["technical_limit"],
+            **extra,
         )
     )
 

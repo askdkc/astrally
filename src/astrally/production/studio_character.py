@@ -217,3 +217,162 @@ def _fit(spec, scene, frames, state, lock, dest):
     )
     write_once(dest / "character.json", result)
     return result
+
+
+PANEL_LAW = """
+(defun panel-score ((pixels i64) (visual i64)) i64
+  (if (and (= pixels 0) (= visual 1)) 1000000 0))
+(defthm reject-unfinished-panel ((pixels i64) (visual i64))
+  (requires (or (not (= pixels 0)) (not (= visual 1))))
+  (= (panel-score pixels visual) 0))
+"""
+
+
+def _panel_difference(folder, name, view, capture, panel):
+    from PIL import Image
+
+    from .gates import local
+    from .overlay import _still
+
+    review = folder / "work/scene.blend.fit"
+    reference = local(folder.parent / "board/work", view.reference)
+    reopened = local(folder / "captures", name)
+    if (
+        sha256(reference) != capture["reference"]
+        or sha256(reopened) != capture["capture"]
+        or sha256(local(review, name + ".png")) != capture["capture"]
+        or panel["capture_sha256"] != capture["capture"]
+    ):
+        raise ValueError(f"{name}: character fit and reopened capture differ")
+    art, cg = _still(reference), _still(reopened)
+    mask, count = fit._difference(art, cg)
+    bounds = list(mask.getbbox()) if count else None
+    if count != panel["different_pixels"] or bounds != panel["bounds"]:
+        raise ValueError(f"{name}: stale character difference")
+    for file, expected in (("difference.png", mask), ("overlay-50.png", fit.half_overlay(art, cg))):
+        with Image.open(local(review / "review" / name, file), formats=("PNG",)) as actual:
+            if (
+                actual.size != expected.size
+                or actual.mode != expected.mode
+                or actual.tobytes() != expected.tobytes()
+            ):
+                raise ValueError(f"{name}: changed {file}")
+    return dict(different_pixels=count, bounds=bounds)
+
+
+def prove_panels(plan, folder, captures, inspection):
+    """Rebuild the panel facts from the registered captures, including on history replay."""
+    from astrally.direct.event_proof import conjunction
+    from astrally.scripts.cel_law import verify_program
+
+    from .gates import local
+
+    work = folder / "work"
+    report = read_json(local(work, "scene.blend.fit/review/fit.json"))
+    studio = read_json(local(work, "studio.json"))
+    lock = read_json(plan.studio.artwork.check())
+    names = plan.studio.timeline.keys()
+    if (
+        not names
+        or not inspection.panels
+        or inspection.panels.keys() != names
+        or captures.keys() != names
+        or report["panels"].keys() != names
+        or plan.views.keys() != names
+    ):
+        raise ValueError("Incomplete character panel coverage")
+    if (
+        report["board_sha256"] != lock["digest"]
+        or report["source_sha256"] != sha256(local(work, "scene.blend"))
+        or report["source_sha256"] != studio["scene_sha256"]
+        or fingerprint(report) != studio["character"]["fit_sha256"]
+    ):
+        raise ValueError("Stale character fit evidence")
+    required = ["initial_fit"]
+    if lock["board"].get("quality"):
+        required.append("quality")
+    if lock["board"].get("character_style") not in ("photoreal", "non-humanoid"):
+        required.append("face_edges")
+    scores = inspection.measurements
+    panels = {}
+    claims = []
+    exact = []
+    for name in sorted(names):
+        view = plan.views[name]
+        if captures[name]["reference"] != plan.references[view.reference]:
+            raise ValueError(f"{name}: changed character target")
+        panel = _panel_difference(folder, name, view, captures[name], report["panels"][name])
+        panels[name] = panel
+        count = panel["different_pixels"]
+        visual = int(inspection.panels[name].verdict == "pass")
+        score = scores["panel." + name]
+        claims.append(f"(= (panel-score {count} {visual}) {score})")
+        exact.append(f"(= {count} 0)")
+    gates = [f"(= {int(report[k]['passed'] is True)} 1)" for k in required]
+    claims.append(f"(= {int(report['exact'] is True)} (if {conjunction(exact)} 1 0))")
+    claims.append(f"(= {scores['character_fit']} (if {conjunction(exact + gates)} 1000000 0))")
+    proof = verify_program(
+        PANEL_LAW
+        + f"""
+(defthm measured-character ((n i64)) (requires (= n {len(names)}))
+  (and (> n 0) (= n {len(panels)}) (= n {len(inspection.panels)}) {conjunction(claims)}))
+""",
+        2,
+        subject="reopened character panels",
+    )
+    failed = [name for name in panels if scores["panel." + name] != 1000000]
+    return dict(panels=panels, failed=failed, lispect=proof)
+
+
+def copy_comparison(root, trial, previous):
+    """Only diagnostic pixels cross into the repair session. Never supply a rejected base."""
+    from .gates import local
+
+    folder = root / previous["id"]
+    for name, capture in previous["captures"].items():
+        target = trial / "comparison" / name
+        target.mkdir(parents=True)
+        paths = {"reopened": ("captures/" + name, capture["capture"])}
+        for kind in ("overlay-50", "difference"):
+            key = f"scene.blend.fit/review/{name}/{kind}.png"
+            paths[kind] = ("work/" + key, previous["files"][key])
+        for label, (path, pin) in paths.items():
+            out = target / (label + ".png")
+            shutil.copyfile(local(folder, path), out)
+            if sha256(out) != pin:
+                raise ValueError(f"{name}: changed repair comparison")
+
+
+def repair_feedback(packet, folder, images):
+    feedback = {
+        key: packet[key]
+        for key in ("strategy", "issues", "diagnosis", "findings", "repair", "regressions")
+        if key in packet
+    }
+    if "repair" in feedback:
+        for name in packet["views"]:
+            for kind in ("reopened", "overlay-50", "difference"):
+                image = folder / "comparison" / name / (kind + ".png")
+                images.append((f"Previous trial for diagnosis only: {name} {kind}", image))
+    return feedback
+
+
+def required_images(worker, folder, packet):
+    """Derive coverage separately from the adapter that assembles the Codex command."""
+    stage = packet.get("stage") or packet["payload"]["kind"]
+    if worker.spec.kind != "character" or stage == "quality_board":
+        return None
+    expected = set()
+    for name in worker.spec.timeline:
+        view = packet["views"][name]
+        ref = view if worker.role == "reviewer" else view["reference"]
+        expected.add(folder / "references" / ref)
+        if worker.role in ("inspector", "reviewer"):
+            expected.add(folder / "captures" / name)
+            review = folder / "work/scene.blend.fit/review" / name
+            expected.update([review / "difference.png", review / "overlay-50.png"])
+        elif worker.role == "maker" and "repair" in packet:
+            comparison = folder / "comparison" / name
+            for kind in ("reopened", "difference", "overlay-50"):
+                expected.add(comparison / (kind + ".png"))
+    return expected

@@ -95,11 +95,17 @@ class Plan(Record):
         return self
 
 
+class PanelReview(Record):
+    verdict: Literal["pass", "revise"]
+    observation: Text
+
+
 class Inspection(Record):
     evidence: Sha
     measurements: dict[Text, Score]
     diagnosis: Text
     technical_limit: bool = False
+    panels: dict[Name, PanelReview] | None = None
 
 
 def catalog():
@@ -593,7 +599,7 @@ def copy_references(inputs, folder, refs):
         raise ValueError("Changed copied references")
 
 
-def build(root, inputs, plan, programs, header, packet, check, *, isolated):
+def build(root, inputs, plan, programs, header, packet, check, *, isolated, previous=None):
     """Checkpoint the immutable candidate before inspection. A crash retries only open work."""
     pending = root / "pending"
     if not pending.exists():
@@ -624,6 +630,17 @@ def build(root, inputs, plan, programs, header, packet, check, *, isolated):
                 if review.rejected:
                     review.require_inputs(base, files(base))
                 shutil.copytree(base, trial / "base")
+            if "repair_from" in header:
+                from .studio_character import copy_comparison
+
+                if role != "maker" or previous["id"] != header["repair_from"]:
+                    raise ValueError("Changed character repair source")
+                copy_comparison(root, trial, previous)
+                packet["repair"] = dict(
+                    revision=previous["id"],
+                    differences=previous["character_check"]["panels"],
+                    observations=previous["inspection"]["panels"],
+                )
             if isolated:
                 ai_team.worker_run(programs[role], trial, packet, writable=True)
             else:
@@ -709,6 +726,10 @@ def inspect_revision(plan, references, inspector, folder, row, thresholds, check
         raise ValueError("Stale or incomplete inspection, or gateway score override")
     for key, capture in row.get("captures", {}).items():
         measured.measurements["view." + key] = capture["score"]
+    if plan.studio and plan.studio.kind == "character":
+        from .studio_character import prove_panels
+
+        row["character_check"] = prove_panels(plan, folder, row["captures"], measured)
     return measured
 
 
@@ -749,6 +770,10 @@ def validate_row(plan, folder, row, header, thresholds):
             expected.append("reviewer")
         if row["execution"]["calls"] != calls:
             raise ValueError("Changed live sessions")
+        if plan.studio.kind == "character" and any(
+            call.get("panel_inputs", {}).get("status") != "proved" for call in calls
+        ):
+            raise ValueError("Missing Lispect character session coverage")
         live_sessions.verify(
             plan,
             row["execution"],
@@ -764,6 +789,11 @@ def validate_row(plan, folder, row, header, thresholds):
             measured.measurements["view." + k] != v["score"] for k, v in captures.items()
         ):
             raise ValueError("Changed gateway comparison")
+        if plan.studio and plan.studio.kind == "character":
+            from .studio_character import prove_panels
+
+            if prove_panels(plan, folder, captures, measured) != row.get("character_check"):
+                raise ValueError("Changed character inspection proof")
     if row["review"] is not None:
         authenticate_review(plan, challenge(plan, row), row["review"])
     elif not measured.technical_limit and all(
@@ -864,6 +894,14 @@ def drive(
             base=state["accepted_base"],
             dispatch=grant(state, binding["workflows"], inventory),
         )
+        if (
+            plan.studio
+            and plan.studio.kind == "character"
+            and history
+            and history[-1]["stage"] == stage
+            and state["next"] != "independent_redesign"
+        ):
+            header["repair_from"] = history[-1]["id"]
         if baseline:
             header["quality_board"] = fingerprint(baseline)
             if plan.studio and plan.studio.kind in ("film", "character"):
@@ -923,6 +961,8 @@ def drive(
                     diagnosis=history[-1]["inspection"]["diagnosis"] if history else None,
                     findings=history[-1]["review"] if history else None,
                 )
+                if "repair_from" in header:
+                    packet["regressions"] = state["lost"]
             if plan.studio and plan.studio.scratch:
                 packet["reconstruction"] = read_json(local(root, "character-preflight.json"))[
                     "reconstruction"
@@ -937,7 +977,15 @@ def drive(
                 packet["blender_model"] = local(inputs / "portrait", source["file"])
                 packet["blender_edits"] = portrait_edits
             pending, pins = build(
-                root, inputs, plan, programs, header, packet, check, isolated="sandbox" in binding
+                root,
+                inputs,
+                plan,
+                programs,
+                header,
+                packet,
+                check,
+                isolated="sandbox" in binding,
+                previous=history[-1] if history else None,
             )
             digest = fingerprint(pins)
             row = dict(**header, files=pins, digest=digest, review=None)
@@ -949,7 +997,7 @@ def drive(
             measured = inspect_revision(
                 plan, references, programs["inspector"], pending, row, thresholds, check
             )
-            row["inspection"] = measured.model_dump()
+            row["inspection"] = measured.model_dump(exclude_none=True)
             if not measured.technical_limit and all(
                 measured.measurements[k] >= v for k, v in thresholds.items()
             ):

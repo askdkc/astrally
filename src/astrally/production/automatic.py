@@ -29,6 +29,8 @@ from . import (
 )
 from .board import write_once
 
+DEFAULT_REVISIONS = 7
+
 
 def _new(
     project,
@@ -131,7 +133,7 @@ def produce(
     task=None,
     sources=None,
     views=None,
-    budget=1,
+    budget=None,
     prepare_only=False,
     blender=None,
     guides=(),
@@ -154,7 +156,7 @@ def produce(
         raise ValueError("Pin earrings at registration")
     if white_background and not blender:
         raise ValueError("Choose white background at portrait registration")
-    if type(budget) is not int or budget < 1:
+    if budget is not None and (type(budget) is not int or budget < 1):
         raise ValueError("Expected a positive trial budget")
     if project.is_symlink():
         raise ValueError("Linked AI project")
@@ -257,6 +259,9 @@ def produce(
         raise ValueError("Edits require registered portrait")
     if plan.blender:
         budget = 1
+    elif budget is None:
+        # One character cycle includes the baseline, three repairs and three alternatives.
+        budget = DEFAULT_REVISIONS if plan.studio and plan.studio.kind == "character" else 1
     result = supervision.run(
         path,
         job.pin,
@@ -383,5 +388,7 @@ def register(commands):
         action="store_true",
         help="Register the task for the gateway MCP without starting AI sessions",
     )
-    parser.add_argument("--budget", type=int, default=7, help="Maximum new revisions (default 7)")
+    parser.add_argument(
+        "--budget", type=int, default=DEFAULT_REVISIONS, help="Maximum new revisions (default 7)"
+    )
     parser.set_defaults(func=command)

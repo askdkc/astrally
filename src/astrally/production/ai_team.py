@@ -133,6 +133,7 @@ def ask(role, instruction, data, images, schema, *, illustration=None):
         if live_sessions.active():
             args.append("--json")
         labels = []
+        sources = []
         for i, (label, path) in enumerate(images):
             retired.check(sha256(path))
             # Send registered pixels only, without metadata or local paths.
@@ -163,6 +164,7 @@ def ask(role, instruction, data, images, schema, *, illustration=None):
                     ]
                 labels.append(stats)
             args.extend(["--image", str(image)])
+            sources.append(path)
         prompt = (
             f"You are the Astrally {role}. "
             + ("No tools. " if illustration is None else "Use only image_generation once. ")
@@ -194,6 +196,7 @@ def ask(role, instruction, data, images, schema, *, illustration=None):
                 prompt,
                 [sha256(folder / f"{i}.png") for i in range(len(images))],
                 answer,
+                sources=sources,
             )
         if illustration is not None:
             # Ignore any filename in the agent response. Restrict reads to its fresh session.
@@ -368,6 +371,7 @@ def _review(folder, request, task, public, *, studio=None, track=None, character
         images += details
         if not board:
             images += studio_adapter.diagnostics(folder)
+            images += studio_adapter.comparisons(folder, request["views"])
     checks = payload["checks"]
     answer = ask(
         "reviewer",

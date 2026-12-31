@@ -40,7 +40,10 @@ an existing plan. Repeat `--reference VIEW=FILE` for an artboard. Without a supp
 example use one or more `--view VIEW` arguments (default `main`). Omit the task and
 input flags on resume. `--prepare-only` registers the plan without contacting the
 generation model. Use `astrally_gateway({"project":"tile-r01"})` from the parent
-workspace, or pass `{}` inside the registered project, to run one revision.
+workspace, or pass `{}` inside the registered project. For character modeling
+one call runs up to seven measured revisions, the same default as the CLI.
+Other MCP jobs run one revision. A budget limit leaves open work pending.
+Director decisions still stop the loop.
 MCP cannot create registrations, choose adapters, change the brief or lower thresholds.
 
 The host calls fresh, ephemeral Codex sessions for design, production, technical
@@ -124,6 +127,16 @@ astrally produce film-r01 --engine film --task "$BRIEF" --scene shot.blend \
   with up to four influences, and checks both directions of each joint and
   neutral restoration. Missing independent masks or observations block
   advancement. Never substitute retired samples, even in diagnostic work.
+  Every modeling trial records an inspector verdict and observation per panel.
+  The host checks which target, reopened image, overlay and difference mask
+  went into inspection and independent review. It recomputes the masks and
+  overlays on replay. Lispect verifies each `panel.*` score against exact RGBA
+  differences and the inspector verdict. A single changed pixel or a request
+  for revision fails that panel. A proof can verify a rejection. Inspect
+  `character_check.failed` and `inspection.panels` in each revision's
+  `result.json`. The next maker gets the previous trial's comparison images,
+  residual bounds and findings for diagnosis. Independent redesign receives
+  none of that history. Only a stage winner can become the next stage's base.
 * **Film** requires an integer frame rate, frame count and targets on frames
   1 and N. Use `first`, `last` and optionally `f60` for frame 60. Without
   supplied images the designer proposes those targets. With an original,

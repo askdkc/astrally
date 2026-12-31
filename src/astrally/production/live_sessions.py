@@ -8,6 +8,7 @@ from uuid import UUID
 from astrally.movie.project import fingerprint
 
 _ACTIVE = ContextVar("studio_live_calls", default=None)
+_REQUIRED_IMAGES = ContextVar("studio_required_images", default=None)
 
 
 def required(plan):
@@ -23,7 +24,7 @@ def current_thread():
     return _ACTIVE.get()[-1]["thread"]
 
 
-def completed(role, stream, prompt, images, answer):
+def completed(role, stream, prompt, images, answer, *, sources=()):
     events = [json.loads(line) for line in stream.splitlines() if line.strip()]
     starts = [e for e in events if e["type"] == "thread.started"]
     turns = [e for e in events if e["type"] == "turn.completed"]
@@ -44,6 +45,15 @@ def completed(role, stream, prompt, images, answer):
     usage = turns[0]["usage"]
     if not all(type(usage[k]) is int and usage[k] > 0 for k in ("input_tokens", "output_tokens")):
         raise ValueError("Missing Codex usage")
+    coverage = {}
+    required = _REQUIRED_IMAGES.get()
+    if required is not None:
+        from .studio_job import prove
+
+        if len(images) != len(sources):
+            raise ValueError("Missing session image sources")
+        observed = required.intersection(sources)
+        coverage["panel_inputs"] = prove(len(required), len(observed), len(required - observed))
     _ACTIVE.get().append(
         dict(
             role=role,
@@ -52,6 +62,7 @@ def completed(role, stream, prompt, images, answer):
             answer_sha256=fingerprint(answer),
             images=len(images),
             tokens=usage["output_tokens"],
+            **coverage,
         )
     )
 
@@ -67,8 +78,14 @@ def collect():
 
 
 def invoke(worker, folder, packet, writable):
-    with collect() as calls:
-        result = worker.run(folder, packet, writable)
+    from .studio_character import required_images
+
+    token = _REQUIRED_IMAGES.set(required_images(worker, folder, packet))
+    try:
+        with collect() as calls:
+            result = worker.run(folder, packet, writable)
+    finally:
+        _REQUIRED_IMAGES.reset(token)
     if not calls or any(c["role"] != worker.role for c in calls):
         raise ValueError("Live Codex execution required for " + worker.role)
     packet["_sessions"] = calls

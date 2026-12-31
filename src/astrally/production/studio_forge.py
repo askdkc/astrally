@@ -267,6 +267,7 @@ def build(spec, role, folder, packet, dims):
     images = [(name, folder / "references" / v["reference"]) for name, v in packet["views"].items()]
     standard, details = character_standard.references(spec)
     images.extend(details)
+    feedback = studio_character.repair_feedback(packet, folder, images)
     if packet["stage"] == "sculpt":
         actors = geometry(spec, packet, dims)
         summary = {}
@@ -277,7 +278,7 @@ def build(spec, role, folder, packet, dims):
                 vertices=len(vertices),
                 views=list(actor["views"]),
             )
-        design = propose(role, packet["task"], images, summary, packet.get("diagnosis"), standard)
+        design = propose(role, packet["task"], images, summary, feedback, standard)
         if studio_job.character_board(spec.artwork.check()).board.character_style not in (
             "photoreal",
             "non-humanoid",
@@ -311,6 +312,7 @@ def build(spec, role, folder, packet, dims):
             dict(
                 task=packet["task"],
                 design=recipe["design"],
+                feedback=feedback,
                 standard=standard,
                 guides=character_standard.handoff(),
             ),
