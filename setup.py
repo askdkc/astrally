@@ -55,6 +55,7 @@ GUIDES = [
     "MuseVideo",
     "Music",
     "NativeShot",
+    "OriginalCharacter",
     "OutputReview",
     "PhotorealWalkthrough",
     "PartMotion",

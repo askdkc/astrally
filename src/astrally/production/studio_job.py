@@ -303,6 +303,8 @@ def sources(spec):
         paths.extend(
             production_root() / "examples/fab-assets" / name for name in character_standard.CATALOG
         )
+    if spec.automatic_design:
+        paths.append(Path(__file__).with_name("portrait_layout.py"))
     if spec.layered_mouth:
         paths.append(Path(__file__).with_name("mouth_layer.py"))
     if spec.scratch:

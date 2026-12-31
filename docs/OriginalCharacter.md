@@ -63,3 +63,11 @@ corner shadows and a narrower pressure line. See the shadow and highlight
 steps in [Domestika's lip painting tutorial](https://www.domestika.org/en/blog/13473-free-tutorial-how-to-paint-realistic-lips)
 and [MediBang's highlight example](https://medibangpaint.com/en/use/2021/08/how-to-paint-lips/).
 Keep the neutral seam limits even when the pigment edges curve.
+
+For new drawings the designer marks crown, chin and shoulder guides on
+each draft independently, following the [turnaround alignment example](https://bake3d.ai/guides/character-turnaround-sheet).
+The original layers and measurements remain in `layout/` and
+`draft-landmarks.json`. Only the available neck allowance may be trimmed.
+Inspect hair continuity, collar edges and skin at the join in both angles.
+Reject any visible seam. The final drawings still need independent
+measurements and the original Lispect portrait proof.

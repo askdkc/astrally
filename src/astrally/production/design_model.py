@@ -38,6 +38,8 @@ class Style(Record):
     dark_bottom: bool
     puff: bool
     frogs: bool
+    buttons: int = Field(ge=0, le=18)
+    neck_jewel: bool
     belt: bool
     overskirt: bool
     observations: Text
@@ -113,7 +115,9 @@ def recipe(plan, images, prior):
             "elevation. Choose open for a bare forehead, swept for fine wispy bangs and straight "
             "for a full fringe. Choose values to match the art. long means the jacket or "
             "skirt falls past the knee. frogs means looped cord closures, overskirt means a red "
-            "outer coat over a pleated skirt. Infer hidden surfaces. Correct each prior "
+            "outer coat over a pleated skirt. Count visible round centre front coat buttons, "
+            "excluding the collar, cuffs and frog closures. neck_jewel indicates collar hardware. "
+            "Infer hidden surfaces. Correct each prior "
             "finding and preserve successful aspects. Supply the recipe encoded as JSON text.",
             dict(task=plan.task, schema=Style.model_json_schema(), last_review=prior),
             images,

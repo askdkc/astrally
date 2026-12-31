@@ -279,8 +279,9 @@ def _jacket(tailor, style, cloth, edge, metal, leather, dark):
             tailor.stud(f"Clasp {i + 1:02d}", center, [7, 4.2, 7], metal)
             tailor.stud(f"Enamel {i + 1:02d}", center + [0, -3, 0], [4.2, 2.6, 4.2], dark)
         anchor = _trace(collar, 0)[1] + [0, -2, 4]
-        tailor.stud("Collar | medallion", anchor, [12, 5, 12], metal)
-        tailor.stud("Collar | cabochon", anchor + [0, -3.5, 0], [9, 4.5, 9], dark)
+        if style["neck_jewel"]:
+            tailor.stud("Collar | medallion", anchor, [12, 5, 12], metal)
+            tailor.stud("Collar | cabochon", anchor + [0, -3.5, 0], [9, 4.5, 9], dark)
     else:
         # A concealed, faced placket with a rolled edge on either side.
         front = line[line[:, 2] < 1350]
@@ -293,14 +294,19 @@ def _jacket(tailor, style, cloth, edge, metal, leather, dark):
             tailor.trim("Jacket | cord", panel[:, index], 1.25, edge)
             tailor.trim("Collar | pair", _trace(collar, side * 0.082), 1.25, edge)
         anchor = _trace(collar, 0)[1] + [0, -1, 6]
-        tailor.stud("Collar | bezel", anchor, [8, 4, 8], metal)
-        tailor.stud("Collar | cabochon", anchor + [0, -2.5, 0], [6, 3.5, 6], dark)
+        if style["neck_jewel"]:
+            tailor.stud("Collar | bezel", anchor, [8, 4, 8], metal)
+            tailor.stud("Collar | cabochon", anchor + [0, -2.5, 0], [6, 3.5, 6], dark)
+        for i, height in enumerate(np.linspace(1336, 885, style["buttons"])):
+            q = line[np.argmin(abs(z[:, 0] - height))] + [0, -3.7, 0]
+            tailor.stud(f"Placket | button {i + 1:02d}", q, [8.4, 4.6, 8.4], metal)
     if style.get("frogs"):
         for i, height in enumerate([1291, 1209, 1127, 1045, 963, 881]):
             q = line[np.argmin(abs(z[:, 0] - height))].copy()
             q[1] -= 4
             _frog(tailor, q, 18, dark, f"Frog {i}")
-    _frog(tailor, anchor + [0, -3, 0], 24, metal, "Collar knot")
+    if style["neck_jewel"]:
+        _frog(tailor, anchor + [0, -3, 0], 24, metal, "Collar knot")
     if not style.get("belt", True):
         return
     waist = np.array([987, 989, 1005, 1021, 1023])[:, None]

@@ -14,6 +14,7 @@ from . import (
     gateway,
     live_sessions,
     mouth_layer,
+    portrait_layout,
     studio_character,
 )
 from .board import write_once
@@ -43,6 +44,14 @@ def _illustrate(plan, prompt, data, guides, target):
     if layered:
         path = target.parent / "layers" / target.stem / "base.png"
         path.parent.mkdir(parents=True)
+    if getattr(plan.studio, "automatic_design", False):
+        prompt += (
+            "Compose a precise orthographic fashion drawing with a level chin, plain flat "
+            "backdrop, an unobstructed neck and a clean horizontal tailoring allowance for "
+            "the stand collar. Keep loose hair away from the collar join. Hair and shoulders "
+            "must be inside the canvas at both angles. Keep the pose, head size, elevation, "
+            "chest, shoulder line, fasteners and accessories consistent in every view. "
+        )
     ai_team.ask(
         "designer",
         prompt + (mouth_layer.INSTRUCTION if layered else NEUTRAL),
@@ -165,6 +174,7 @@ def _draw(plan, inputs, work, *, attempt=0):
                 if failure:
                     raise failure
         images = {k: images[k] for k in DETAILS + PAIRS}
+        portrait_layout.compose(work, images)
     else:
         if not refs:
             for name in PAIRS:
@@ -218,6 +228,16 @@ def _judge(plan, work, images, refs):
             " Inspect the full originals and enlarged pixel crops of the same drawings. "
             "The crops are only for local inspection. Report visible defects or unreadable views."
         )
+    if getattr(getattr(plan, "studio", None), "automatic_design", False):
+        data["drawing_layers"] = read_json(local(work, "layout.json"))
+        compare += (
+            " Inspect the head/neck to garment join carefully. Reject visible discontinuities. "
+            "Verify the drawing layer placements against the actual composed panels. "
+            "Locate the middle of the neck base at the shoulder line, not the collar top. "
+            "Report your own native landmarks and correct any misleading guides."
+        )
+    director_data = data.copy()
+    data.pop("drawing_layers", None)
     verdict = ai_team.ask(
         "art_director",
         "Compare two anonymous front and three-quarter pairs. Reject both for generic design, "
@@ -236,7 +256,7 @@ def _judge(plan, work, images, refs):
             else ""
         ),
         dict(
-            **data,
+            **director_data,
             portrait_schema=NeutralPortrait.model_json_schema(),
             measured_native_contact_points=registration,
         ),
@@ -365,16 +385,19 @@ def _verify_proposal(dest, plan, binding, review, prior, seen):
             plan,
             receipt["sessions"],
             fingerprint([binding, prior, pins, False]),
-            ["designer"] * len(originals),
+            ["designer"] * (len(originals) + int("draft-landmarks.json" in pins)),
         )
         gateway.validate_artwork(work, originals, seen=seen)
         return fingerprint(receipt)
-    roles = ["designer"] * (len(names) - len(supplied)) + ["art_director"]
+    layout = getattr(plan.studio, "automatic_design", False)
+    roles = ["designer"] * (len(names) - len(supplied) + int(layout)) + ["art_director"]
     if "qa.json" in pins:
         roles.append("reviewer")
     live_sessions.verify(
         plan, receipt["sessions"], fingerprint([binding, prior, pins, accepted]), roles
     )
+    if layout:
+        portrait_layout.verify(work, names)
     if getattr(plan.studio, "layered_mouth", False):
         if mouth_layer.verify(work, names) != read_json(local(work, "mouth-proof.json")):
             raise ValueError("Changed layered mouth proof")

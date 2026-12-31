@@ -201,7 +201,19 @@ def test_parallel_draws_only_consume_finished_inputs(tmp_path, monkeypatch):
     monkeypatch.setattr(character_standard, "profiles", lambda: {})
     monkeypatch.setattr(character_standard, "handoff", lambda: {})
 
-    def draw(role, prompt, data, guides, schema, *, illustration):
+    def draw(role, prompt, data, guides, schema, *, illustration=None):
+        if illustration is None:
+            complete_session(role, {"layout": True}, [p for _, p in guides])
+            return {
+                key: dict(
+                    top_y=15,
+                    chin_y=340 if "portrait" in key else 108,
+                    neck_base_y=(402 if "portrait" in key else 129)
+                    + (3 if "quarter" in key else 0),
+                    join_y=360 if "portrait" in key else 117,
+                )
+                for key in data["panels"]
+            }
         key = illustration.parent.name
         index = order.index(key)
         sources = [p for _, p in guides]
@@ -221,5 +233,30 @@ def test_parallel_draws_only_consume_finished_inputs(tmp_path, monkeypatch):
     with live_sessions.collect() as calls:
         images, refs = studio_master._draw(plan, tmp_path, tmp_path)
     assert not refs and len(images) == 8
-    live_sessions.check(calls, ["designer"] * 8)
-    assert [call["images"] for call in calls] == [0, 1, 1, 1, 2, 2, 2, 3]
+    live_sessions.check(calls, ["designer"] * 9)
+    assert [call["images"] for call in calls] == [0, 1, 1, 1, 2, 2, 2, 3, 8]
+    from astrally.production import portrait_layout
+
+    portrait_layout.verify(tmp_path, images)
+    result = json.loads((tmp_path / "layout.json").read_text())
+    assert result["a_three_quarter"]["overlap"] == 3
+    assert result["a_front"]["overlap"] == 0
+    assert Image.open(images["a_three_quarter"]).size == (400, 597)
+    path = tmp_path / "layout/a_front/head.png"
+    Image.new("RGB", (400, 117)).save(path)
+    with pytest.raises(ValueError, match="Changed drawing layer"):
+        portrait_layout.verify(tmp_path, images)
+
+
+def test_neck_placement_requires_real_allowance():
+    from astrally.production import portrait_layout
+
+    rows = {
+        "front": dict(top_y=10, chin_y=210, neck_base_y=254, join_y=227),
+        "angle": dict(top_y=12, chin_y=212, neck_base_y=306, join_y=230),
+    }
+    with pytest.raises(ValueError, match="allowances"):
+        portrait_layout._placement(rows, rows.keys())
+    rows["angle"]["join_y"] = 200
+    with pytest.raises(ValueError, match="landmarks"):
+        portrait_layout._placement(rows, rows.keys())
