@@ -309,3 +309,107 @@ def test_neck_layer_transition_preserves_jaw_and_closure():
     assert np.array_equal(rgb[1004:], img[1032:])
     assert np.max(np.abs(np.diff(rgb[905:999, :, 0].astype(int), axis=0))) <= 3
     assert upper.mode == "RGBA" and lower.mode == "RGB"
+
+
+@pytest.mark.parametrize(("middle", "yaw"), [(22, 35), (38, -35), (30, None)])
+def test_camera_follows_measured_face_direction(tmp_path, middle, yaw):
+    from test_character_art import add_test_reviews
+    from test_turnaround import _design
+
+    master, _, _ = add_test_reviews(tmp_path, _design(tmp_path))
+    points = dict(
+        top_y=4,
+        chin_y=34,
+        neck_base_y=41,
+        face_x=[14, 46],
+        shoulder_x=[6, 54],
+        mouth=[[24, 27], [30, 27], [36, 27]],
+    )
+    oblique = dict(points, mouth=[[middle - 5, 27], [middle, 27], [middle + 5, 27]])
+    master["portrait"] = dict(oblique="front_left", front=points, three_quarter=oblique)
+    (tmp_path / "master.json").write_text(json.dumps(master))
+    targets = [
+        ("master " + key, tmp_path / master["candidates"][master["selected"]][key]["file"])
+        for key in ("front", "three_quarter")
+    ]
+    if yaw is None:
+        with pytest.raises(ValueError, match="Ambiguous"):
+            design_model.comparison_views(tmp_path, targets)
+    else:
+        result = design_model.comparison_views(tmp_path, targets)
+        assert result["master front"]["yaw"] == 0
+        assert result["master three_quarter"]["yaw"] == yaw
+
+
+def test_independent_construction_uses_only_approved_art_and_task(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from PIL import Image
+    from test_character_art import add_test_reviews
+    from test_turnaround import _design
+
+    data, _, _ = add_test_reviews(tmp_path, _design(tmp_path))
+    points = dict(
+        top_y=4,
+        chin_y=17,
+        neck_base_y=19,
+        face_x=[14, 46],
+        shoulder_x=[6, 54],
+        mouth=[[23, 14], [30, 14], [37, 14]],
+    )
+    data["portrait"] = dict(oblique="front_left", front=points, three_quarter=points)
+    inputs = []
+    for key in ("master", "detail-master"):
+        (tmp_path / (key + ".json")).write_text(json.dumps(data))
+        for angle in ("front", "three_quarter"):
+            name = key + " " + angle
+            path = tmp_path / (name + ".png")
+            Image.new("RGB", (60, 90)).save(path)
+            inputs.append((name, path))
+    response = dict(
+        sole_y=84,
+        hem=22,
+        waist=12,
+        part_x=35,
+        local="detail",
+        rebuild="proportions",
+        alternative="shell",
+        preservation="check each camera",
+        brief="independent",
+    )
+
+    def ask(role, instruction, payload, images, schema):
+        assert role == "designer"
+        assert payload == {"task": TASK}
+        assert images == inputs
+        return response
+
+    monkeypatch.setattr(ai_team, "ask", ask)
+
+    def run():
+        return design_model.reconstruction(SimpleNamespace(task=TASK), inputs, tmp_path)
+
+    assert run()["head"] == pytest.approx(13 / 80)
+    assert run()["part"] == pytest.approx(5 / 32)
+    for key, bad in (
+        ("waist", 0),
+        ("hem", 71),
+        ("sole_y", 90),
+        ("part_x", 51),
+        ("alternative", " "),
+    ):
+        old = response[key]
+        response[key] = bad
+        with pytest.raises(ValueError, match="independent"):
+            run()
+        response[key] = old
+
+
+def test_exhausted_design_needs_new_geometry_source():
+    pins = design_model._sources()
+    assert not design_model._new_geometry(pins, dict(pins))
+    assert not design_model._new_geometry(pins, {**pins, "production/design_model.py": "f" * 64})
+    for part in ("face", "hair", "blender", "costume"):
+        name = "production/_design_" + part + ".py"
+        assert name in pins
+        assert design_model._new_geometry(pins, {**pins, name: "f" * 64})

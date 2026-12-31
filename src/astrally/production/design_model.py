@@ -68,7 +68,14 @@ def comparison_views(work, targets):
             w, h = im.size
         pair = art.Master.model_validate(read_json(local(work, scope + ".json")))
         marks = getattr(pair.portrait, angle)
-        yaw = 0 if angle == "front" else (35 if pair.portrait.oblique == "front_right" else -35)
+        # In the artwork "left" may refer to the face rather than the camera.
+        # A camera at positive X projects the nose towards image left.
+        yaw = 0
+        if angle != "front":
+            shift = marks.mouth[1][0] - sum(marks.face_x) / 2
+            if abs(shift) < 1:
+                raise ValueError("Ambiguous oblique landmark direction")
+            yaw = 35 if shift < 0 else -35
         is_head = scope == "detail-master"
         # Native camera registration is computed once from the artwork, never
         # moved to improve the score of a particular render.
@@ -263,6 +270,72 @@ def _review(plan, targets, images):
         )
 
 
+def reconstruction(plan, targets, work):
+    """Commission a source-only redesign in an independent ephemeral session."""
+    with live_sessions.require_images({p for _, p in targets}):
+        row = ai_team.ask(
+            "designer",
+            "Design a new proportional construction using only this original art. "
+            "Compare a local correction, a rebuild of the head and costume, and an "
+            "alternative guide construction. Describe preservation tests, never approval. "
+            "Use native pixels on the FULL FRONT figure only. Measure sole_y at the ground, "
+            "waist as the width of the fitted torso excluding arms at its narrowest, "
+            "hem as the width of the bottom of the jacket excluding arms. Measure part_x "
+            "at the hair parting on the dedicated frontal portrait in its native pixels. "
+            "Give an independent redesign brief for the maker.",
+            dict(task=plan.task),
+            targets,
+            ai_team._object(
+                dict(
+                    local=ai_team.TEXT,
+                    rebuild=ai_team.TEXT,
+                    alternative=ai_team.TEXT,
+                    preservation=ai_team.TEXT,
+                    brief=ai_team.TEXT,
+                    **dict.fromkeys(("sole_y", "waist", "hem", "part_x"), {"type": "integer"}),
+                )
+            ),
+        )
+    front, detail = [
+        art.Master.model_validate(read_json(local(work, key + ".json"))).portrait.front
+        for key in ("master", "detail-master")
+    ]
+    with Image.open(targets[0][1]) as im:
+        w, h = im.size
+    if not (
+        front.neck_base_y < row["sole_y"] < h
+        and 0 < row["waist"] < w
+        and 0 < row["hem"] < w
+        and detail.face_x[0] <= row["part_x"] <= detail.face_x[1]
+    ):
+        raise ValueError("Invalid independent construction measurements")
+    if not all(
+        row[k].strip() for k in ("local", "rebuild", "alternative", "preservation", "brief")
+    ):
+        raise ValueError("Incomplete independent redesign")
+    height = row["sole_y"] - front.top_y
+    return dict(
+        proposal=row,
+        head=(front.chin_y - front.top_y) / height,
+        waist=row["waist"] / height,
+        hem=row["hem"] / height,
+        part=(row["part_x"] - sum(detail.face_x) / 2) / (detail.face_x[1] - detail.face_x[0]),
+    )
+
+
+def _new_geometry(old, new):
+    """Only a changed geometry implementation can repair an exhausted reconstruction."""
+    return any(
+        old.get(k) != new.get(k)
+        for k in (
+            "production/_design_blender.py",
+            "production/_design_costume.py",
+            "production/_design_hair.py",
+            "production/_design_face.py",
+        )
+    )
+
+
 def build(project, plan, result, check):
     work = Path(result["master"]).parent
     proof = fingerprint(supervision.files(work))
@@ -280,7 +353,11 @@ def build(project, plan, result, check):
 
     previous = None
     with locked(root):
-        for trial in range(4):
+        # The baseline and three repairs exhaust the original method. A single
+        # independent reconstruction must use new measurements and distinct roles.
+        for trial in range(8):
+            redesign = trial == 4
+            roles = (["designer"] if redesign else []) + ["maker", "reviewer"]
             guard()
             folder = root / f"r{trial:03}"
             if folder.is_symlink():
@@ -292,10 +369,12 @@ def build(project, plan, result, check):
             if folder.exists():
                 record = read_json(local(folder, "decision.json"))
                 receipt = record.pop("sessions")
-                live_sessions.verify(plan, receipt, fingerprint(record), ["maker", "reviewer"])
+                live_sessions.verify(plan, receipt, fingerprint(record), roles)
+                if (trial >= 4) != ("construction" in record["style"]):
+                    raise ValueError("Missing or misplaced independent reconstruction")
                 if (
                     record["artwork"] != proof
-                    or record["sources"] != sources
+                    or (record["sources"] != sources and record["verdict"]["accepted"])
                     or supervision.files(folder / "work") != record["files"]
                     or record["prior"] != previous
                 ):
@@ -315,7 +394,14 @@ def build(project, plan, result, check):
                 stage = folder / "work"
                 stage.mkdir()
                 with live_sessions.collect() as calls:
-                    style = recipe(plan, targets, previous)
+                    if redesign:
+                        construction = reconstruction(plan, targets, work)
+                        style = recipe(plan, targets, dict(independent_design=construction))
+                        style["construction"] = construction
+                    else:
+                        style = recipe(plan, targets, previous)
+                        if trial > 4:
+                            style["construction"] = previous["style"]["construction"]
                     job = dict(
                         style=style,
                         artwork=proof,
@@ -353,7 +439,7 @@ def build(project, plan, result, check):
                         style=style,
                         geometry=report["geometry"],
                     )
-                    live_sessions.check(calls, ["maker", "reviewer"])
+                    live_sessions.check(calls, roles)
                     receipt = live_sessions.seal(plan, fingerprint(record), calls)
                     write_once(folder / "decision.json", dict(**record, sessions=receipt))
             guard()
@@ -363,7 +449,11 @@ def build(project, plan, result, check):
             if verdict != record["verdict"]:
                 raise ValueError("Changed design decision")
             passed = verdict["accepted"]
-            if passed or trial == 3:
+            # The independent design stays blocked on unchanged tools. An
+            # implementation repair reuses its signed dimensions and counts as
+            # one of at most three new, independently inspected revisions.
+            exhausted = trial >= 4 and not _new_geometry(record["sources"], sources)
+            if passed or exhausted or trial == 7:
                 return dict(
                     result,
                     status="design_reviewed" if passed else "blocked",
@@ -373,4 +463,6 @@ def build(project, plan, result, check):
                     design_lispect=record["lispect"],
                     design_accepted=passed,
                 )
+            # Retain the signed chain and the same attempt count when a rejected
+            # authoring tool is repaired. Never transfer a previous acceptance.
             previous = dict(style=record["style"], findings=review, errors=geometry["errors"])

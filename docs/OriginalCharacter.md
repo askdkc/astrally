@@ -19,6 +19,23 @@ capture. These calls consume the current account's quota. Keep sufficient
 disk space for the images, scenes and review records. On macOS run the
 command in a desktop session with Blender access.
 
+The first model is followed by at most three repairs. If all four fail,
+an independent designer receives only the original brief and the four selected
+drawings. The designer compares three approaches and measures the frontal
+construction in native pixels. A fresh maker uses those proportions in a
+separate reconstruction. This pass adds a third signed session, preserves all
+four previous decisions and repeats the same inspection and independent review.
+An invalid measurement stops reconstruction. A veto leaves the design blocked.
+No operator keystroke can change a review result.
+
+An actual repair to the Blender authoring modules can resume from that
+blocked reconstruction with the signed dimensions intact. A change to
+review code alone cannot start a repair. Each changed implementation gets
+one fresh maker, build, inspection and independent decision, with at most
+three repairs of the reconstructed design. The prior verdicts remain in
+the same history. Exhaustion returns `blocked` and requires independent
+redesign.
+
 ## Authority and replay
 
 The host signs the new request for this canonical output path, task, program
@@ -53,6 +70,13 @@ to limit new art attempts on this invocation. Neither switch grants approval.
   with `art-comparison.json`. Read the independent verdict and technical
   inspection in `model/rNNN/decision.json`. A file in a rejected or
   interrupted directory has no approval.
+  A rejected revision remains in the signed history when a Blender authoring
+  module is repaired. Its recorded sources, files, decision and previous
+  findings stay bound to its original receipt. Accepted revisions require
+  their original authoring modules for replay.
+* Read `inspect.json` for guide hashes, strand counts, measured distances
+  between roots and skin, and mesh warnings. A zero error count can coexist
+  with visual defects. A Lispect proof of a rejection verifies the rejection.
 * The design stage can create a model for the model sheet. It cannot issue
   director GO, certify a rig, release an unreviewed sheet, or grant production
   approval. Follow [character construction](ProductionGates.md#character-design-and-construction)

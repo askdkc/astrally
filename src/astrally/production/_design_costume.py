@@ -22,25 +22,43 @@ def _cloth(name, rgb, roughness, *, metallic=0.0, weave=0.0):
     shader.inputs["Roughness"].default_value = roughness
     shader.inputs["Metallic"].default_value = metallic
     if weave:
-        shader.inputs["Sheen Weight"].default_value = 0.14
+        shader.inputs["Specular IOR Level"].default_value = 0.245
+        shader.inputs["Sheen Weight"].default_value = 0.036
         shader.inputs["Sheen Roughness"].default_value = 0.55
         tex = tree.nodes.new("ShaderNodeTexNoise")
         tex.location = (-660, -40)
-        tex.inputs["Scale"].default_value = 720
+        tex.inputs["Scale"].default_value = 540
         tex.inputs["Detail"].default_value = 2
         bump = tree.nodes.new("ShaderNodeBump")
         bump.location = (-360, -40)
-        bump.inputs["Distance"].default_value = 0.00022
+        bump.inputs["Distance"].default_value = 0.00036
         bump.inputs["Strength"].default_value = weave
         tree.links.new(tex.outputs["Fac"], bump.inputs["Height"])
         tree.links.new(bump.outputs["Normal"], shader.inputs["Normal"])
     return mat
 
 
+def _profile(z, station, values):
+    """Piecewise cubic Hermite interpolation with monotone tangents."""
+    d = np.diff(values) / np.diff(station)
+    slopes = np.zeros_like(values)
+    a, b = d[:-1], d[1:]
+    np.divide(2 * a * b, a + b, where=a * b > 0, out=slopes[1:-1])
+    slopes[0], slopes[-1] = d[0], d[-1]
+    i = np.clip(np.searchsorted(station, z) - 1, 0, len(d) - 1)
+    width = station[i + 1] - station[i]
+    t = np.clip((z - station[i]) / width, 0, 1)
+    return (
+        values[i]
+        + (values[i + 1] - values[i]) * t * t * (3 - 2 * t)
+        + width * t * (1 - t) * ((1 - t) * slopes[i] - t * slopes[i + 1])
+    )
+
+
 def _sections(z, profile, theta, *, power=0.85, allowance=0):
     """Cut a stack of slightly squared elliptical sections, with a toe rake."""
     table = np.asarray(profile, dtype=float)
-    cx, cy, a, b = [np.interp(z, table[:, 0], p) for p in table.T[1:5]]
+    cx, cy, a, b = [_profile(z, table[:, 0], p) for p in table.T[1:5]]
     s, c = np.sin(theta), np.cos(theta)
     x = np.sign(s) * np.abs(s) ** power * (a + allowance)
     y = -np.sign(c) * np.abs(c) ** power * (b + allowance)
@@ -113,6 +131,22 @@ class _Tailor:
         curve.bevel_depth = radius * self.scale
         curve.bevel_resolution = 2
         curve.use_fill_caps = True
+        if "stitch" in name.lower():
+            # Space editable stitches by arc length, independent of path resolution.
+            row = np.asarray(path)
+            if cyclic:
+                row = np.concatenate([row, row[:1]])
+            distance = np.r_[0, np.cumsum(np.linalg.norm(np.diff(row, axis=0), axis=1))]
+            curve.bevel_depth = 0.48 * self.scale
+            for a in np.arange(0.3, distance[-1] - 2.7, 3.8):
+                spline = curve.splines.new("POLY")
+                spline.points.add(2)
+                sample = np.array([a, a + 1.35, a + 2.7])
+                xyz = np.column_stack([np.interp(sample, distance, col) for col in row.T])
+                xyz[1, :2] += xyz[1, :2] / max(1, np.linalg.norm(xyz[1, :2])) * 0.23
+                coords = np.column_stack([xyz * self.scale, np.ones(3)])
+                spline.points.foreach_set("co", coords.astype("f").ravel())
+            return self._link(name, curve, self.thread)
         spline = curve.splines.new("POLY")
         spline.points.add(len(path) - 1)
         coords = np.column_stack([np.asarray(path) * self.scale, np.ones(len(path))])
@@ -132,34 +166,28 @@ class _Tailor:
 # Rest-cage measurements. Front is -Y. Leave room for the chest, shoulder
 # blades and underlayers rather than projecting the cloth onto the skin.
 _TUNIC = [
-    (709, 0, -4, 204, 128),
-    (714, 0, -4, 204, 128),
-    (775, 0, 2, 199, 128),
-    (840, 0, 7, 188, 126),
-    (910, 0, -12, 177, 123),
-    (968, 0, -41, 155, 113),
-    (1013, 0, -51, 138, 100),
-    (1065, 0, -48, 131, 106),
-    (1115, 0, -45, 139, 111),
-    (1178, 0, -40, 157, 124),
-    (1220, 0, -28, 164, 123),
-    (1260, 0, -14, 178, 120),
-    (1295, 0, -8, 194, 107),
-    (1320, 0, -3, 195, 92),
-    (1340, 0, 0, 187, 84),
-    (1354, 0, 0, 163, 79),
-    (1366, 0, 0, 143, 78),
-    (1377, 0, -5, 113, 76),
-    (1387, 0, -11, 90, 75),
-    (1390, 0, -12, 82, 73),
-]
-_COLLAR = [
-    (1348, 0, -5, 94, 86),
-    (1350, 0, -5, 93, 86),
-    (1372, 0, -9, 87, 81),
-    (1391, 0, -17, 79, 76),
-    (1406, 0, -22, 69, 72),
-    (1408, 0, -22, 69, 72),
+    (709, 0, -6, 231, 176),
+    (744, 0, -5, 225, 170),
+    (785, 0, -2, 216, 161),
+    (839, 0, 1, 203, 148),
+    (902, 0, -9, 181, 131),
+    (973, 0, -41, 150, 114),
+    (1032, 0, -48, 135, 107),
+    (1075, 0, -48, 135, 107),
+    (1130, 0, -44, 147, 115),
+    (1184, 0, -39, 158, 124),
+    (1225, 0, -27, 166, 124),
+    (1268, 0, -14, 173, 116),
+    (1305, 0, -7, 178, 103),
+    (1338, 0, -2, 176, 91),
+    (1352, 0, 0, 169, 85),
+    (1363, 0, 0, 157, 81),
+    (1375, 0, -2, 135, 79),
+    (1385, 0, -6, 103, 78),
+    (1390, 0, -10, 90, 77),
+    (1395, 0, -14, 82, 76),
+    (1404, 0, -20, 74, 73),
+    (1412, 0, -24, 70, 72),
 ]
 _SLEEVE = [
     (844, 351, -42, 39, 48),
@@ -174,10 +202,10 @@ _SLEEVE = [
     (1230, 182, 14, 61, 61),
     (1290, 173, 7, 60, 66),
     (1327, 163, 7, 55, 59),
-    (1349, 158, 6, 45, 49),
-    (1359, 148, 5, 32, 35),
-    (1361, 133, 5, 15, 16),
-    (1362, 127, 4, 5, 6),
+    (1352, 158, 6, 47, 53),
+    (1367, 151, 5, 35, 39),
+    (1371, 148, 5, 23, 24),
+    (1372, 144, 4, 6, 6),
 ]
 _LEG = [
     (139, 124, 41, 44, 50),
@@ -230,56 +258,117 @@ def _levels(profile):
 
 
 def _jacket(tailor, style, cloth, edge, metal, leather, dark):
-    theta = _ring(96)
+    theta = _ring(144)
     long_coat = style.get("long", True) and not style.get("skirt", True)
-    low = 448 if long_coat else 709
+    low = 448 if long_coat else 737
     profile = _TUNIC
     if long_coat:
         profile = [
             (448, 0, -14, 270, 184),
-            (452, 0, -14, 269, 183),
-            (577, 0, -10, 241, 160),
-            (708, 0, -6, 218, 141),
-            (805, 0, 5, 198, 133),
-        ] + _TUNIC[3:]
-    z = np.unique(np.r_[np.arange(low, 1390, 9), _levels(profile).ravel()])[:, None]
-    hem = np.clip((931 - z) / (931 - low), 0, 1) ** 2
-    h = z + hem * (5 + 4 * np.cos(theta) if long_coat else 28 + 20 * np.cos(theta))
-    folds = hem * (7 if long_coat else 4) * np.sin(10 * theta + z / 173) * np.sin(theta / 2)
-    jacket = _sections(h, profile, theta, power=0.76, allowance=folds)
-    # Turn the neck edge into the facing, below its bound upper edge.
-    jacket[-1, :, :2] = jacket[-1, :, :2] * [0.86, 0.85]
-    tailor.shell("Crimson | bodice", jacket, cloth)
-    tailor.trim("Bodice | turned hem", jacket[0], 1.9, edge, True)
+            (577, 0, -10, 244, 172),
+            (708, 0, -6, 223, 166),
+        ] + _TUNIC[2:]
+    z = np.r_[np.linspace(low, 1344, 91), np.linspace(1348, 1412, 33)][:, None]
+    hem = np.clip((923 - z) / (923 - low), 0, 1) ** 2
+    folds = hem * 3 * np.sin(10 * theta + z / 173) * np.sin(theta / 2)
+    # Two folded vents at the end of the princess seams.
+    arc = np.minimum(theta, TAU - theta)
+    vent = np.clip((low + 143 - z) / 143, 0, 1)
+    inset = np.exp(-(((arc - 0.661) / (0.034 + 0.053 * vent)) ** 4)) * vent
+    jacket = _sections(z, profile, theta, power=0.83, allowance=folds - 14 * inset)
+    if "construction" in style:
+        plan = style["construction"]
+        flare = np.clip(plan["hem"] / 0.226, 1, 1.09) - 1
+        waist = np.clip(plan["waist"] / 0.142, 0.955, 1.05) - 1
+        jacket[:, :, 0] *= 1 + flare * hem + waist * np.exp(-(((z - 1030) / 90) ** 2))
+    jacket[:, :, 2] += hem * (6 - 5 * np.cos(theta)) + inset * 9
+    # The collar grows out of the same shoulder yoke. Drop its front edge
+    # below the chin while leaving room at the nape and trapezius.
+    rise = np.clip((z - 1280) / 109, 0, 1)
+    drop = rise**2 * (3 - 2 * rise) * np.maximum(0, np.cos(theta)) ** 2
+    jacket[:, :, 2] -= 23 * drop * (1 - 0.73 * np.clip((z - 1389) / 23, 0, 1))
+    base = int(np.argmin(abs(z[:, 0] - 1390)))
+    collar = jacket[base:]
+    tailor.shell("Crimson | bodice and stand", jacket, cloth, 2.4)
+    tailor.trim("Bodice | turned hem", jacket[0], 1.8, edge, True)
+    tailor.trim("Bodice | hem stitching", jacket[1], 0.7, edge, True)
     for sign, label in [(-1, "R"), (1, "L")]:
-        for base, title in [(0.56, "Princess"), (math.pi - 0.54, "Back")]:
-            seam = _trace(jacket, sign * (base + 0.042 * np.cos(z[:, 0] / 85)))
-            tailor.trim(title + " seam." + label, seam, 0.95, edge)
-    # The high collar sweeps down at the throat, with a framed edge.
-    collar_z = _levels(_COLLAR)
-    notch = np.clip((collar_z - 1384) / 24, 0, 1) * 10 * np.exp(-((np.sin(theta / 2) / 0.105) ** 2))
-    collar = _sections(collar_z, _COLLAR, theta, power=0.91)
-    collar[:, :, 2] -= notch
-    tailor.shell("Mandarin | stand", collar, cloth, 2.8)
-    for index, name in [(0, "Foot"), (-1, "Top")]:
-        tailor.trim("Collar | " + name, collar[index], 1.65, edge, True)
-    stitch = collar[-1].copy()
-    stitch[:, 2] -= 4
-    stitch[:, :2] *= 1.027
-    tailor.trim("Collar | thread", stitch, 0.48, edge, True)
-    amount = 0.58 if style.get("asymmetric") else 0
-    line = _trace(jacket, amount * np.exp(-(((z[:, 0] - 1196) / 130) ** 2)))
-    line[:, 1] -= 1
+        angle = _profile(
+            z[:, 0],
+            np.array([low, low + 143, 1032, 1235, 1352, 1390]),
+            np.array([0.661, 0.661, 0.405, 0.52, 0.827, 0.936]),
+        )
+        for stations, title in [
+            (angle - 0.076 * vent[:, 0], "Princess"),
+            (math.pi - angle, "Back"),
+        ]:
+            seam = _trace(jacket, sign * stations)[: base + 1]
+            tailor.trim(title + " seam." + label, seam, 1.1, edge)
+        cut = _trace(jacket, sign * (angle + 0.076 * vent[:, 0]))
+        tailor.trim("Vent | bound return." + label, cut[vent[:, 0] > 0], 1.15, edge)
+        yoke = np.arange(base - 17, base + 1)
+        tailor.trim(
+            "Shoulder | yoke." + label,
+            _trace(jacket[yoke], sign * np.linspace(1.4, 0.69, len(yoke))),
+            1.45,
+            edge,
+        )
+    for index, name, radius in [
+        (0, "Foot", 1.27),
+        (2, "Foot stitch", 0.8),
+        (-3, "Top stitch", 0.8),
+        (-1, "Top", 1.55),
+    ]:
+        tailor.trim("Collar | " + name, collar[index], radius * 0.78, edge, True)
+    amount = style.get("asymmetric", False)
+    # Locate the overlap by lateral distance rather than polar angle.
+    lateral = (
+        _profile(
+            z[:, 0],
+            np.array([low, 900, 1030, 1250, 1356, 1379, 1390]),
+            np.array([-10.0, -8.0, 10.0, 66.0, 94.0, 83.0, 13.0]),
+        )
+        if amount
+        else np.zeros(len(z))
+    )
+    stations = np.array(
+        [
+            np.interp(x, row[:37, 0], theta[0, :37])
+            if x >= 0
+            else -np.interp(-x, row[:37, 0], theta[0, :37])
+            for x, row in zip(lateral, jacket, strict=True)
+        ]
+    )
+    line = _trace(jacket, stations)
+    line[:, 1] -= 0.7
     if amount:
-        tailor.trim("Jacket | closure", line, 1.85, edge)
-        tailor.trim("Collar | facing", _trace(collar, 0), 2.2, edge)
-        for i, height in enumerate((1320, 1255, 1190, 1125, 1060, 955, 895)):
-            center = line[np.argmin(abs(z[:, 0] - height))].copy()
-            center[1] -= 1.7
-            tailor.stud(f"Clasp {i + 1:02d}", center, [7, 4.2, 7], metal)
-            tailor.stud(f"Enamel {i + 1:02d}", center + [0, -3, 0], [4.2, 2.6, 4.2], dark)
+        tailor.trim("Jacket | closure", line[: base + 1], 1.4, edge)
+        stitch = _trace(jacket, stations - 0.041)
+        stitch[:, 1] -= 0.45
+        tailor.trim("Jacket | overlap stitch", stitch[: base + 1], 0.82, edge)
+        # Domed antique brass with a rolled rim and an integral stem.
+        for i, height in enumerate(np.linspace(1330, 1126, style.get("buttons", 5))):
+            row = int(np.argmin(abs(line[:, 2] - height)))
+            x = line[row, 0] - 15
+            angle = np.interp(x, jacket[row, :37, 0], theta[0, :37])
+            sample = _trace(jacket, angle)
+            point = sample[row]
+            tangent = (_trace(jacket, angle + 0.025) - _trace(jacket, angle - 0.025))[row]
+            tangent /= np.linalg.norm(tangent)
+            normal = np.cross(tangent, sample[row + 1] - sample[row - 1])
+            normal /= np.linalg.norm(normal)
+            up = np.cross(normal, tangent)
+            axis = np.array([-3, 1.7, 2.1, 2.4, 3.2, 4.3, 5.3, 5.7, 5.4, 5.8, 7, 7.65, 7.8])[
+                :, None, None
+            ]
+            radius = np.array([3, 3, 4, 8.5, 9.6, 9.6, 9.35, 8.6, 8, 7.5, 5.6, 2.8, 0.8])[
+                :, None, None
+            ]
+            circle = _ring(36)[0, :, None]
+            ring = point + normal * axis + radius * (np.cos(circle) * tangent + np.sin(circle) * up)
+            tailor.shell(f"Clasp {i + 1:02d}", ring, metal, closed=True)
         anchor = _trace(collar, 0)[1] + [0, -2, 4]
-        if style["neck_jewel"]:
+        if style.get("neck_jewel"):
             tailor.stud("Collar | medallion", anchor, [12, 5, 12], metal)
             tailor.stud("Collar | cabochon", anchor + [0, -3.5, 0], [9, 4.5, 9], dark)
     else:
@@ -352,23 +441,29 @@ def _mirror(grid, sign):
 
 def _sleeve(tailor, sign, label, cloth, edge, metal, style):
     theta = _ring(48)
-    z = _levels(_SLEEVE)
+    z = np.linspace(852, 1372, 75)[:, None]
     fullness = 12 if style.get("puff") else 3
     ease = np.exp(-(((z - 935) / 69) ** 2))
     folds = ease * (fullness + 1.7 * np.sin(theta * 8 + z / 59))
     folds = folds + 1.1 * np.exp(-(((z - 1035) / 57) ** 2)) * np.cos(z / 7 + 2 * theta)
     grid = _mirror(_sections(z, _SLEEVE, theta, power=0.91, allowance=folds), sign)
-    tailor.shell("Sleeve." + label, grid, cloth)
+    tailor.shell("Sleeve." + label, grid, cloth, closed=True)
     tailor.trim("Sleeve | welt." + label, _trace(grid, sign * 1.57)[:-3], 1.0, edge)
-    cuff_z = np.array([844, 847, 870, 892, 896])[:, None]
+    cuff_z = np.array([837, 839, 844, 863, 883, 888, 890])[:, None]
     cuff = _mirror(
-        _sections(cuff_z, _SLEEVE, theta, power=0.91, allowance=6 + fullness * 0.8), sign
+        _sections(cuff_z, _SLEEVE, theta, power=0.91, allowance=5 + fullness * 0.8), sign
     )
-    tailor.shell("Wrist | cuff." + label, cuff, cloth, 2.5)
-    for idx, k in [(0, "edge"), (-1, "fold")]:
-        tailor.trim("Cuff | " + k + "." + label, cuff[idx], 1.6, edge, True)
-    for row in _trace(cuff, sign * 0.66)[1:-1]:
-        tailor.stud("Cuff | stud." + label, row + [sign * 1, -1, 0], [4, 3, 4], edge)
+    cuff[:, :, 2] += 13 * np.sin(sign * theta) + 11 * np.cos(theta)
+    # The inside return follows the angled wrist into the sleeve barrel.
+    inside = cuff[-1].copy()
+    mid = inside[:, :2].mean(axis=0)
+    inside[:, :2] = mid + 0.74 * (inside[:, :2] - mid)
+    inside[:, 2] -= 4
+    tailor.shell("Wrist | cuff." + label, np.concatenate([cuff, inside[None, :, :]]), cloth, 2.5)
+    for idx, k in [(0, "edge"), (2, "topstitch"), (-3, "understitch"), (-1, "fold")]:
+        tailor.trim(
+            "Cuff | " + k + "." + label, cuff[idx], 1.45 if idx in (0, -1) else 0.72, edge, True
+        )
 
 
 def _boot(tailor, sign, label, leather, sole, metal, simple):
@@ -457,14 +552,15 @@ def dress(body, style):
     ):
         raise ValueError("Wardrobe needs the neutral grounded female cage with lowered arms")
     tailor = _Tailor(scale)
-    cloth = _cloth("Lacquer red | worsted", (0.31, 0.009, 0.017), 0.49, weave=0.34)
-    edge = _cloth("Oxide | piping", (0.085, 0.003, 0.007), 0.42, weave=0.20)
+    tailor.thread = _cloth("Vermilion | thread", (0.34, 0.036, 0.026), 0.67)
+    cloth = _cloth("Lacquer red | worsted", (0.157, 0.0028, 0.0065), 0.77, weave=0.59)
+    edge = _cloth("Oxide | piping", (0.084, 0.0027, 0.0056), 0.63, weave=0.20)
     dark = _cloth("Garnet | enamel", (0.16, 0.004, 0.012), 0.19, metallic=0.22)
     twill = _cloth("Ink | twill", (0.021, 0.017, 0.025), 0.58, weave=0.28)
     leather = _cloth("Cordovan | calfskin", (0.021, 0.013, 0.016), 0.33, weave=0.10)
     sole = _cloth("Sole | charcoal", (0.007, 0.006, 0.008), 0.49)
-    tint = (0.73, 0.385, 0.115) if style.get("gold", True) else (0.57, 0.61, 0.66)
-    metal = _cloth("Hardware | brushed", tint, 0.265, metallic=0.88)
+    tint = (0.53, 0.285, 0.104) if style.get("gold", True) else (0.57, 0.61, 0.66)
+    metal = _cloth("Hardware | brushed", tint, 0.385, metallic=0.81)
     bottom = twill if style.get("dark_bottom", True) else cloth
     _jacket(tailor, style, cloth, edge, metal, leather, dark)
     long = style.get("long", True)
