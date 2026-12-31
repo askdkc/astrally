@@ -77,15 +77,20 @@ def collect():
         _ACTIVE.reset(token)
 
 
+@contextmanager
+def require_images(paths):
+    token = _REQUIRED_IMAGES.set(paths)
+    try:
+        yield
+    finally:
+        _REQUIRED_IMAGES.reset(token)
+
+
 def invoke(worker, folder, packet, writable):
     from .studio_character import required_images
 
-    token = _REQUIRED_IMAGES.set(required_images(worker, folder, packet))
-    try:
-        with collect() as calls:
-            result = worker.run(folder, packet, writable)
-    finally:
-        _REQUIRED_IMAGES.reset(token)
+    with require_images(required_images(worker, folder, packet)), collect() as calls:
+        result = worker.run(folder, packet, writable)
     if not calls or any(c["role"] != worker.role for c in calls):
         raise ValueError("Live Codex execution required for " + worker.role)
     packet["_sessions"] = calls

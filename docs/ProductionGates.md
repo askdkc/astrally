@@ -201,15 +201,27 @@ astrally produce cast-r01 --engine character --task "$BRIEF" --humanoit portrait
   --board board-input.json
 ```
 
-1. Without a board or scene the live designer uses Codex native image generation
-   for two distinct front and three-quarter pairs. Supply `--reference front=FILE`
+1. Without a board, scene or reference the live designer draws two distinct
+   front and three-quarter portrait pairs, then uses those portraits to guide
+   the four full-figure drawings. The art director and visual reviewer each
+   receive all eight originals when their review is due. The host verifies
+   image coverage with Lispect. Each accepted pair needs separate native
+   portrait measurements on the close-ups and full figures. Inspect both
+   `detail-master.json` and `master.json` in the accepted work directory.
+   Supply `--reference front=FILE`
    or `--reference three_quarter=FILE` to preserve either original as candidate A.
    Additional named references constrain the designs. One artwork file must be
    available per live generation session. An unavailable tool or ambiguous output
    blocks the job. Separate art direction and visual QA sessions review the images.
    Lispect checks the selected master record and portrait measurements. Inspect
-   `history/master/work` and its signed receipt. A rejected design requires a fresh
-   proposal. `awaiting_sheet` cannot accept a production GO.
+   `history/master/work` and its signed receipt. For unreferenced designs,
+   a visual veto archives the proposal under `history/rejected-master-NNN`.
+   The same job starts a fresh design without feeding rejected artwork to
+   the designer. Each `--budget` unit covers one complete proposal of two
+   designs. A budget stop yields `pending` with `fresh_master`. The initial
+   proposal and three fresh attempts are the maximum across resumes.
+   A pinned reference conflict, failed measurement proof or invalid history
+   stops the run. `awaiting_sheet` cannot accept a production GO.
 2. After master review, use **one editable design model** to project the eight
    full-length and eight head directions. This step still requires a separately
    reviewed design model, cameras and construction studies. Preserve the exact

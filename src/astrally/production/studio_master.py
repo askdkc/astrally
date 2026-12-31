@@ -13,6 +13,8 @@ from .gates import local
 from .portrait_guard import NeutralPortrait, portrait_checks, prove
 
 PAIRS = ("a_front", "a_three_quarter", "b_front", "b_three_quarter")
+DETAILS = tuple(name + "_portrait" for name in PAIRS)
+MAX_PROPOSALS = 4  # One baseline and at most three fresh attempts.
 CRITERIA = ("identity", "face_and_expression", "silhouette_and_costume", "line_and_color")
 NEUTRAL = (
     "For 3D construction keep the head upright and the lips gently closed at rest. "
@@ -27,13 +29,40 @@ CHECK_MOUTH = (
 )
 
 
-def _draw(plan, inputs, work):
+def _draw(plan, inputs, work, *, attempt=0):
     refs = (
         [(name, local(inputs, v.reference)) for name, v in plan.views.items()]
         if plan.references
         else []
     )
     images = {}
+    # Original portraits precede the whole figure. Never upscale a tiny full-body
+    # mouth or use a failed design as a reference for the next proposal.
+    if not refs:
+        for name in PAIRS:
+            option, angle = name.split("_", 1)
+            guides = []
+            if option == "b":
+                guides.append(("Alternative A to distinguish from", images["a_front_portrait"]))
+            if angle != "front":
+                guides.append(("Same person, frontal portrait", images[option + "_front_portrait"]))
+            path = work / (name + "_portrait.png")
+            ai_team.ask(
+                "designer",
+                "Draw one original, high-resolution head-and-shoulders character portrait for "
+                "3D construction. Show the whole crown, both shoulders, neck and collar. "
+                "Use a plain background and level camera. Preserve the same character, scale, "
+                "lighting and expression across the two angles. Keep the far eye readable. "
+                "Give B a distinctly different face, hair volume and clothing construction. "
+                "Show individual upper and lower lashes, hair roots and eyelid thickness. "
+                "Separate the straight resting lip seam from the curved pigment and shadows. "
+                "No text or composite sheets. " + NEUTRAL,
+                dict(task=plan.task, angle=angle, candidate=option, trial=attempt),
+                guides,
+                ai_team._object(dict(description=ai_team.TEXT)),
+                illustration=path,
+            )
+            images[name + "_portrait"] = path
     for name in PAIRS:
         option, angle = name.split("_", 1)
         if option == "a" and plan.references and angle in plan.views:
@@ -43,6 +72,10 @@ def _draw(plan, inputs, work):
         else:
             path = work / (name + ".png")
             guides = list(refs)
+            if not refs:
+                guides.append(
+                    ("Match this person's face, hair and collar", images[name + "_portrait"])
+                )
             if option == "b":
                 guides.append(("Alternative A to distinguish from", images["a_front"]))
             if angle != "front":
@@ -73,6 +106,16 @@ def _draw(plan, inputs, work):
 
 def _judge(plan, work, images, refs):
     data = dict(task=plan.task, views=list(images))
+    portraits = any(k in images for k in DETAILS)
+    if set(images) != (set(PAIRS + DETAILS) if portraits else set(PAIRS)):
+        raise ValueError("Incomplete character design pair")
+    compare = (
+        " Check full figures AND dedicated portraits. Reject identity, expression, collar "
+        "or hair drift. Inspect the far eye, both lash lines and cheek contour. "
+        "Measure each image at its own native scale. "
+        if portraits
+        else ""
+    )
     verdict = ai_team.ask(
         "art_director",
         "Compare two anonymous front and three-quarter pairs. Reject both for generic design, "
@@ -83,7 +126,13 @@ def _judge(plan, work, images, refs):
         "Measure mouth as three [x,y] points from the upper left in this order: image-left "
         "corner, lip seam center, image-right corner. Never round to a common height. "
         + NEUTRAL
-        + CHECK_MOUTH,
+        + CHECK_MOUTH
+        + compare
+        + (
+            "Use portrait for figures, detail_portrait for portraits, each per portrait_schema."
+            if portraits
+            else ""
+        ),
         dict(**data, portrait_schema=NeutralPortrait.model_json_schema()),
         refs + list(images.items()),
         ai_team._object(
@@ -92,6 +141,7 @@ def _judge(plan, work, images, refs):
                 a=ai_team.TEXT,
                 b=ai_team.TEXT,
                 portrait=ai_team.TEXT,
+                **({"detail_portrait": ai_team.TEXT} if portraits else {}),
                 **dict.fromkeys(CRITERIA, ai_team.TEXT),
             )
         ),
@@ -106,7 +156,10 @@ def _judge(plan, work, images, refs):
         "Independently assess both design pairs. Reject superficial variations, missing angles, "
         "cropped anatomy, generic designs, mismatched identity or poor face and garment detail. "
         "Judge each candidate against supplied originals at native resolution. Explain defects. "
-        "Report neutral mouth pass or revise separately for every view. " + NEUTRAL + CHECK_MOUTH,
+        "Report neutral mouth pass or revise separately for every view. "
+        + NEUTRAL
+        + CHECK_MOUTH
+        + compare,
         data,
         refs + list(images.items()),
         ai_team._object(
@@ -114,7 +167,7 @@ def _judge(plan, work, images, refs):
                 a=ai_team.VERDICT,
                 b=ai_team.VERDICT,
                 observations=ai_team.TEXT,
-                neutral_mouth=ai_team._object(dict.fromkeys(PAIRS, ai_team.VERDICT)),
+                neutral_mouth=ai_team._object(dict.fromkeys(images, ai_team.VERDICT)),
             )
         ),
     )
@@ -122,12 +175,18 @@ def _judge(plan, work, images, refs):
     if qa[verdict["selected"]] != "pass" or not qa["observations"].strip():
         return False
     if any(
-        qa["neutral_mouth"][k] != "pass" for k in PAIRS if k.startswith(verdict["selected"] + "_")
+        qa["neutral_mouth"].get(k) != "pass"
+        for k in images
+        if k.startswith(verdict["selected"] + "_")
     ):
         return False
 
     try:
         portrait = NeutralPortrait.model_validate_json(verdict["portrait"])
+        if portraits:
+            detail = NeutralPortrait.model_validate_json(verdict["detail_portrait"])
+            if detail.oblique != portrait.oblique:
+                return False
     except ValueError:
         return False
 
@@ -153,58 +212,71 @@ def _judge(plan, work, images, refs):
         portrait=portrait,
         **{k: verdict[k] for k in CRITERIA},
     )
+    records = {"master": master}
+    if portraits:
+        records["detail-master"] = master.model_copy(
+            update=dict(
+                portrait=detail,
+                candidates={
+                    k: art.Candidate(
+                        front=asset(k + "_front_portrait"),
+                        three_quarter=asset(k + "_three_quarter_portrait"),
+                        critique=verdict[k],
+                    )
+                    for k in ("a", "b")
+                },
+            )
+        )
     try:
-        proof = prove(master, portrait_checks(master, work))
+        proofs = {k: prove(v, portrait_checks(v, work)) for k, v in records.items()}
     except ValueError as exc:
         write_once(work / "portrait-rejection.json", dict(reason=str(exc)))
         return False
-    write_once(work / "portrait-proof.json", proof)
-    write_once(work / "master.json", master.model_dump())
+    for name, record in records.items():
+        prefix = "" if name == "master" else "detail-"
+        write_once(work / (prefix + "portrait-proof.json"), proofs[name])
+        write_once(work / (name + ".json"), record.model_dump())
     return True
 
 
-def prepare(root, inputs, plan, binding, review, check):
+def _verify_proposal(dest, plan, binding, review, prior, seen):
     from .supervision import files
 
-    dest = root / "master"
-    if dest.is_symlink():
-        raise ValueError("Linked master evidence")
-    if not dest.exists():
-        check()
-        with TemporaryDirectory(dir=root) as tmp, live_sessions.collect() as calls:
-            stage = Path(tmp) / "proposal"
-            work = stage / "work"
-            work.mkdir(parents=True)
-            # The inventory server reads only its installed library, never the protected project.
-            with TemporaryDirectory() as inventory:
-                connection = asyncio.run(
-                    studio_character._connect(Path(inventory).resolve(), plan.studio.humanoit)
-                )
-            write_once(work / "preflight.json", connection)
-            images, refs = _draw(plan, inputs, work)
-            review.require_inputs(work, files(work))
-            accepted = _judge(plan, work, images, refs)
-            check()
-            evidence = fingerprint([binding, files(work), accepted])
-            write_once(
-                stage / "receipt.json",
-                dict(accepted=accepted, sessions=live_sessions.seal(plan, evidence, calls)),
-            )
-            stage.rename(dest)
     work = dest / "work"
     receipt = read_json(local(dest, "receipt.json"))
     accepted = receipt["accepted"] is True
     pins = files(work)
     review.require_inputs(work, pins)
     supplied = set(plan.views) & {"front", "three_quarter"} if plan.references else set()
-    roles = ["designer"] * (4 - len(supplied)) + ["art_director"]
+    names = PAIRS if plan.references else PAIRS + DETAILS
+    roles = ["designer"] * (len(names) - len(supplied)) + ["art_director"]
     if "qa.json" in pins:
         roles.append("reviewer")
-    live_sessions.verify(plan, receipt["sessions"], fingerprint([binding, pins, accepted]), roles)
-    check()
-    if not accepted or "qa.json" not in pins:
-        raise ValueError("Rejected character master. Preserve evidence and start a new design")
+    live_sessions.verify(
+        plan, receipt["sessions"], fingerprint([binding, prior, pins, accepted]), roles
+    )
+    if not plan.references:
+        gateway.validate_artwork(work, [k + ".png" for k in names], seen=seen)
+        for call in receipt["sessions"]["calls"]:
+            if call["role"] in ("art_director", "reviewer") and (
+                call["images"] != len(names)
+                or call.get("panel_inputs", {}).get("status") != "proved"
+            ):
+                raise ValueError("Incomplete independent review image coverage")
+    if accepted != (dest.name == "master"):
+        raise ValueError("Changed master disposition")
+    if not accepted:
+        if "portrait-rejection.json" in pins:
+            raise ValueError("Lispect or portrait measurement failed. Inspect the saved evidence")
+        return fingerprint(receipt)
+    if "qa.json" not in pins:
+        raise ValueError("Missing independent master review")
     verification = art.check_file(local(work, "master.json"))
+    if not plan.references:
+        detail = art.check_file(local(work, "detail-master.json"))
+        if detail["selected"] != verification["selected"]:
+            raise ValueError("Different portrait and full figure selections")
+        verification["detail"] = detail
     return dict(
         status="awaiting_sheet",
         next="review_master_then_project_one_design_model",
@@ -212,6 +284,76 @@ def prepare(root, inputs, plan, binding, review, check):
         master_sha256=pins["master.json"],
         verification=verification,
         required_studies=character_standard.Construction.model_json_schema(),
+        accepted_base=None,
+        certified=False,
+        art_approved=False,
+    )
+
+
+def prepare(root, inputs, plan, binding, review, check, *, budget=None):
+    """New designs after visual vetoes stay in the registered job and retain signed evidence."""
+    from .supervision import files
+
+    master = root / "master"
+    if master.is_symlink():
+        raise ValueError("Linked master evidence")
+    prior = None
+    seen = set()
+    rejected = sorted(root.glob("rejected-master-*"))
+    limit = 1 if plan.references else MAX_PROPOSALS
+    if len(rejected) > limit:
+        raise ValueError("Unexpected extra master attempt")
+    for index, dest in enumerate(rejected):
+        if dest.is_symlink() or dest.name != f"rejected-master-{index:03}":
+            raise ValueError("Changed master history")
+        prior = _verify_proposal(dest, plan, binding, review, prior, seen)
+    attempt = len(rejected)
+    while not master.exists() and attempt < limit and budget != 0:
+        check()
+        with TemporaryDirectory(dir=root) as tmp, live_sessions.collect() as calls:
+            stage = Path(tmp) / "proposal"
+            work = stage / "work"
+            work.mkdir(parents=True)
+            with TemporaryDirectory() as inventory:
+                connection = asyncio.run(
+                    studio_character._connect(Path(inventory).resolve(), plan.studio.humanoit)
+                )
+            write_once(work / "preflight.json", connection)
+            images, refs = _draw(plan, inputs, work, attempt=attempt)
+            if seen and not plan.references:
+                gateway.validate_artwork(work, [p.name for p in images.values()], seen=seen.copy())
+            review.require_inputs(work, files(work))
+            with live_sessions.require_images(set(images.values())):
+                accepted = _judge(plan, work, images, refs)
+            check()
+            evidence = fingerprint([binding, prior, files(work), accepted])
+            write_once(
+                stage / "receipt.json",
+                dict(accepted=accepted, sessions=live_sessions.seal(plan, evidence, calls)),
+            )
+            dest = master if accepted else root / f"rejected-master-{attempt:03}"
+            if dest.exists() or dest.is_symlink():
+                raise ValueError("Refuse to overwrite master evidence")
+            stage.rename(dest)
+        if accepted:
+            break
+        prior = _verify_proposal(dest, plan, binding, review, prior, seen)
+        attempt += 1
+        if budget is not None:
+            budget -= 1
+    check()
+    if attempt >= limit:
+        raise ValueError(
+            "Rejected supplied master. Resolve the pinned artwork with the director"
+            if plan.references
+            else "Three failed master revisions. Independent redesign required"
+        )
+    if master.exists():
+        return _verify_proposal(master, plan, binding, review, prior, seen)
+    return dict(
+        status="pending",
+        next="fresh_master",
+        rejected_proposals=attempt,
         accepted_base=None,
         certified=False,
         art_approved=False,

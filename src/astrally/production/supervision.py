@@ -494,7 +494,7 @@ def run(
 
             if director_go or rig_go:
                 raise ValueError("Design drafts cannot authorize production")
-            return prepare(root, path.parent, plan, binding, review, check)
+            return prepare(root, path.parent, plan, binding, review, check, budget=budget)
         if plan.views:
             baseline = gateway.prepare(
                 root, path.parent, plan, binding, programs, check, review, context
