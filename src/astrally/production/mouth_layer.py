@@ -98,7 +98,12 @@ def _paint(base, design):
     width = x1 - x0
     if width < 16 or any(not 0 <= v <= 255 for v in design.pigment):
         raise UnderDrawingError("Invalid lip dimensions or pigment")
-    pad = max(3, round(width * 0.08))
+    guide = _guide(base)
+    gy, gx = np.nonzero(guide)
+    if not len(gx):
+        raise UnderDrawingError("Blank underdrawing has no registration")
+    extra = max(0, x0 - int(gx.min()), int(gx.max()) - x1)
+    pad = max(3, round(width * 0.08)) + extra
     depth = round(width * 0.42)
     box = (x0 - pad, y - depth, x1 + pad + 1, y + depth + 1)
     if min(box[:2]) < 0 or box[2] > base.width or box[3] > base.height:
@@ -124,13 +129,9 @@ def _paint(base, design):
 
     # A small skin-tone ground under the new pigment keeps the registration ink
     # out of the translucent edges. Its samples come from bare skin on both sides.
-    guide = _guide(base)
-    gy, gx = np.nonzero(guide)
-    if not len(gx):
-        raise UnderDrawingError("Blank underdrawing has no registration")
     margin = max(2, round(width * 0.024))
     ry = int(abs(gy - y).max()) + margin
-    if ry + 1 >= depth or gx.min() < x0 or gx.max() > x1:
+    if ry + 1 >= depth or extra > width / 2:
         raise UnderDrawingError("Construction mark outside lip ground")
     base_rgb = np.asarray(base.crop(box), dtype=float)
     top, bottom = base_rgb[depth - ry - 1], base_rgb[depth + ry + 1]
@@ -233,11 +234,18 @@ def _stack(canvas, box, layers):
     return ET.tostring(doc, encoding="utf-8", xml_declaration=True)
 
 
-def draw(base_path: Path, target: Path, *, portrait, oblique):
+def draw(base_path: Path, target: Path, *, portrait, oblique, measured_width=None):
     folder = base_path.parent
     with Image.open(base_path) as image:
         base = image.convert("RGB")
     design = layout(base, sha256(base_path), portrait=portrait, oblique=oblique)
+    if measured_width is not None:
+        if portrait or measured_width < 16 or measured_width > base.width * 0.10:
+            raise UnderDrawingError("Invalid projected lip width")
+        left = round((design.left + design.right - measured_width) / 2)
+        design = Design.model_validate(
+            dict(design.model_dump(), left=left, right=left + measured_width)
+        )
     write_once(folder / "mouth.json", design.model_dump())
     canvas, box, layers = _paint(base, design)
     for name, layer in layers.items():

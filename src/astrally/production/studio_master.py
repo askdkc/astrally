@@ -51,6 +51,16 @@ def _illustrate(plan, prompt, data, guides, target):
             "the stand collar. Keep loose hair away from the collar join. Hair and shoulders "
             "must be inside the canvas at both angles. Keep the pose, head size, elevation, "
             "chest, shoulder line, fasteners and accessories consistent in every view. "
+            "Use a clean, natural skin finish with subtle pores and no etched patterns. "
+            "Preserve the width of the jaw, cheekbone line, nose, eye sockets and hairline "
+            "across scales. In a full figure reproduce the portrait's apparent age and "
+            "bone structure exactly. Keep hands relaxed, arms slightly clear of the waist. "
+            "Where the brief leaves these decisions open, use a consistent 35-degree turn "
+            "towards image left for three-quarter views, a tailored, fully fastened coat, "
+            "boots and pinned or cropped hair with distinct silhouettes so the whole jaw "
+            "and neck are legible. "
+            "For a portrait continue the chest all the way to the bottom edge, without "
+            "a floating cutout, frame, vignette or fade into the background. "
         )
     ai_team.ask(
         "designer",

@@ -68,6 +68,13 @@ For new drawings the designer marks crown, chin and shoulder guides on
 each draft independently, following the [turnaround alignment example](https://bake3d.ai/guides/character-turnaround-sheet).
 The original layers and measurements remain in `layout/` and
 `draft-landmarks.json`. Only the available neck allowance may be trimmed.
+The head layer has an alpha mask inside that allowance. Its upper edge
+stays below the jaw and its lower edge stays above the shoulder line.
+The artist's marker places the mouth center. At full length the matching
+portrait determines the width in proportion to head height, separately
+for each angle. For instance, a 150-pixel seam on an 800-pixel head
+corresponds to 42 pixels on a 223-pixel head. Every guide pixel must be
+covered, and every seam column is measured again on the saved painting.
 Inspect hair continuity, collar edges and skin at the join in both angles.
 Reject any visible seam. The final drawings still need independent
 measurements and the original Lispect portrait proof.

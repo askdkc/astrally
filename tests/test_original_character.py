@@ -260,3 +260,52 @@ def test_neck_placement_requires_real_allowance():
     rows["angle"]["join_y"] = 200
     with pytest.raises(ValueError, match="landmarks"):
         portrait_layout._placement(rows, rows.keys())
+
+
+@pytest.mark.parametrize("stroke", [20, 55])
+def test_figure_mouth_tracks_portrait_not_marker(tmp_path, stroke):
+    from PIL import Image
+
+    from astrally.production import mouth_layer, portrait_layout
+
+    key = "a_three_quarter"
+    detail = key + "_portrait"
+    rows = {key: dict(top_y=31, chin_y=254), detail: dict(top_y=85, chin_y=885)}
+    panels = tmp_path / "layers"
+    folder = panels / key
+    (panels / detail).mkdir(parents=True)
+    (panels / detail / "mouth.json").write_text('{"left":410,"right":560}')
+    folder.mkdir()
+    base = Image.new("RGB", (896, 1536), (218, 161, 142))
+    base.paste((0, 255, 255), (401 - stroke // 2, 223, 401 - stroke // 2 + stroke, 226))
+    base.save(folder / "base.png")
+    width = portrait_layout._width(tmp_path, key, rows)
+    assert width == 42
+    mouth_layer.draw(
+        folder / "base.png",
+        tmp_path / (key + ".png"),
+        portrait=False,
+        oblique=True,
+        measured_width=width,
+    )
+    record = json.loads((folder / "mouth.json").read_text())
+    assert record["right"] - record["left"] == 42
+    assert mouth_layer.verify(tmp_path, [key])["status"] == "proved"
+
+
+def test_neck_layer_transition_preserves_jaw_and_closure():
+    import numpy as np
+    from PIL import Image
+
+    from astrally.production import portrait_layout
+
+    marks = dict(top_y=120, chin_y=905, neck_base_y=1032, join_y=916)
+    rows = np.clip(120 + np.arange(1100) - 905, 0, 255).astype("uint8")
+    img = np.broadcast_to(rows[:, None, None], (1100, 90, 3)).copy()
+    img[1032:] = [128, 0, 0]
+    upper, lower, canvas = portrait_layout._assemble(Image.fromarray(img), marks, 28)
+    rgb = np.asarray(canvas)
+    assert np.array_equal(rgb[:906], img[:906])
+    assert np.array_equal(rgb[1004:], img[1032:])
+    assert np.max(np.abs(np.diff(rgb[905:999, :, 0].astype(int), axis=0))) <= 3
+    assert upper.mode == "RGBA" and lower.mode == "RGB"
