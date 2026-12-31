@@ -551,6 +551,13 @@ Lispect で四角面率、UV の有効数、予算、指定時の PBR 4種とス
 原画を承認したら、部品ごとに寸法、変形の有無、接続先、カメラの最接近距離を決める。
 同じステージでも、床の反復部材とマイクの筐体は Sculta、歌い手の身体、髪、衣装、口の動きは Blender で作る。
 留め具は Sculta で形を作り、Blender で衣装への取り付けと変形時の接触を確認する。
+衣装の動作を比較する場合は [Symplect3D の Blender 衣装キャッシュ](Symplect3D.md#blender-garment-caches)
+を選べる。元のリグと現行の布計算を保存し、作業用コピーから評価済み人体、衣装、固定点と物性を出力する。
+単一の規則格子は Cloth、任意形状・自己接触・重ね着・人体付きは LayeredClothWorld で試す。
+同じ時刻、カメラ、照明で現行方式を `garment --audit`、候補を `garment` で検査する。
+`garment-check` の再計算・Lispect 検証後、新規保存した版を再読込する。失敗時は最後の正常姿勢を保持し、
+原画の輪郭、結び目・縫い目、裾の返り、急旋回時の遅れと収束を実時間で比較する。数値の合格と美術承認は別に記録する。
+
 衣装の布シミュレーション後、内外の関係が一定な布面に限って [ThreadFit の3Dレイヤー接触仕上げ](ThreadFitContact.md) を適用できる。候補は別の .blend へ戻し、元の衣装と全コマを比較してから採否を決める。
 `create-3d --plan` の `character` と `rig` には `rig_review` が付く。
 [Conceptual Smooth Rigging](ConceptualSmoothRigging.md) に沿って関節の断面と接触を検査し、動作の生成方法とは別に結果を記録する。

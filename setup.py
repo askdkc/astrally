@@ -77,6 +77,7 @@ GUIDES = [
     "StandRigCels",
     "SurfaceHairBSDF",
     "SurfaceProduction",
+    "Symplect3D",
     "ThreadFitContact",
     "ToonCrafter",
     "ConceptualSmoothRigging",

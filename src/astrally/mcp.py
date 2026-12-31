@@ -1075,6 +1075,20 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
               project_path(root,references),project_path(root,out),gate,steps)
         return compact(dict(**result,viewer=str(Path(out)/'viewer.html')))
 
+    @server.tool(annotations=evidence, structured_output=False)
+    async def astrally_symplect3d_garment(
+        source: str,
+        out: str,
+        action: Literal["simulate", "audit", "verify", "verify-audit"] = "simulate"
+    ) -> str:
+        """Run garment QA or verify a cache. Art review remains separate."""
+        from astrally.garment import run, verify
+
+        process = verify if action.startswith("verify") else run
+        return compact(await asyncio.to_thread(
+            process, local(root, source), project_path(root, out), audit=action.endswith("audit")
+        ))
+
     @server.tool(annotations=readonly, structured_output=False)
     async def astrally_liteca_status() -> str:
         """Report the local LiteCa runtime, devices and missing model weights."""

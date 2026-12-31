@@ -1,0 +1,10 @@
+[package]
+name = "symplect-garment"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+symplect3d = { path = "../symplect3d" }
+glam = "0.30"
+rayon = "1.12"
