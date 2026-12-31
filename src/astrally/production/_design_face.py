@@ -199,6 +199,8 @@ def skin(obj, orig, style):
     m.node_tree.links.new(noise.outputs["Fac"], mix.inputs[2])
     m.node_tree.links.new(mix.outputs[0], s.inputs["Base Color"])
     m.node_tree.links.new(noise.outputs["Fac"], s.inputs["Roughness"])
+    s.inputs["Coat Weight"].default_value = 0.045
+    s.inputs["Coat Roughness"].default_value = 0.275
 
 
 def iris(side, style):
@@ -216,7 +218,7 @@ def iris(side, style):
         limbus = np.clip((6.04 - r) / 0.75, 0, 1)
         spoke = (
             0.9
-            + 0.30 * np.sin(theta * 23 + r * 0.63)
+            + 0.41 * np.sin(theta * 23 + r * 0.63)
             + 0.14 * np.sin(theta * 59 - r * 0.28)
             + 0.12 * np.sin(theta * 81)
         )
@@ -224,7 +226,7 @@ def iris(side, style):
         for i, t in enumerate(theta):
             vertices.append(c + [r * np.cos(t), y, r * np.sin(t)])
             colors.append(
-                np.array([0.002, 0.0005, 0.0006]) + k[i] * np.array([0.111, 0.003, 0.007])
+                np.array([0.002, 0.0005, 0.0006]) + k[i] * np.array([0.152, 0.005, 0.009])
             )
             h = 1 + n * j + i
             b = 1 + n * j + (i + 1) % n
@@ -232,7 +234,15 @@ def iris(side, style):
     mesh = bpy.data.meshes.new("Radial iris")
     raw = np.array(vertices)
     q = sculpt(raw, style)
+    # Compensate for the lid deformation on the cap. Keep the sclera and
+    # eyelids editable independently of the round pigment and its pupil.
+    q[:, 0] = q[0, 0] + (raw[:, 0] - c[0]) * 0.995
+    q[:, 2] = q[0, 2] + (raw[:, 2] - c[2])
     mesh.from_pydata((q * 0.001).tolist(), [], faces)
+    radial = mesh.uv_layers.new(name="Iris")
+    for corner in mesh.loops:
+        x, _, z = raw[corner.vertex_index] - c
+        radial.data[corner.index].uv = (0.5 + x / 12.5, 0.5 + z / 12.5)
     obj = bpy.data.objects.new("Iris." + ("L" if side > 0 else "R"), mesh)
     bpy.context.collection.objects.link(obj)
     smooth(obj)

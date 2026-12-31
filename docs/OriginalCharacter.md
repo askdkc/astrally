@@ -77,6 +77,11 @@ to limit new art attempts on this invocation. Neither switch grants approval.
 * Read `inspect.json` for guide hashes, strand counts, measured distances
   between roots and skin, and mesh warnings. A zero error count can coexist
   with visual defects. A Lispect proof of a rejection verifies the rejection.
+  Each upper and lower lash object has a `projected_tips_0_6mm` record.
+  It excludes tips occluded by mesh surfaces and groups the remaining tips
+  by horizontal separation in the camera plane. A gap above 0.6 mm starts
+  a new group. This estimate excludes the lid contour and does not resolve
+  occlusion between individual fibers. Check the renders at native scale.
 * The design stage can create a model for the model sheet. It cannot issue
   director GO, certify a rig, release an unreviewed sheet, or grant production
   approval. Follow [character construction](ProductionGates.md#character-design-and-construction)

@@ -216,6 +216,29 @@ def build(job, out):
     return dict(saved=True)
 
 
+def lash_coverage(scene, xyz, job):
+    """Projected tip clusters after occlusion by mesh surfaces, excluding lid ink."""
+    graph = bpy.context.evaluated_depsgraph_get()
+    tips = xyz[:, -1]
+    result = {}
+    for label in job["angles"]:
+        cam = scene.objects["Head · " + label]
+        inv = cam.matrix_world.inverted()
+        ray = cam.matrix_world.to_quaternion() @ Vector((0, 0, 1))
+        projected = []
+        for tip in tips:
+            p = Vector(tip)
+            hit, *_ = scene.ray_cast(graph, p + ray * 0.00001, ray, distance=1.0)
+            if not hit:
+                projected.append((inv @ p).x * 1000)
+        ordered = np.sort(projected)
+        result[label] = dict(
+            exposed_tips=len(ordered),
+            groups=int(bool(len(ordered))) + int(np.count_nonzero(np.diff(ordered) > 0.6)),
+        )
+    return result
+
+
 def inspect(job, out):
     sys.path.insert(0, str(Path(job["tools"]) / "blender-asset-qa/scripts"))
     import qa_check
@@ -270,6 +293,10 @@ def inspect(job, out):
                 strands=n,
                 tapered=bool(np.all(r[:, 0] > r[:, -1])),
             )
+            if " lashes." in obj.name:
+                report["fibers"][obj.name]["projected_tips_0_6mm"] = lash_coverage(
+                    scene, xyz.reshape(n, -1, 3), job
+                )
     captures = {}
     for group in ("Head", "Body"):
         for name, az in job["angles"].items():
