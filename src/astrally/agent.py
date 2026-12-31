@@ -70,6 +70,9 @@ def dispatch(args: argparse.Namespace) -> int:
         }
         if args.japanimation_character:
             folder = production_root() / japanimation.REFERENCES
+            from astrally.production.character_standard import profiles
+
+            payload["character_standard"] = profiles()
             payload["character_pack"] = japanimation.character_pack(folder)
             payload["character_sheet"] = japanimation.character_sheet(folder)
             payload["character_3d"] = japanimation.character_3d(folder)

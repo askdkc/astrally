@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from astrally.docs.production import agent_context
+from astrally.production.host_policy import gateway_required
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -28,12 +29,18 @@ def test_agent_receives_every_skill_and_production_prompts() -> None:
     task = "ウォークスルーを改善する"
     receiver = "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read())"
     run = cli("agent", "run", "--task", task, "--", sys.executable, "-c", receiver)
-    assert run.returncode == 0, run.stderr
-    payload = json.loads(run.stdout)
-    assert payload["task"] == task
-    assert "character_prompt" not in payload
-    assert "character_sheet" not in payload and "character_pack" not in payload
-    context = payload["agent_context"]
+    if gateway_required():
+        assert run.returncode == 2 and "Lispect gateway" in run.stderr
+        context = json.loads(cli("agent", "context").stdout)
+        assert context == agent_context()
+        assert cli("world", "services").returncode == 2
+    else:
+        assert run.returncode == 0, run.stderr
+        payload = json.loads(run.stdout)
+        assert payload["task"] == task
+        assert "character_prompt" not in payload
+        assert "character_sheet" not in payload and "character_pack" not in payload
+        context = payload["agent_context"]
     credo = "DON'T BE LAZY. QUALITY IS MY SPIRIT."
     assert context["soul"] == (ROOT / "SOUL.md").read_text(encoding="utf-8")
     assert credo in context["soul"]
@@ -58,7 +65,8 @@ def test_agent_receives_every_skill_and_production_prompts() -> None:
     assert context["camera_request"] == (ROOT / "docs/CameraRequest.md").read_text(encoding="utf-8")
     assert context["instructions"] == (ROOT / "AGENTS.md").read_text(encoding="utf-8")
     assert context == json.loads(cli("agent", "context").stdout)
-    assert context == json.loads(cli("world", "services").stdout)["agent_context"]
+    if not gateway_required():
+        assert context == json.loads(cli("world", "services").stdout)["agent_context"]
 
 
 def test_japanimation_character_agent_receives_full_prompt() -> None:
@@ -75,9 +83,21 @@ def test_japanimation_character_agent_receives_full_prompt() -> None:
         "-c",
         receiver,
     )
-    assert run.returncode == 0, run.stderr
-    payload = json.loads(run.stdout)
-    assert payload["task"] == task
+    if gateway_required():
+        from astrally.production.character_standard import handoff, profiles
+
+        assert run.returncode == 2 and "Lispect gateway" in run.stderr
+        guide = json.loads(
+            cli("--json", "docs", "japanimation", "--plan", "character-modeling").stdout
+        )
+        assert guide["character_standard"] == profiles()
+        for key, value in handoff().items():
+            assert guide["template" if key == "worksheet" else key] == value
+        payload = dict(guide, character_sheet=guide["template"],agent_context=agent_context())
+    else:
+        assert run.returncode == 0, run.stderr
+        payload = json.loads(run.stdout)
+        assert payload["task"] == task
     prompt = ROOT / ".agents/skills/japanimation-workflow/references/character-prompt.md"
     assert payload["character_prompt"] == prompt.read_text(encoding="utf-8")
     plan = json.loads(cli("--json", "docs", "japanimation", "--plan", "model-sheet").stdout)
@@ -96,7 +116,10 @@ def test_agent_exit_and_missing_resources(tmp_path: Path, monkeypatch: pytest.Mo
     result = cli(
         "agent", "run", "--task", "test", "--", sys.executable, "-c", "raise SystemExit(7)"
     )
-    assert result.returncode == 7
+    if gateway_required():
+        assert result.returncode == 2 and "Lispect gateway" in result.stderr
+    else:
+        assert result.returncode == 7
     assert cli("agent", "run", "--task", "test").returncode == 2
     monkeypatch.setattr("astrally.docs.production.production_root", lambda: tmp_path)
     (tmp_path / "AGENTS.md").write_text("test")
@@ -130,11 +153,27 @@ def test_anime_studio_is_routed_from_both_production_modes(mode):
     studio = "astrally-anime-character-studio"
     receiver = "import sys;sys.stdout.buffer.write(sys.stdin.buffer.read())"
     flags = ["--japanimation-character"] if mode == "japanimation-workflow" else []
-    result = cli("agent", "run", *flags, "--task", "Reconstruct a stylized head", "--",
-                 sys.executable, "-c", receiver)
-    assert result.returncode == 0, result.stderr
-    payload = json.loads(result.stdout)
-    skills = payload["agent_context"]["skills"]
+    result = cli(
+        "agent",
+        "run",
+        *flags,
+        "--task",
+        "Reconstruct a stylized head",
+        "--",
+        sys.executable,
+        "-c",
+        receiver,
+    )
+    if gateway_required():
+        assert result.returncode == 2 and "Lispect gateway" in result.stderr
+        payload = json.loads(
+            cli("--json", "docs", "japanimation", "--plan", "character-modeling").stdout
+        )
+        skills = json.loads(cli("agent", "context").stdout)["skills"]
+    else:
+        assert result.returncode == 0, result.stderr
+        payload = json.loads(result.stdout)
+        skills = payload["agent_context"]["skills"]
     assert f"../{studio}/SKILL.md" in skills[mode]
     assert "docs/AnimeCharacterStudio.md" in skills[studio]
     guide = ROOT / "docs/AnimeCharacterStudio.md"
@@ -174,5 +213,9 @@ def test_background_workflows_are_routed_and_bundled(name, guide):
 def test_city_starter_builds_an_editable_world(tmp_path):
     recipe = ROOT / "examples/procedural/cinematic-district.json"
     result = cli("world", "generate", str(recipe), "--coarse", "--out", str(tmp_path / "district"))
+    if gateway_required():
+        assert result.returncode == 2 and "Lispect gateway" in result.stderr
+        assert not (tmp_path / "district").exists()
+        return
     assert result.returncode == 0, result.stderr
     assert (tmp_path / "district" / "manifest.json").is_file()

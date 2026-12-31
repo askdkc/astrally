@@ -273,6 +273,10 @@ def lookup(
         if CHARACTER_PLANS.intersection(ids):
             from astrally.docs.production import anime_3d_shortcuts
 
+            from astrally.production import character_standard
+
+            documents["character_standard"] = character_standard.profiles()
+            documents["construction_schema"] = character_standard.Construction.model_json_schema()
             documents["character_pack"] = character_pack(folder)
             documents["anime_3d_shortcuts"] = anime_3d_shortcuts()
         if "character-3d" in cards["techniques"]:
@@ -320,6 +324,8 @@ def show(args: argparse.Namespace) -> int:
                 print(documents["template"], end="\n\n")
             if "character_pack" in documents:
                 print(documents["character_pack"], end="\n\n")
+            if "character_standard" in documents:
+                print(documents["character_standard"]["instructions"])
             if "character_3d" in documents:
                 print(documents["character_3d"], end="\n")
             print(render(cards))

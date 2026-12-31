@@ -1,0 +1,939 @@
+{
+  "assets": [
+    {
+      "id": "female",
+      "title": "Female body base",
+      "creator": "Dori Mur",
+      "source": "https://www.fab.com/listings/60ca248c-f02f-4866-b5f7-06a27682b7e2",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "generated_with_ai": false,
+      "art_approved": false,
+      "files": [
+        {
+          "path": "female/female_body_base.glb",
+          "scope": "example",
+          "sha256": "8835ba47243868562175115e52d76dad3516c07e88ec05091d809283d9137bf8"
+        },
+        {
+          "path": "female/maneken.fbx",
+          "scope": "example",
+          "sha256": "0a13adcd473802c96f5106585434594e466d9b7a90ed494fea3ae1b59788e918"
+        }
+      ],
+      "usage": "mesh_interchange"
+    },
+    {
+      "id": "male",
+      "title": "BASE MALE BODY [MESHY]",
+      "creator": "EthanFromEngland",
+      "source": "https://www.fab.com/listings/c55ce22b-4f0b-440f-9e9f-f1e7746cc7bf",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "generated_with_ai": true,
+      "art_approved": false,
+      "files": [
+        {
+          "path": "male/GREY_MALE_BASE_FIGURE_0920222647.fbx",
+          "scope": "example",
+          "sha256": "cacc204aabbe888ad80477910f32a1c8c23e70985cd1ea5e645d1255414deb03"
+        },
+        {
+          "path": "downloads/male/GREY_MALE_BASE_FIGURE_0920222647.png",
+          "scope": "local",
+          "sha256": "9993f9d34e2ad67b97910fd02b08faf75155c4e9f48ef8c1d80fec67a587d85a"
+        },
+        {
+          "path": "male/base_male_body_meshy.glb",
+          "scope": "example",
+          "sha256": "e852d663e066418348e55ccec7fb76e87e5e33ad8c60bd07939fb377f96e2443"
+        }
+      ],
+      "usage": "mesh_interchange"
+    },
+    {
+      "id": "hair-03",
+      "title": "Pocolov Hair 03",
+      "creator": "Pocolov Studio",
+      "source": "https://www.fab.com/listings/2257098d-b77c-4eef-9132-85f1454f0ae3",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "generated_with_ai": false,
+      "art_approved": false,
+      "files": [
+        {
+          "scope": "local",
+          "path": "downloads/hair-03/AvA_Brows_01.jpg",
+          "sha256": "0109e42d86dfb5a89a10de07450b770e0e09036a2b09a87403d4299e9d096f01"
+        },
+        {
+          "scope": "local",
+          "path": "downloads/hair-03/AvA_Brows_01_A.jpg",
+          "sha256": "217aea6b95a6c8df5c4b3f2e1a46e8bc525553f98838833826e5ce2f0f8f1cac"
+        },
+        {
+          "scope": "local",
+          "path": "downloads/hair-03/AvA_Brows_01_N.jpg",
+          "sha256": "e319e310a19644aa78683d74cee65c902ce05894054c636d5813895606d0eb14"
+        },
+        {
+          "scope": "local",
+          "path": "downloads/hair-03/AvA_Eyes7.jpg",
+          "sha256": "035c156550d743fef6ed2f0cfa4610d1d729693ed6fbade0d392e24b7606a531"
+        },
+        {
+          "scope": "local",
+          "path": "downloads/hair-03/AvA_Eyes_A.jpg",
+          "sha256": "3ce8bb43008bace49e097f68198f182d9235ecf703b20618894e2af438d95750"
+        },
+        {
+          "scope": "local",
+          "path": "downloads/hair-03/AvA_Eyes_Spec.jpg",
+          "sha256": "c865edc43e28e0d4ba0dd6fb517b58adcfec2c9344482c67bf849f975f2314ae"
+        },
+        {
+          "scope": "local",
+          "path": "downloads/hair-03/AvA_Skin_Girl_04.png",
+          "sha256": "d1c7b24a34febbe63a4b62c4d00960be16f669a06f05038fe2b7971dff016813"
+        },
+        {
+          "scope": "local",
+          "path": "downloads/hair-03/AvA_Skin_YoungGirl_N_01.png",
+          "sha256": "a685d0885629fa50fab3c01a3de52ecb79f9f76d475d359af04bb453d598e87b"
+        },
+        {
+          "scope": "local",
+          "path": "downloads/hair-03/EyeLashes.jpg",
+          "sha256": "3c01c43ee82849fd12ef36555a6a53dc6e7471f5335b2b95c482b0f2a0a4d1fb"
+        },
+        {
+          "scope": "local",
+          "path": "downloads/hair-03/Hair_01A.jpg",
+          "sha256": "4a2e90df1f783f7d1120a728d7f3fb9cebafb2952ac83acf1fa2715173db36d8"
+        },
+        {
+          "scope": "local",
+          "path": "downloads/hair-03/Hair_01A1.jpg",
+          "sha256": "832e93a7efa930290beaab824ac86b2f48aa4218b393a312d8f98a67054d4253"
+        },
+        {
+          "scope": "local",
+          "path": "downloads/hair-03/Hair_01_Gray.png",
+          "sha256": "3ca6eeab41dada7d667069e2c036f61d759407668ec30f10c4a4df3440db9878"
+        },
+        {
+          "scope": "local",
+          "path": "downloads/hair-03/Hair_03.FBX",
+          "sha256": "deacc3c31adfc139ecc676c172b73f6d2b138a44e994d0f049b19547d6e1c75a"
+        },
+        {
+          "scope": "local",
+          "path": "downloads/hair-03/Hair_Texture_A.jpg",
+          "sha256": "1abce1f4ceb8ab5eeae7615a0d442a460f7c3f857a2858bbeb06621aa774ba02"
+        },
+        {
+          "scope": "local",
+          "path": "downloads/hair-03/Hair_Texture_Black.jpg",
+          "sha256": "e9ad50083c31ab007ce97ccdaf6443ec00c5710dbf2dede62ced0a7c62464df1"
+        },
+        {
+          "scope": "local",
+          "path": "downloads/hair-03/Hair_Texture_Blue.jpg",
+          "sha256": "be13e2289391c5f9dac8da3c3e10caa3da946758e59cafca8ae16e5d85b61a3d"
+        },
+        {
+          "scope": "local",
+          "path": "downloads/hair-03/Hair_Texture_Brown.jpg",
+          "sha256": "c9f248463408935ed428a189b193ab8fb637e0ced1ed0318360c3c3558462f1f"
+        },
+        {
+          "scope": "local",
+          "path": "downloads/hair-03/Hair_Texture_Pink.jpg",
+          "sha256": "ad23ca63b0b4537179a505c1ea27571a93d65a397f9bae42dc7c494554fb1d3a"
+        },
+        {
+          "scope": "local",
+          "path": "downloads/hair-03/Hair_Texture_Red.jpg",
+          "sha256": "98e1fcc42bf22367deb41d435a2fd211e520f3df85b4a034f84f0724284402f5"
+        },
+        {
+          "scope": "local",
+          "path": "downloads/hair-03/Human_hair.jpg",
+          "sha256": "233ec2ffcbd50224bb032f130001c3f0efdd99e646777f4a67280eda65f5fc56"
+        },
+        {
+          "scope": "local",
+          "path": "downloads/hair-03/Hair_01A2.jpg",
+          "sha256": "79cff0379db84427a5d3a4df8253da34ff50a7eb2058558f609a30abef543a29"
+        }
+      ],
+      "usage": "hold"
+    },
+    {
+      "id": "hair-06",
+      "title": "Pocolov Hair 06",
+      "creator": "Pocolov",
+      "source": "https://www.fab.com/listings/14c3cd52-02f9-4bfe-bb40-b5c3acb1f428",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "generated_with_ai": false,
+      "art_approved": false,
+      "files": [
+        {
+          "path": "hair-06/Hair_01A1.jpg",
+          "scope": "example",
+          "sha256": "832e93a7efa930290beaab824ac86b2f48aa4218b393a312d8f98a67054d4253"
+        },
+        {
+          "path": "hair-06/Hair_01A2.jpg",
+          "scope": "example",
+          "sha256": "79cff0379db84427a5d3a4df8253da34ff50a7eb2058558f609a30abef543a29"
+        },
+        {
+          "path": "hair-06/Hair_01_Gray.png",
+          "scope": "example",
+          "sha256": "3ca6eeab41dada7d667069e2c036f61d759407668ec30f10c4a4df3440db9878"
+        },
+        {
+          "path": "hair-06/Hair_Texture_A.jpg",
+          "scope": "example",
+          "sha256": "1abce1f4ceb8ab5eeae7615a0d442a460f7c3f857a2858bbeb06621aa774ba02"
+        },
+        {
+          "path": "hair-06/Hair_Texture_Black.jpg",
+          "scope": "example",
+          "sha256": "e9ad50083c31ab007ce97ccdaf6443ec00c5710dbf2dede62ced0a7c62464df1"
+        },
+        {
+          "path": "hair-06/Pocolov Hair 06.fbx",
+          "scope": "example",
+          "sha256": "123bc3f8a43c3b88c17cce133c831fcabb567a5a167ce3502b90978d96606634"
+        }
+      ],
+      "usage": "hair_mesh"
+    },
+    {
+      "id": "hair-17",
+      "title": "Pocolov Hair 17",
+      "creator": "Pocolov Studio / Thang",
+      "source": "https://www.fab.com/listings/7f6f687d-bb13-40c6-8b69-64044ededc1d",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "generated_with_ai": false,
+      "art_approved": false,
+      "files": [
+        {
+          "path": "hair-17/Hair_01A1.jpg",
+          "scope": "example",
+          "sha256": "832e93a7efa930290beaab824ac86b2f48aa4218b393a312d8f98a67054d4253"
+        },
+        {
+          "path": "hair-17/Hair_01A2.jpg",
+          "scope": "example",
+          "sha256": "79cff0379db84427a5d3a4df8253da34ff50a7eb2058558f609a30abef543a29"
+        },
+        {
+          "path": "hair-17/Hair_01_Gray.png",
+          "scope": "example",
+          "sha256": "3ca6eeab41dada7d667069e2c036f61d759407668ec30f10c4a4df3440db9878"
+        },
+        {
+          "path": "hair-17/Hair_Texture_A.jpg",
+          "scope": "example",
+          "sha256": "1abce1f4ceb8ab5eeae7615a0d442a460f7c3f857a2858bbeb06621aa774ba02"
+        },
+        {
+          "path": "hair-17/Hair_Texture_Black.jpg",
+          "scope": "example",
+          "sha256": "e9ad50083c31ab007ce97ccdaf6443ec00c5710dbf2dede62ced0a7c62464df1"
+        },
+        {
+          "path": "hair-17/Pocolov Hair 17.fbx",
+          "scope": "example",
+          "sha256": "79fa2025367bdad8ad4da5bb8a8ac97026ed233abf71f6e4737b02b07d13b963"
+        }
+      ],
+      "usage": "hair_mesh"
+    },
+    {
+      "id": "anime-hair",
+      "title": "Anime hair",
+      "creator": "Gis-juskos-2",
+      "source": "https://www.fab.com/listings/6efa4147-bb56-4ff8-9a71-fb176836479e",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "generated_with_ai": false,
+      "art_approved": false,
+      "files": [
+        {
+          "path": "downloads/anime-hair/anime_hair_01.fbx",
+          "scope": "local",
+          "sha256": "037d2dab5ead257802d61d350dd1a46a97d9a77cfa8eefe10f455776c5ecbe64"
+        }
+      ],
+      "usage": "hold"
+    },
+    {
+      "id": "hina",
+      "title": "Hina 3D Anime Character Girl for Blender",
+      "creator": "CGCOOL",
+      "source": "https://www.fab.com/listings/d5d356ab-e99a-4681-a95b-12d8057db771",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "generated_with_ai": false,
+      "art_approved": false,
+      "files": [
+        {
+          "path": "hina/hina_3d_anime_character_girl_for_blender.glb",
+          "scope": "example",
+          "sha256": "3dbae4beabac78c350782abac51680bdb87c6cd22b132f88acfb1940ebdf556b"
+        },
+        {
+          "path": "downloads/hina/source/ch05.blend",
+          "scope": "local",
+          "sha256": "2d529f50185236126c3484af339c6e86af43c73dbdae26a5031ed5e9313d305d"
+        },
+        {
+          "path": "downloads/hina/textures/_01.png",
+          "scope": "local",
+          "sha256": "3f0bd2e2c0e622b0b7514d66df784d4c6396dfead51eb3e67903dd26621df034"
+        },
+        {
+          "path": "downloads/hina/textures/_02.png",
+          "scope": "local",
+          "sha256": "934168252a9be190b30f3e10dafbd7f56b6eaba864c0886377cdab5d716e0ef6"
+        },
+        {
+          "path": "downloads/hina/textures/_03.png",
+          "scope": "local",
+          "sha256": "4139d2fb86f8a5486fb3303cebfd218b9cf681fee6b24d610faad05a3e9d4b19"
+        },
+        {
+          "path": "downloads/hina/textures/_04.png",
+          "scope": "local",
+          "sha256": "e4e553a43905d4394cb855a45586b11a7c69ab3cee646f4244ff13b3c7df0ecb"
+        },
+        {
+          "path": "downloads/hina/textures/_06.png",
+          "scope": "local",
+          "sha256": "1a28aae8eec9e1b11beed48d9ace746e23a8b2c81decebcfbca44c868ccec5b9"
+        },
+        {
+          "path": "downloads/hina/textures/_07.png",
+          "scope": "local",
+          "sha256": "d85d3b52d0322af79de17bd7052a1d3d74f035be9d7ab7cff64ff968bb4b1da1"
+        },
+        {
+          "path": "downloads/hina/textures/_08.png",
+          "scope": "local",
+          "sha256": "ba4cbc94576d34abb4e25c2fefc81e7c8ea7a53d48219bcddbad8b455ec3a00d"
+        },
+        {
+          "path": "downloads/hina/textures/_09.png",
+          "scope": "local",
+          "sha256": "2c52ea861bc61456ffd029b0d307990977b37beb6d1b6f992626cb532e238418"
+        },
+        {
+          "path": "downloads/hina/textures/_10.png",
+          "scope": "local",
+          "sha256": "58b8b9a428e0460ff2d900365ce85bb96675d4a85eb4c6f55e067efa527fdc4d"
+        },
+        {
+          "path": "downloads/hina/textures/_12.png",
+          "scope": "local",
+          "sha256": "e21492db7341facff2c8eebceb1f465daaa8da534f8fd09fda3b79cf0a50808d"
+        },
+        {
+          "path": "downloads/hina/textures/_13.png",
+          "scope": "local",
+          "sha256": "482497a1530336ade1fd6d3980f65ee8ff1d374eb7fdb6a7086a33e570cc2820"
+        },
+        {
+          "path": "downloads/hina/textures/_14.png",
+          "scope": "local",
+          "sha256": "81ad3296ed82010cb22348f8938aebeed2aad20d5332a855a6b9cdb2805c6001"
+        },
+        {
+          "path": "downloads/hina/textures/_15.png",
+          "scope": "local",
+          "sha256": "d789070461e193da48ae051cec3a1ae5f9255374fe7ac749164d91f7eff6c6eb"
+        },
+        {
+          "path": "downloads/hina/textures/_16.png",
+          "scope": "local",
+          "sha256": "1e326e9735498ae2be37d942f2510e5e104efecf5fa74b66a2bd1788f25038d2"
+        }
+      ],
+      "usage": "glb_skin_inspection_only"
+    },
+    {
+      "id": "girl",
+      "title": "Girl",
+      "creator": "SculptEon",
+      "source": "https://www.fab.com/listings/0c52631a-fc08-4b2c-b19c-5c48f2af544e",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "generated_with_ai": false,
+      "art_approved": false,
+      "files": [
+        {
+          "path": "downloads/girl/SubTool-0-11411535.OBJ",
+          "scope": "local",
+          "sha256": "b4958ce3d32c532375e505890f8841ee10ba385b2e4784ae9ca170abee84780c"
+        },
+        {
+          "path": "downloads/girl/SubTool-0-11411535.mtl",
+          "scope": "local",
+          "sha256": "eccb0d158bf8aa4c8ff2019b79c8e79451aa9921106de9aaadb4658cac0c38bf"
+        },
+        {
+          "path": "downloads/girl/SubTool-1-16479631.OBJ",
+          "scope": "local",
+          "sha256": "02993cb3b1b2f5c5a8a052fa74abb5ffd02abab9423d00d6a39e9f534f4c7370"
+        },
+        {
+          "path": "downloads/girl/SubTool-1-16479631.jpg",
+          "scope": "local",
+          "sha256": "4e77911b7f904a079f76eb7bfd6670079e91911407603c15c1fcdab10f55a04a"
+        },
+        {
+          "path": "downloads/girl/SubTool-1-16479631.mtl",
+          "scope": "local",
+          "sha256": "23f9592b2a7111c4c498010913edd77b076369dd68dc47435989a433ae902f77"
+        },
+        {
+          "path": "downloads/girl/SubTool-10-8235292.OBJ",
+          "scope": "local",
+          "sha256": "696fd59f94f4786572c17440344af70bebd98351340eca7e1a83fbb1d81c7a7b"
+        },
+        {
+          "path": "downloads/girl/SubTool-10-8235292.jpg",
+          "scope": "local",
+          "sha256": "922397a53e3da75f2d529c7a42fd08365d1817937e36397388f0ad1e5210214e"
+        },
+        {
+          "path": "downloads/girl/SubTool-10-8235292.mtl",
+          "scope": "local",
+          "sha256": "c6363ba6728b36c4a25fedee4573d39db582c79884118881890cd62e9c7dcb6c"
+        },
+        {
+          "path": "downloads/girl/SubTool-11-8235292.OBJ",
+          "scope": "local",
+          "sha256": "e47c5d43862a1f3c0ff9331ef347ae772c4fc02ca605d5d8900914b5d99e0021"
+        },
+        {
+          "path": "downloads/girl/SubTool-11-8235292.jpg",
+          "scope": "local",
+          "sha256": "5d8de71ad397a38c778688f35a07ddb69106194f76df7b95990f063d344b40bd"
+        },
+        {
+          "path": "downloads/girl/SubTool-11-8235292.mtl",
+          "scope": "local",
+          "sha256": "fe5171c3154541e713637565ab6c7936abfa905422969709a7c6f340f2138720"
+        },
+        {
+          "path": "downloads/girl/SubTool-12-8235292.OBJ",
+          "scope": "local",
+          "sha256": "760b6f0e9ae8d2f55e97d07327c97eee820b0bc48d1f27501c3511adbb322f84"
+        },
+        {
+          "path": "downloads/girl/SubTool-12-8235292.jpg",
+          "scope": "local",
+          "sha256": "bf7a15c778fb8b541d9744cbce0607f5114574f7b82142c7e3122b6a105a5307"
+        },
+        {
+          "path": "downloads/girl/SubTool-12-8235292.mtl",
+          "scope": "local",
+          "sha256": "d20b08cf779872da8628a40f37a7a4ab08cf13ee03eff928433c674a9181ac7c"
+        },
+        {
+          "path": "downloads/girl/SubTool-2-5720984.OBJ",
+          "scope": "local",
+          "sha256": "960bdc6c44d9610897d6c60dae5d0bc045f2b2b072af681746563d6466a31e1c"
+        },
+        {
+          "path": "downloads/girl/SubTool-2-5720984.mtl",
+          "scope": "local",
+          "sha256": "b923dd8000d1bf9525c17a4093310b18b85521a9eb4d4fb58d8e92f30ad79095"
+        },
+        {
+          "path": "downloads/girl/SubTool-3-5152400.OBJ",
+          "scope": "local",
+          "sha256": "f74d17277a2d2e4f8ccd8a3850ec222689bd4b5de540ae1e3b1adcb4896f89c0"
+        },
+        {
+          "path": "downloads/girl/SubTool-3-5152400.jpg",
+          "scope": "local",
+          "sha256": "ddcc08b959761e32a12148e4f624ee0f8fab15af57ae84538ffb0fa7130d0d66"
+        },
+        {
+          "path": "downloads/girl/SubTool-3-5152400.mtl",
+          "scope": "local",
+          "sha256": "c33876e2c1d6d6a54fd9cde3e105bc483fb14b3062dd872f5e3814a02e78e469"
+        },
+        {
+          "path": "downloads/girl/SubTool-4-5152400.OBJ",
+          "scope": "local",
+          "sha256": "10be631491f9cb0287bb9ac82891b34ff342dbcda2d0c6bdddb1bb422e76d08f"
+        },
+        {
+          "path": "downloads/girl/SubTool-4-5152400.jpg",
+          "scope": "local",
+          "sha256": "54abd7cf0c08f9442a086d8598e422432b8517821d8fcd7c36570a840360d241"
+        },
+        {
+          "path": "downloads/girl/SubTool-4-5152400.mtl",
+          "scope": "local",
+          "sha256": "ee64beea46052bb42b7c993863cd73316c14d1efa0ea9cfb1d52d5c05236e5a0"
+        },
+        {
+          "path": "downloads/girl/SubTool-5-14568455.OBJ",
+          "scope": "local",
+          "sha256": "ae532a80ab6766495c960058fd7837ba3b6aeff837ecb791dbad52aec95a2202"
+        },
+        {
+          "path": "downloads/girl/SubTool-5-14568455.jpg",
+          "scope": "local",
+          "sha256": "18edc5d4f8a064a72225e2c3498720dd1c9f10746fd81bef0859fb5125e554d4"
+        },
+        {
+          "path": "downloads/girl/SubTool-5-14568455.mtl",
+          "scope": "local",
+          "sha256": "3c36dc7f1c1c6190a626ec1e838532fcc95af45ad93cf70dd415d29938631909"
+        },
+        {
+          "path": "downloads/girl/SubTool-6-14568455.OBJ",
+          "scope": "local",
+          "sha256": "0f5c849aec6bb95b225f15de75a9832125393eb22f8082700978b25070142a01"
+        },
+        {
+          "path": "downloads/girl/SubTool-6-14568455.jpg",
+          "scope": "local",
+          "sha256": "343cc4f8c958a0843e2b677aab6adb4e63e3fbda281ebdc41fab0113e8689031"
+        },
+        {
+          "path": "downloads/girl/SubTool-6-14568455.mtl",
+          "scope": "local",
+          "sha256": "fc6ef91d0d3a2ce843dfe96265cd828d4865ad069b011295afec216ab9523afb"
+        },
+        {
+          "path": "downloads/girl/SubTool-7-16479631.OBJ",
+          "scope": "local",
+          "sha256": "7282954ee9915617857327aac5f8089c75e8a9596365b71d6ee1d0f4ca78f0f2"
+        },
+        {
+          "path": "downloads/girl/SubTool-7-16479631.jpg",
+          "scope": "local",
+          "sha256": "9c69802c732eb4370bd30187ed2cd9a5b3d69d9796f1fa26db5961ce91741350"
+        },
+        {
+          "path": "downloads/girl/SubTool-7-16479631.mtl",
+          "scope": "local",
+          "sha256": "20cbe8b8b810b98e500b507cba182669bd6b31e6a56c3cd43c40f772a198f417"
+        },
+        {
+          "path": "downloads/girl/SubTool-8-16479631.OBJ",
+          "scope": "local",
+          "sha256": "a774a8a092c1d6ec69a541212429bcbb93c4e57e7ffeba2d49adaffef33313a5"
+        },
+        {
+          "path": "downloads/girl/SubTool-8-16479631.jpg",
+          "scope": "local",
+          "sha256": "9c69802c732eb4370bd30187ed2cd9a5b3d69d9796f1fa26db5961ce91741350"
+        },
+        {
+          "path": "downloads/girl/SubTool-8-16479631.mtl",
+          "scope": "local",
+          "sha256": "15b83d15fe077ea4078aa487b237aebed5bfba80ca83a88af574cf0f040e89a4"
+        },
+        {
+          "path": "downloads/girl/SubTool-9-8235292.OBJ",
+          "scope": "local",
+          "sha256": "79355a0d01ef9587e84ba175964917149ab11f3a37bf4fcd6ace9c9af9ab858e"
+        },
+        {
+          "path": "downloads/girl/SubTool-9-8235292.jpg",
+          "scope": "local",
+          "sha256": "ddb2d36b8b80df037e8af888f67b4a014d0ba8a8669d519c991f5790e260da63"
+        },
+        {
+          "path": "downloads/girl/SubTool-9-8235292.mtl",
+          "scope": "local",
+          "sha256": "27efb114dc69f963d1205f73dc135adcab2c7e171fdb91038c7a00915c475dab"
+        }
+      ],
+      "usage": "hold"
+    },
+    {
+      "id": "crate",
+      "title": "Industrial Miscellaneous Military Crate Wood Old 03",
+      "creator": "Quixel Megascans",
+      "source": "https://www.fab.com/listings/e1248ec6-9927-4a16-bf9f-b61017915662",
+      "license": "Fab Standard License",
+      "license_url": "https://www.fab.com/eula",
+      "generated_with_ai": false,
+      "art_approved": false,
+      "files": [
+        {
+          "path": "megascans/industrial_miscellaneous_military_crate_wood_old_03_wlkice0_high.glb",
+          "scope": "local",
+          "sha256": "8057dea55a9e4bfc5309263fdb8b61b4d566a2887acb553117195c62d29d00ae"
+        }
+      ],
+      "usage": "pbr_prop"
+    },
+    {
+      "id": "maiden-moo",
+      "title": "Maiden Moo(2021)",
+      "creator": "ScarletJadeDream (design credited to Rinotuna)",
+      "source": "https://www.fab.com/listings/b1ec1260-ac77-40b1-bde1-707063d363ac",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "generated_with_ai": false,
+      "art_approved": false,
+      "files": [
+        {
+          "path": "maiden-moo/maiden_moo2021.glb",
+          "scope": "local",
+          "sha256": "5f74e8076565087fa04b9c05d2ea82e24a3ff388ed74c9d3f7934fb53d5cd271"
+        }
+      ],
+      "usage": "static_sculpt"
+    },
+    {
+      "id": "modern",
+      "title": "Modern Female Character",
+      "creator": "Alpen wolf",
+      "source": "https://www.fab.com/listings/468f4d31-a500-430d-b832-736cc9896aa2",
+      "license": "Fab Standard License",
+      "license_url": "https://www.fab.com/eula",
+      "generated_with_ai": false,
+      "art_approved": false,
+      "files": [
+        {
+          "path": "modern/army_girl.fbx",
+          "scope": "local",
+          "sha256": "bf1524fe824e38be9c60e31d7efab3aa37c0f98298c7fba32fb58f8218009a69"
+        },
+        {
+          "path": "modern/body_AO.tga",
+          "scope": "local",
+          "sha256": "6680ae72944edf5d3acab4db54222a00577af4160fb4a3e7e237d64b82ded2e6"
+        },
+        {
+          "path": "modern/body_Diffuse.tga",
+          "scope": "local",
+          "sha256": "d928e1c3e21e0a03a1580dc0948440135d1fff7ba3c8292be2b2886ef729f0e7"
+        },
+        {
+          "path": "modern/body_Grossiness.tga",
+          "scope": "local",
+          "sha256": "ffe62a17c0538ce3de21a50db269063dba56448b702db85bc4dc91134612b579"
+        },
+        {
+          "path": "modern/body_Metallic.tga",
+          "scope": "local",
+          "sha256": "5a969dc5b800d8aae19f22148f812fdf175ee8274eec85c4bfb3bc30a4ea1872"
+        },
+        {
+          "path": "modern/body_Normal.tga",
+          "scope": "local",
+          "sha256": "ada302aeef9387e8003d71f4b7c4aeab720a1de9f43d1cd18554d53583a8000a"
+        },
+        {
+          "path": "modern/body_Roughness.tga",
+          "scope": "local",
+          "sha256": "e20fc9b0119e07bef95e6cd3428be311a315062fcf93a3cffa8c50c04f835407"
+        },
+        {
+          "path": "modern/body_Specular.tga",
+          "scope": "local",
+          "sha256": "51adbf99bd288c862df38fa69332e6d14d18281960c53187291ae24abb644123"
+        },
+        {
+          "path": "modern/eyelashes_Alpha.tga",
+          "scope": "local",
+          "sha256": "5b7b8739c525228c75ad4b5d1d43681efd9af8ed8ff605b3ed83aafba3c242d1"
+        },
+        {
+          "path": "modern/girl.blend",
+          "scope": "local",
+          "sha256": "9b3a3f15bd10bd8f892c7e9b46884bcbe0576fd28b4a081fc27a70a55e8e90d8"
+        },
+        {
+          "path": "modern/hair_Alpha.tga",
+          "scope": "local",
+          "sha256": "3453463887659bcf7a46e1ee8e71ef969d547c86f6264b81b00c0867010a902a"
+        },
+        {
+          "path": "modern/hair_Diffuse.tga",
+          "scope": "local",
+          "sha256": "0a3291cb6865dfa042257d223e728f81f782ade48ae59b9247b8337064b4985b"
+        },
+        {
+          "path": "modern/hair_Normal.tga",
+          "scope": "local",
+          "sha256": "8a96b2176a6a8a7b32389416bf55b6c3c7aee8876435b3483f5c03e88fd4a814"
+        },
+        {
+          "path": "modern/head_AO.tga",
+          "scope": "local",
+          "sha256": "4a86a10e24f562c4f0def73c594104df0c0875641ba556c0f127c29b69c0b660"
+        },
+        {
+          "path": "modern/head_Diffuse.tga",
+          "scope": "local",
+          "sha256": "d9220a978794e71c67a14b9a6c91f6a0e3614d54aca58f536cb46edbff1299e5"
+        },
+        {
+          "path": "modern/head_Grossiness.tga",
+          "scope": "local",
+          "sha256": "b1848a3c61d890ca3ae292150d6affc624c0b5c59f5b5f581a457f6347ef2339"
+        },
+        {
+          "path": "modern/head_Normal.tga",
+          "scope": "local",
+          "sha256": "99f879d96c0fa834c4dfa5e630081dd912ced741e30d635020f6e179b4a79238"
+        },
+        {
+          "path": "modern/head_Roughness.tga",
+          "scope": "local",
+          "sha256": "0a251218dde381670fb76cc7452c0fb4f4b99979deb1bad29420d90f59b13ba2"
+        },
+        {
+          "path": "modern/head_Specular.tga",
+          "scope": "local",
+          "sha256": "df832ee6ab30fb54efaa03a7d48ecf90b4a49d2938f2c113247551152e8b5f8e"
+        }
+      ],
+      "usage": "game_rig_interchange"
+    },
+    {
+      "id": "anime-head",
+      "title": "Free Pack - Anime Head",
+      "creator": "PolyOne Studio",
+      "source": "https://www.fab.com/listings/01cd3fd5-02c0-44ba-8aa5-c1addaa4286e",
+      "license": "Fab Standard License (Personal)",
+      "license_url": "https://www.fab.com/eula",
+      "generated_with_ai": false,
+      "art_approved": false,
+      "files": [
+        {
+          "path": "anime-head/Anime_AdultMale_M_Base_color.png",
+          "scope": "local",
+          "sha256": "d0001700030d132895a5df49f8e493da2fe8bc5a903057608de2a59238c91d65"
+        },
+        {
+          "path": "anime-head/Free Pack - Anime Head.fbx",
+          "scope": "local",
+          "sha256": "7de9a041667752e439e0a57354a6aca3b3c3b3b0416fbb87670dc0e13dbe820c"
+        },
+        {
+          "path": "anime-head/free_pack_anime_head.blend",
+          "scope": "local",
+          "sha256": "63380495b8bfedb717812e745255d12ee9ea984dc9b1f5f0f279af7d81a6ba0b"
+        }
+      ],
+      "usage": "head_topology"
+    },
+    {
+      "id": "ears",
+      "title": "Free Pack - Ears",
+      "creator": "PolyOne Studio",
+      "source": "https://www.fab.com/listings/4f61007b-1b05-4e93-8b25-5a0884de7ea9",
+      "license": "Fab Standard License",
+      "license_url": "https://www.fab.com/eula",
+      "generated_with_ai": false,
+      "art_approved": false,
+      "usage": "ear_lod",
+      "files": [
+        {
+          "path": "ears/free_pack_ears.blend",
+          "scope": "local",
+          "sha256": "f175ad99f9e6961b6b4c90778f62f3675dbf69e0a1c97ea53f50980696ea569e"
+        },
+        {
+          "path": "ears/free_pack_ears.fbx",
+          "scope": "local",
+          "sha256": "9017736bb0c26ac8e737168c9790d2c524d64a23f816834f261927e413dc54aa"
+        }
+      ]
+    },
+    {
+      "id": "paladin",
+      "title": "Stylized Paladin",
+      "creator": "Hawtor Studio",
+      "source": "https://www.fab.com/listings/a3cea968-df2c-41bb-829a-6c0bfd295392",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "generated_with_ai": false,
+      "art_approved": false,
+      "usage": "game_rig",
+      "files": [
+        {
+          "path": "paladin/Stylized_Paladin_Clean.blend",
+          "scope": "local",
+          "sha256": "302974087e2077c6203ae66080b7f1d4615d40e7c928d3dc48d478d4de0051da"
+        },
+        {
+          "path": "paladin/Textures/Armor_Base_color.png",
+          "scope": "local",
+          "sha256": "aa2ac97a0a0387f574ca688d4c6d41d3ded018b34250292de49d086679222acb"
+        },
+        {
+          "path": "paladin/Textures/Armor_Metallic.png",
+          "scope": "local",
+          "sha256": "c9bff6bd819845d05f88b7ff9984292d6c1869e320ff41e542aa4e4eda94ec6e"
+        },
+        {
+          "path": "paladin/Textures/Armor_Normal_OpenGL.png",
+          "scope": "local",
+          "sha256": "0615f8dddfe14c849611b6ad05eae08b0de87f5e565af10ff47b4f54f3ebdde7"
+        },
+        {
+          "path": "paladin/Textures/Armor_Roughness.png",
+          "scope": "local",
+          "sha256": "e5dcda8d1fccab7366aa7c1b312abb86201534bf5d129fb6c3e22e1410b388e0"
+        },
+        {
+          "path": "paladin/Textures/Body_Base_color.png",
+          "scope": "local",
+          "sha256": "84e3d9f62f579a7f6899ffa5908a830e3d22a8c89fb8dae60c1d016fa0f32216"
+        },
+        {
+          "path": "paladin/Textures/Body_Metallic.png",
+          "scope": "local",
+          "sha256": "41a8c2d58782abca9d4b79dc2b4d59fa460a731b081212ba4723c7b64017b780"
+        },
+        {
+          "path": "paladin/Textures/Body_Normal_OpenGL.png",
+          "scope": "local",
+          "sha256": "0ae5d1e6ccc456eb7755fc6493fee63f1856bdc5cb9e0593714d7700e8ebf2c5"
+        },
+        {
+          "path": "paladin/Textures/Body_Roughness.png",
+          "scope": "local",
+          "sha256": "e4516022c9bb7927a65dfe4d18cabefeb7458273a7fbd453e3c8f1368c266953"
+        },
+        {
+          "path": "paladin/Textures/Eye_Iris_Color.png",
+          "scope": "local",
+          "sha256": "6ac4351015658e05c977d20514bf807534f0b28468b7da0584bb79fdba859fad"
+        },
+        {
+          "path": "paladin/Textures/Eye_Iris_Normal.png",
+          "scope": "local",
+          "sha256": "bf09bc81854258cddb7f02c3e6326035364ae96533da544dc216af3783d593a0"
+        },
+        {
+          "path": "paladin/Textures/Eye_Iris_Roughness.png",
+          "scope": "local",
+          "sha256": "646a0551ccc48a1b4cea4c167c22ac38ab801a63e2d072d3d31d46054fc0cdc0"
+        },
+        {
+          "path": "paladin/Textures/Hair_Alpha.png",
+          "scope": "local",
+          "sha256": "3adc078006f66d30e71956916a477d3679da972a8b772adb321b6d3ae6de99b5"
+        },
+        {
+          "path": "paladin/Textures/Hair_Color.png",
+          "scope": "local",
+          "sha256": "e6d3ce25ab83b92b21ac1825300f9e3053ef5e1e13faf0d6bad77a3843d5950f"
+        },
+        {
+          "path": "paladin/Textures/Hair_Normal.png",
+          "scope": "local",
+          "sha256": "9b96d882faefcc64bc6acc1f379d8dd64b01bb6e707a995ebb1317552321c852"
+        }
+      ]
+    },
+    {
+      "id": "witch",
+      "title": "Stylized Dark Witch",
+      "creator": "Hawtor Studio",
+      "source": "https://www.fab.com/listings/d5d52109-d4e5-4c40-b751-bfc9a79c93aa",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "generated_with_ai": false,
+      "art_approved": false,
+      "usage": "game_rig",
+      "files": [
+        {
+          "path": "witch/Stylized_Dark_Witch_Final.blend",
+          "scope": "local",
+          "sha256": "c1dbe557b4a8086a255b8bfabf96abba8006327a07063ae296e23b4c5fe809b5"
+        },
+        {
+          "path": "witch/Textures/Eye_Iris_Color.png",
+          "scope": "local",
+          "sha256": "fb4e4682215da41e80ddba0799298112702b133a4af282ec6ed6ed019d529b2c"
+        },
+        {
+          "path": "witch/Textures/Eye_Iris_Normal.png",
+          "scope": "local",
+          "sha256": "f8f652df04d35a64b505ba68a04c993dfe6e851765e349ed75cee7696e40fd6f"
+        },
+        {
+          "path": "witch/Textures/Eye_Iris_Roughness.png",
+          "scope": "local",
+          "sha256": "9f9c53fcc544847b51472bf5d8ef8abc720e1d266c710f15ce54efe2efa86f50"
+        },
+        {
+          "path": "witch/Textures/Hair_Alpha.png",
+          "scope": "local",
+          "sha256": "3adc078006f66d30e71956916a477d3679da972a8b772adb321b6d3ae6de99b5"
+        },
+        {
+          "path": "witch/Textures/Hair_Color.png",
+          "scope": "local",
+          "sha256": "cc6d3085711ee50c98b07007d31cb3ba9176b757ca1aa14a6cdb4e5907e8f508"
+        },
+        {
+          "path": "witch/Textures/Hair_Normal.png",
+          "scope": "local",
+          "sha256": "9b96d882faefcc64bc6acc1f379d8dd64b01bb6e707a995ebb1317552321c852"
+        },
+        {
+          "path": "witch/Textures/Stylized_Dark_Witch_Body_Base_color.png",
+          "scope": "local",
+          "sha256": "72594d27f65a7a882d7b884efe67af6556ba167c2533ded7f853e4134c289bf7"
+        },
+        {
+          "path": "witch/Textures/Stylized_Dark_Witch_Body_Metallic.png",
+          "scope": "local",
+          "sha256": "8dbc5efeb3fe0cbf63d6f322044f71a4618225778df6558bcee35e57615fa374"
+        },
+        {
+          "path": "witch/Textures/Stylized_Dark_Witch_Body_Normal_OpenGL.png",
+          "scope": "local",
+          "sha256": "3d387d3de855e541e6c006b412fb5245f2f728c60b314d83d5a1e30ca3d33810"
+        },
+        {
+          "path": "witch/Textures/Stylized_Dark_Witch_Body_Roughness.png",
+          "scope": "local",
+          "sha256": "8b39462a8e63ac343f74511fcc699632f92ef534496cf6788ceabf25ddcef6c6"
+        },
+        {
+          "path": "witch/Textures/Stylized_Dark_Witch_Cloth_Base_color.png",
+          "scope": "local",
+          "sha256": "933a3562a589cd01c441d5ccb80ab7e8de3046444a02a46b3668561deb52c677"
+        },
+        {
+          "path": "witch/Textures/Stylized_Dark_Witch_Cloth_Metallic.png",
+          "scope": "local",
+          "sha256": "2c3c458edee3efb486e3bee68e07915e01b3c566ff978d07cb6eb435ba80ce91"
+        },
+        {
+          "path": "witch/Textures/Stylized_Dark_Witch_Cloth_Normal_OpenGL.png",
+          "scope": "local",
+          "sha256": "d0d44bded513df07381c831af2fab15c00e000b05360d9fa7934bad61147520a"
+        },
+        {
+          "path": "witch/Textures/Stylized_Dark_Witch_Cloth_Roughness.png",
+          "scope": "local",
+          "sha256": "6445fb5fb21a437f195ea7edb65640fa1940d07e5a71a355149f6f67ee7b8b4f"
+        }
+      ]
+    }
+  ]
+}

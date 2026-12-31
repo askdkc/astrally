@@ -20,15 +20,12 @@ def check(src, out):
     preview.stop(root)
     hair.select(None)
     preview.pose(root, {"O": 0.64})
-    if src.stem == "J08":
-        for i, a in enumerate([0, 48, 75, 90]):
-            preview.shot(out, "base" + str(i), (a, 0), width=2.27, z=-0.22, dim=560, samples=8)
     strip = dialogue.install(root, bpy.context.scene.camera)
     poses = []
     for i, a in enumerate([0, 48, 75, 90, -90]):
         look.camera(bpy.context.scene, a, 0, width=2.27, z=-0.22)
         preview.pose(root, {"O": 0.64})
-        if src.stem == "J08" or i >= 3:
+        if i >= 3:
             preview.shot(out, src.stem + str(i), (a, 0), width=2.27, z=-0.22, dim=560, samples=8)
         if i < 3:
             continue

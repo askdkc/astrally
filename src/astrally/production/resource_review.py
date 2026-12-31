@@ -15,6 +15,7 @@ from pydantic import Field
 
 from astrally.movie.project import Record, Sha, Text, fingerprint, read_json, sha256
 
+from . import gateway, retired
 from . import host_policy as host
 from .gates import local
 
@@ -49,19 +50,18 @@ class Review(Record):
 
     def archive_conflict(self, archive: ZipFile) -> bool:
         sizes = {v.size for v in self.decisions.values() if v.decision != "select"}
-        if not sizes:
-            return False
+        sizes.update(retired.SIZES)
         for entry in archive.infolist():
             if entry.file_size in sizes and not entry.is_dir():
                 with archive.open(entry) as member:
-                    if digest(member) in self.rejected:
+                    if digest(member) in (self.rejected | retired.REJECTED):
                         return True
         return False
 
     def require_inputs(self, root: Path, files: dict[str, str]):
+        for pin in files.values():
+            retired.check(pin)
         rejected = self.rejected
-        if not rejected:
-            return
         for name, pin in files.items():
             if pin in rejected:
                 raise ValueError(f"Rejected resource in inputs: {name}")
@@ -121,14 +121,21 @@ def _history(job, plan):
     from . import supervision as supervisor
 
     out = Path(job.out)
+    pins = plan.references
+    if plan.views and any(sha256(local(Path(job.root), k)) != v for k, v in pins.items()):
+        raise ValueError("Changed gateway reference")
     if not out.exists():
-        return []
+        return [], pins
     if out.resolve() != out or not out.is_dir():
         raise ValueError("Invalid supervision history path")
     folders = sorted(out.glob("r[0-9]*"))
     pending = out / "pending"
-    if not folders and not pending.exists():
-        return []
+    if (
+        not folders
+        and not pending.exists()
+        and not (plan.views and (out / "board/lock.json").exists())
+    ):
+        return [], pins
     contract = read_json(local(out, "contract.json"))
     stages = supervisor.policy(plan)
     if (
@@ -138,6 +145,25 @@ def _history(job, plan):
         or contract["order"] != list(stages)
     ):
         raise ValueError("Changed supervision contract")
+    baseline = None
+    if plan.views:
+        if contract["gateway"] != gateway.sources():
+            raise ValueError("Changed gateway implementation")
+        baseline = gateway.board(out, plan, contract)
+        if not pins and out.is_relative_to(Path(job.root)):
+            board = out.relative_to(Path(job.root)) / "board/work"
+            pins = {str(board / k): v for k, v in baseline["references"].items()}
+    required = {}
+    if plan.studio:
+        from . import studio_job
+
+        plan.studio.check()
+        if contract["studio"] != studio_job.sources(plan.studio):
+            raise ValueError("Changed studio implementation")
+        if plan.studio.kind in ("film", "character") and (pending.exists() or folders):
+            required["director_go"] = studio_job.approval(out, plan, baseline, None)
+            if plan.studio.artwork:
+                required["character_preflight"] = sha256(local(out, "character-preflight.json"))
     prior = fingerprint(contract)
     position = 0
     trials = dict(winner=None, comparison=0)
@@ -149,7 +175,9 @@ def _history(job, plan):
         stage = list(stages)[position]
         row = read_json(local(folder, "result.json"))
         thresholds = supervisor.limits(stages, position)
-        header = dict(id=name, stage=stage, previous=prior)
+        header = dict(id=name, stage=stage, previous=prior, **required)
+        if baseline:
+            header["quality_board"] = fingerprint(baseline)
         supervisor.validate_row(plan, folder, row, header, thresholds)
         if row["dispatch"]["status"] != "proved":
             raise ValueError("Unverified supervision dispatch")
@@ -166,6 +194,8 @@ def _history(job, plan):
         request = read_json(local(pending, "request.json"))
         if (
             request["header"]["previous"] != prior
+            or any(request["header"][k] != v for k, v in required.items())
+            or (baseline and request["header"]["quality_board"] != fingerprint(baseline))
             or supervisor.files(pending / "work") != request["files"]
         ):
             raise ValueError("Changed pending work")
@@ -176,7 +206,7 @@ def _history(job, plan):
                 reason="awaiting inspection or verified review",
             )
         )
-    return results
+    return results, pins
 
 
 def _local_review(root, job):
@@ -192,10 +222,10 @@ def _local_review(root, job):
         raise ValueError("Changed supervision plan")
     plan = supervisor.Plan.model_validate_json(raw)
     try:
-        receipts = _history(job, plan)
+        receipts, pins = _history(job, plan)
     except (KeyError, TypeError, AttributeError, IndexError) as exc:
         raise ValueError("Invalid resource review history") from exc
-    original = set(plan.references.values())
+    original = set(pins.values())
     automatic = {}
     history = []
     for result in receipts:
@@ -236,7 +266,7 @@ def _local_review(root, job):
     for pin, choice in automatic.items():
         if pin not in vetoes:
             review.decisions[pin] = choice
-    return review, plan.references, history
+    return review, pins, history
 
 
 def _source(root, source):
@@ -359,6 +389,8 @@ def edit(args):
             if path.suffix.lower() not in IMAGES | MEDIA | {".zip"} or path.stat().st_nlink != 1:
                 raise ValueError(f"Expected a private media file or ZIP: {name}")
             pin = sha256(path)
+            if args.action == "select":
+                retired.check(pin)
             if pin in withheld:
                 raise ValueError(f"File has not passed workflow review: {name}")
             if args.action == "reset":

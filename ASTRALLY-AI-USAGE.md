@@ -8,15 +8,54 @@
 
 `astrally init` はユーザーが保護する案件を選んで実行する。制作AIは自動で初期化したり、
 登録内容を変更したりしない。グローバル MCP の登録と案件の初期化は別々に扱う。
-初期化済みの案件はホストが固定した `agent supervise` で進める。
+初期化済みの案件はホストが固定した計画で進める。
 
-複数工程の継続制作はホスト側で `astrally agent policy` を検証し、
+最初に `astrally agent policy` の `gateway_required` を確認する。true の環境では
+制作は必ずゲートウェイを通す。CLI の直接制作、`agent run`、旧計画、別の MCP
+へ切り替えない。利用者が `astrally produce 新規保存先 --task '依頼原文'` を実行すると
+新しい専用フォルダに計画が登録され、Codex のデザイン・制作・検査・審査が接続される。
+ユーザーの見本や既存ボードは `--reference front=front.png` のように各画像を指定する。
+見本がない時は `--view front --view side` で必要な方向を指定できる。
+`--prepare-only` で登録だけ行える。再開は `astrally produce 登録済み保存先` または
+MCP の `astrally_gateway` を使う。制作AIが別の案件を登録してやり直さない。
+
+自動チームは静止画・Blender・3Dキャラクター・映画の各工程に対応する。
+`astrally produce` は指定入力と依頼文から経路を選ぶ。必要なら新規登録時に
+`--engine still|blender|character|film` を指定する。キャラクターには独立した原画審査済みの
+v3 ボードと Humanoit のプロファイルを使う。既存モデルがない場合は `--scene` を
+省略する。承認した原画から造形し、形状と関節の可動域を人間が確認してから
+`--rig-go` で骨格とウェイトを作る。旧頭部作例は診断にも使用しない。
+原画がない段階では `--engine character --humanoit portrait` で正面・斜めの原画を2案作り、
+美術監督と目視QAの審査後に `awaiting_sheet` で止める。原画があれば `--reference front=FILE`、
+`--reference three_quarter=FILE` で固定する。審査を経た同一のデザインモデルによる投影と
+頭部8方向・頭頂・手・靴・衣装の構造資料を揃え、別の新規保存先で `--board` に
+`astrally.character-board-input/1` または審査済みv3ロックを渡す。
+[資料の仕様と自動検査](docs/ProductionGates.md#character-design-and-construction)を参照。
+Fabの実測値は部位の比較用に限る。笑顔・走り・手振りの3姿勢ずつの検査と、連続動作の
+審査を区別する。
+映画には尺と fps を指定する。元映像がある場合は `--original-video` で固定する。
+`awaiting_go` では人間がボードを確認し、同じ版に対して GO を出すまで待つ。
+AI が代わりに GO を入力してはならない。映画はキーフレーム、全尺プレビュー、
+本番カットの順で全段階を検査する。署名付き制作の工程検証と納品承認は別に行う。
+依頼、選択画像、描画結果、検査に必要な原稿やシーン情報がログイン中の Codex に渡る。
+[専用アダプターの制約と再開手順](docs/ProductionGates.md#studio-adapters)を確認する。
+
+見本と毎回照合する新規案件では [`astrally agent gateway`](docs/ProductionGates.md#visual-quality-gateway)
+を使う。ホストはユーザーの見本、または事前に作成したアートボードの各画像を
+`astrally.gateway/1` 計画に固定する。見本がない場合だけ `references: {}` と必要な
+`views` を指定する。独立したデザイン担当がサンプルを先に作り、署名付き審査と
+Lispect の検証を通す。指定ファイルの欠落や不一致を「見本なし」に読み替えない。
+制作担当は固定された見本を使い、検査担当は保存版から画像を取り出す。各視点の
+比較値は Astrally が算出する。未達の視点があれば同じ基準で修正する。監督の
+ボード GO、人物固有の検査、最終承認は別に必要となる。
+
+ゲートウェイ必須設定がない環境で従来の `astrally.supervise/1` 計画を続ける場合はホスト側で `astrally agent policy` を検証し、
 [`astrally agent supervise`](docs/ProductionGates.md#lispect-workflow-supervision)
 を使う。工程、原画、検査値、独立担当と実行権限はホストが固定する。未達時は同じ
 記録から再開し、`pending` や `blocked` を完成扱いしない。`candidate` は監督の審査待ち。
 登録案件では別のCLIやMCPへ切り替えない。
 
-未初期化の案件で承認済みの原画から制作する場合、ホスト側で [`astrally agent workflow`](https://github.com/askdkc/astrally/blob/master/docs/ProductionGates.md#guarded-ai-workflow) を起動し、AI に公開する実行手段をこの専用 MCP だけに絞る。シェル、ファイル書き込み、通常の MCP、起動設定の変更を同時に許すと、別経路から実行できる。`agent run` は信頼済みプログラムへの指示の引き渡しに使う。
+ゲートウェイ必須設定がない未初期化案件で承認済みの原画から制作する場合、ホスト側で [`astrally agent workflow`](https://github.com/askdkc/astrally/blob/master/docs/ProductionGates.md#guarded-ai-workflow) を起動し、AI に公開する実行手段をこの専用 MCP だけに絞る。シェル、ファイル書き込み、通常の MCP、起動設定の変更を同時に許すと、別経路から実行できる。`agent run` は信頼済みプログラムへの指示の引き渡しに使う。
 
 監督の依頼原文、v3 ボード、GO、許可する工程、出力先はホスト側で固定する。署名付き案件では `--require-production` を指定する。AI は `astrally_workflow_status` の `next` に従い、同じセッションで必要な資料と検査を揃える。専用 MCP では以下の汎用 CLI や別の MCP に切り替えない。成功時も `workflow.json` は技術検証の記録であり、作品は目視レビュー待ちとする。
 

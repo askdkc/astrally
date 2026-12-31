@@ -26,16 +26,9 @@ def inventory():
 
     from astrally.master.cli import BUNDLED
 
-    from .templates.cli import IDS, read_asset
+    from .templates.cli import verify_sources
 
-    heads = {}
-    for key in IDS:
-        asset, _ = read_asset(key)
-        heads[key] = dict(
-            name=asset["design"]["name"],
-            status=asset["status"],
-            styles=[entry["source"] for entry in asset["hair"]["looks"].values()],
-        )
+    topology = verify_sources()
     masters = {}
     for key, folder in BUNDLED.items():
         desc = read_json(folder / "asset.json")
@@ -72,7 +65,8 @@ def inventory():
     from .sample import DIGEST, SAMPLE
 
     return dict(
-        heads=heads,
+        heads={},
+        neutral_topology_sha256=topology,
         masters=masters,
         templates=templates,
         samples={SAMPLE: dict(sha256=DIGEST, status="candidate", profile="female-bob")},
@@ -81,6 +75,8 @@ def inventory():
 
 def prove(connected, assets, components=None, *, fitting=None, comparisons=None):
     """Only integers from measured facts enter the proof."""
+    from .templates.cli import SOURCE_SHA256
+
     counts = [
         int(bool(connected)),
         len(assets["heads"]),
@@ -89,7 +85,8 @@ def prove(connected, assets, components=None, *, fitting=None, comparisons=None)
     ]
     conditions = [
         f"(= {counts[0]} 1)",
-        f"(>= {counts[1]} 10)",
+        f"(= {counts[1]} 0)",
+        f"(= {int(assets.get('neutral_topology_sha256') == SOURCE_SHA256)} 1)",
         f"(>= {counts[2]} 2)",
         f"(= {counts[3]} 2)",
     ]

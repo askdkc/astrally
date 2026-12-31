@@ -11,7 +11,7 @@ from zipfile import BadZipFile, ZipFile
 from astrally.movie.project import read_json
 
 from . import host_policy as host
-from . import resource_review
+from . import resource_review, retired
 
 IMAGES = {
     ".avif",
@@ -71,7 +71,7 @@ GUIDANCE = (
 def _members(stream, review):
     # Never extract. When necessary, compare matching-size entries with rejected bytes.
     with ZipFile(stream) as archive:
-        if review and review.archive_conflict(archive):
+        if (review or resource_review.Review(root=".", decisions={})).archive_conflict(archive):
             return None
         result = []
         for entry in archive.infolist():
@@ -94,7 +94,10 @@ def _draft_references(stream):
     if os.fstat(stream.fileno()).st_size > 2_000_000:
         raise ValueError("Oversized draft")
     data = json.load(stream)
-    if isinstance(data, dict) and data.get("version") == "astrally.supervise/1":
+    if isinstance(data, dict) and data.get("version") in (
+        "astrally.supervise/1",
+        "astrally.gateway/1",
+    ):
         refs = data.get("references")
         if isinstance(refs, dict):
             return refs.keys()
@@ -146,8 +149,16 @@ def inventory(root: Path, *, out: Path | None = None, review=None, pinned=()) ->
                         if refs is not None:
                             drafts[key] = refs
                         continue
-                    pin = resource_review.digest(stream) if info.st_size in sizes else None
-                    if pin in rejected or (selected and pin not in selected and key not in pinned):
+                    pin = (
+                        resource_review.digest(stream)
+                        if info.st_size in sizes or info.st_size in retired.SIZES
+                        else None
+                    )
+                    if (
+                        pin in retired.REJECTED
+                        or pin in rejected
+                        or (selected and pin not in selected and key not in pinned)
+                    ):
                         excluded.add(key)
                         continue
                     if suffix == ".zip":

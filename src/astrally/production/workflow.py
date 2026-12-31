@@ -29,7 +29,9 @@ class Job:
         )
         if not self.intent["dispatch"] or self.intent["review_required"]:
             raise ValueError(f"Director preflight blocked CG: {self.intent['reason']}")
-        from .host_policy import enforce
+        from .host_policy import enforce, require_gateway
+
+        require_gateway()
 
         self.root = args.root.resolve(strict=True)
         enforce([self.root], server=True)
@@ -274,8 +276,10 @@ class Job:
 
     def execute(self, evidence, sources):
         from .dispatch_guard import prove_dispatch
-        from .host_policy import enforce
+        from .host_policy import enforce, require_gateway
         from .transitions import POLICY_SHA256
+
+        require_gateway()
 
         enforce([self.root], server=True)
         if evidence["workflow_sha256"] != POLICY_SHA256:

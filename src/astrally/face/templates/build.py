@@ -54,8 +54,8 @@ def show(root):
 
 def build(i, folder, mint):
     path = folder / f"J{i:02d}.blend"
-    if not 1 <= i <= 10:
-        raise ValueError("Select J01 to J10 and bundled Mint asset")
+    if not 1 <= i <= len(sculpt.CAST):
+        raise ValueError("Retired sample family. Use an approved project board.")
     if path.exists():
         raise FileExistsError(path)
     bpy.ops.wm.open_mainfile(

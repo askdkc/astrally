@@ -10,7 +10,7 @@ import struct
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor, wait
-from contextvars import copy_context
+from contextvars import ContextVar, copy_context
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Literal
@@ -77,13 +77,18 @@ class Registration(Record):
     views: dict[str, View]
 
 
+_gateway_registration = ContextVar("gateway_registration", default=None)
+
+
 def _registration(path):
     if path.resolve() != path or not path.is_file():
         raise ValueError("Missing or linked face registration")
     payload = path.read_bytes()
     digest = hashlib.sha256(payload).hexdigest()
     # This allow-list belongs to the verifier process, never to the request or project.
-    if digest not in os.environ.get("ASTRALLY_FACE_PINS", "").split(","):
+    if _gateway_registration.get() != (path, digest) and digest not in os.environ.get(
+        "ASTRALLY_FACE_PINS", ""
+    ).split(","):
         raise ValueError("Missing verifier pin for face registration")
     # Parse the exact bytes checked above with the project's duplicate-key guard.
     with TemporaryDirectory() as tmp:

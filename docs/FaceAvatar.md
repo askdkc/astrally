@@ -385,14 +385,7 @@ The mouth uses center x, closed lip seam y and corner-to-corner width.
 }
 ```
 
-These numbers correspond to a technical crop of the existing J01 candidate.
-Save the JSON as face.json to reproduce the study on macOS.
-
-```sh
-mkdir -p output
-sips -c 412 412 --cropOffset 103 34 examples/japanimation-faces/J01/A.jpg --out output/j01-front.jpg
-.venv/bin/astrally face-avatar output/j01-front.jpg --landmarks face.json --plain-background -o output/j01-face.html
-```
+Measure landmarks on the approved artwork for this character. The values above illustrate the format only.
 
 An existing alpha channel with transparency takes precedence. For a uniform
 backdrop, `--plain-background` removes connected border pixels close to the top

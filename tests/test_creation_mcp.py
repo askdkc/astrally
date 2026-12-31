@@ -13,6 +13,7 @@ import pytest
 
 from astrally import creation, creation_mcp, sculta
 from astrally.blender_bridge import first_use
+from astrally.production.host_policy import gateway_required
 
 
 def test_recipe_via_real_stdio(tmp_path, monkeypatch):
@@ -23,6 +24,11 @@ def test_recipe_via_real_stdio(tmp_path, monkeypatch):
         json.dumps(dict(version="astrally.creation/1", parts={"floor": dict(kind="prop")}))
     )
     args = [sys.executable, "-m", "astrally.cli", "--json", "create-3d", str(path), "--plan"]
+    if gateway_required():
+        for flags in ([], ["--require-mcp"]):
+            blocked = subprocess.run([*args, *flags], capture_output=True, text=True)
+            assert blocked.returncode == 2 and "Lispect gateway" in blocked.stderr
+        return
     assert "mcp" not in json.loads(subprocess.check_output(args))
     result = json.loads(subprocess.check_output([*args, "--require-mcp"]))
     assert result["mcp"]["astrally"]["tools"] == ["astrally_check"]
@@ -34,7 +40,7 @@ def test_recipe_via_real_stdio(tmp_path, monkeypatch):
 
 
 @pytest.mark.skipif(not shutil.which("lispect"), reason="requires Lispect")
-def test_character_inventory_via_real_stdio():
+def test_character_inventory_via_real_stdio(tmp_path):
     pytest.importorskip("mcp")
     recipe = creation.Creation(
         version="astrally.creation/1", parts={"face": dict(kind="face", authoring="humanoit")}
@@ -42,10 +48,20 @@ def test_character_inventory_via_real_stdio():
     plan = creation.plan(recipe)
     assert plan["model_guard"]["required_parts"] == ["face"]
     assert plan["parts"]["face"]["face_benchmark"]["status"] == "pending"
-    report = asyncio.run(creation_mcp.check_recipe(recipe, plan))
-    assert report["tools"] == ["astrally_check", "astrally_face_inventory"]
+    if gateway_required():
+        from astrally.production.studio_character import _connect
+
+        with pytest.raises(ValueError, match="Missing tools.*astrally_check"):
+            asyncio.run(creation_mcp.check_recipe(recipe, plan))
+        result = asyncio.run(_connect(tmp_path, "portrait"))
+        assert result["humanoit"]["fit_proof"]["result"]["ok"]
+        report = {"character": result["inventory"]}
+    else:
+        report = asyncio.run(creation_mcp.check_recipe(recipe, plan))
+        assert report["tools"] == ["astrally_check", "astrally_face_inventory"]
     assert report["character"]["preflight"]["result"]["ok"]
-    assert report["character"]["inventory"]["heads"]
+    assert report["character"]["inventory"]["heads"] == {}
+    assert report["character"]["inventory"]["neutral_topology_sha256"]
 
 
 @pytest.mark.parametrize(

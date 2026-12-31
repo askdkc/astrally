@@ -2,6 +2,10 @@
 
 Astra chooses the authorised mesh and the approved reference, inspects each view, sets the fit values and judges the result. The `astrally master` command uses Blender data and versioned JSON. Existing `build`, portrait and costume commands remain independent. Fitted output is an editable Blender scene. Use a new directory for each candidate.
 
+For browser based pose authoring, see [Karada Pose](KaradaPose.md). Use its
+pose library as a visual study and recreate or retarget the selected pose on
+the reviewed Astrally rig before production use.
+
 ## Gym Fitness Ladies
 
 Install the bundled adult strength-training mannequin into a fresh library with

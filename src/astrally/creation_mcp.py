@@ -46,6 +46,11 @@ async def server(name, command, args, tools):
         raise ValueError("Install astrally[mcp] for the 3D workflow") from exc
 
     env = {k: os.environ[k] for k in ("PATH", "TMPDIR", "HOME") if k in os.environ}
+    if "astrally_face_workflow" in tools:
+        from astrally.face.fitting import REVISION
+
+        installed = Path.home() / ".local/share/astrally" / ("humanoit-" + REVISION)
+        env["ASTRALLY_HUMANOIT_HOME"] = os.environ.get("ASTRALLY_HUMANOIT_HOME", str(installed))
     params = StdioServerParameters(command=command, args=args, env=env)
     try:
         async with stdio_client(params) as streams, ClientSession(*streams) as client:

@@ -596,16 +596,16 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
     from mcp.server.fastmcp import FastMCP
     from mcp.types import ToolAnnotations
 
-    from astrally.production.host_policy import enforce
+    from astrally.production.host_policy import enforce, gateway_required
     from astrally.production.project_resources import registered_resources
     from astrally.project_instructions import ensure_project
 
     root = root.resolve(strict=True)
-    if not global_stdio:
+    if not global_stdio and not gateway_required():
         enforce([root], server=True)
     if not root.is_dir():
         raise ValueError("Expected a project directory")
-    if not global_stdio:
+    if not global_stdio and not gateway_required():
         ensure_project(root)
 
     guidance = {
@@ -622,25 +622,47 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
         try:
             enforce([root], server=True)
         except (OSError, ValueError, TypeError):
-            if not global_stdio:
+            if not global_stdio and not gateway_required():
                 raise
             return True
         return False
 
+    def allowed():
+        if gateway_required():
+            available = guidance | {"astrally_gateway"}
+            if not limited():
+                available |= {
+                    "astrally_face_inventory",
+                    "astrally_face_workflow",
+                    "astrally_fit",
+                    "astrally_liteca_status",
+                    "astrally_tooncrafter_status",
+                }
+            return available
+        return guidance if limited() else None
+
     class ProjectServer(FastMCP):
         async def list_tools(self):
             tools = await super().list_tools()
-            return [t for t in tools if t.name in guidance] if limited() else tools
+            names = allowed()
+            return tools if names is None else [t for t in tools if t.name in names]
 
         async def call_tool(self, name, arguments):
             # An operator can initialize the project while a session is still open.
-            if limited() and name not in guidance:
-                raise ValueError("Host-supervised project permits guidance only on global MCP")
+            names = allowed()
+            if names is not None and name not in names:
+                raise ValueError("Host-supervised project requires its gateway for production")
             return await super().call_tool(name, arguments)
 
     server = ProjectServer(
         "astrally",
         instructions=(
+            "Only astrally_gateway can resume a registered AI job. Use it with the project "
+            "directory after operator setup via astrally produce. Do not change job registrations. "
+            if gateway_required()
+            else ""
+        )
+        + (
             "Read the full astrally://agent/context once at production start. If unavailable, "
             "page through astrally_context or run astrally agent context. Keep it out of blind "
             "review. Inventory cast and artwork first. Use project-relative paths. "
@@ -1443,6 +1465,25 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
     def astrally_fit(lock: str, source: str) -> str:
         """Recompute CPU fit across SOURCE.fit captures. No receipt or approval is written."""
         return compact(fit_summary(root, lock, source))
+
+    if gateway_required():
+
+        @server.tool(
+            annotations=ToolAnnotations(
+                readOnlyHint=False, destructiveHint=False, openWorldHint=True
+            ),
+            structured_output=False,
+        )
+        async def astrally_gateway(project: str = ".") -> str:
+            """Resume one registered automatic AI job. No override of task, workers or views."""
+            from astrally.production.automatic import produce
+
+            if root in {Path("/"), Path.home().resolve()} or not gateway_required():
+                raise ValueError("Start the gateway from the project workspace")
+            target = project_path(root, project)
+            if not target.is_dir():
+                raise ValueError("An operator must prepare this job with astrally produce")
+            return compact(await asyncio.to_thread(produce, target, budget=1))
 
     return server
 

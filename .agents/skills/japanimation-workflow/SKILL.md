@@ -129,7 +129,7 @@ For a new head or a hair change, run `astrally docs japanimation --plan face-lib
 Follow the [template handoff](references/face-library.md) and inspect the
 [visual source catalog](references/face-references.md). Check `astrally faces list --approved`
 before selecting a master. Derive a single editable character, verify the fit and pin it
-before animation. Retain the old StudioHead/1 tests for diagnosis only.
+before animation. Never substitute a sample for the approved character, including for diagnostics.
 
 For each [3D character](../../../docs/JAPANIMATION-WORKFLOW.md#3dキャラクターの生成と動作確認),
 set facial dimensions in millimeters from Python and measure them again after

@@ -16,6 +16,7 @@ from astrally.direct.shot import Asset, Blend, Recipe
 from astrally.docs.production import agent_context
 from astrally.docs.scene import scene_skills
 from astrally.movie.project import Name, Record, Sha, Text, fingerprint, read_json, sha256
+from astrally.production.character_standard import Construction
 
 
 class Panel(Record):
@@ -43,6 +44,9 @@ class BoardBase(Record):
 def inspect_still(
     asset: Asset, root: Path, name: str, *, seen: set | None = None
 ) -> tuple[int, int]:
+    from .retired import check as reject_retired
+
+    reject_retired(asset.sha256)
     path = asset.resolve(root)
     with Image.open(path) as image:
         if (
@@ -146,11 +150,16 @@ class TurnaroundBoard(Board):
     version: Literal["astrally.image-board/3"]
     cast: dict[Name, TurnaroundSheets]
     character_style: Literal["anime", "photoreal", "non-humanoid"] | None = None
+    construction: dict[Name, Construction] | None = None
     quality: Asset | None = None
     character_art: dict[Name, Asset] | None = None
 
     def check(self, root: Path) -> None:
         super().check(root)
+        if self.construction is not None:
+            from .character_standard import studies
+
+            studies(self, root)
         if self.quality:
             from .quality import check_plan
 
@@ -499,8 +508,8 @@ def main(args: argparse.Namespace) -> int:
                 print(json.dumps(result, ensure_ascii=False, indent=2))
                 return 1 if result["conflicts"] or result["unmeasured"] else 0
             elif op == "reconstruct":
-                from .reconstruct import reconstruct
                 from .portrait_guard import board_evidence
+                from .reconstruct import reconstruct
 
                 state = checked(path)
                 cast = getattr(state.board, "cast", {})

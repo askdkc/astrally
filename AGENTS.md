@@ -1,5 +1,33 @@
 # Astrally production
 
+## Astrally Production
+
+Before executing any Astrally production command,
+read ASTRALLY-AI-USAGE.md in full and follow its instructions.
+
+Load the complete Astrally agent context, select the
+appropriate production engines, and verify actual
+artifacts against the director's acceptance criteria.
+
+## Hair and lashes on every character revision
+
+For every character build or repair involving hair or eyes, including partial
+edits and resumed work, apply the [lash](.agents/skills/eyelashes-and-vellus-hair/SKILL.md),
+[hair coherence](.agents/skills/astrally-hair-coherence/SKILL.md) and
+[Blender grooming](.agents/skills/blender-hair-grooming/SKILL.md) skills.
+For eyes also apply [anime eyes](.agents/skills/astrally-anime-eyes/SKILL.md).
+Inspect the relevant bundled samples and run the applicable Astrally
+generators on the actual character guides. Record the sample IDs, generator,
+input hashes and affected objects in the character pack for that revision.
+If a generator cannot represent a feature, document the specific limitation
+and compare the alternative under identical cameras before adopting it.
+
+Keep upper and lower lashes independently editable, anchored to the lids and
+tapered. Reopen the saved model and verify roots, tips, occlusion, clumps and
+iris colour against the locked art and layer overlays across all directions.
+Measure visible lash groups separately from the eyelid outline. Record the
+generator's actual coverage and regressions. Missing evidence blocks approval.
+
 ## Character work starts with MCP
 
 Connect to Astrally MCP before starting character work. Initialize, ping,
@@ -473,12 +501,3 @@ above. Preserve existing projects, world runs and final review requirements.
 
 For changes to the harness, preserve existing projects and keep artistic decisions
 separate from technical verification. Leave the root README to its owner.
-
-## Astrally Production
-
-Before executing any Astrally production command,
-read ASTRALLY-AI-USAGE.md in full and follow its instructions.
-
-Load the complete Astrally agent context, select the
-appropriate production engines, and verify actual
-artifacts against the director's acceptance criteria.

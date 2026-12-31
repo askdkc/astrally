@@ -13,7 +13,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from astrally.docs import astra
 from astrally.docs.production import agent_context, production_root
@@ -22,27 +22,77 @@ from astrally.harness.runner import locked
 from astrally.movie.project import Name, Record, Sha, Text, fingerprint, read_json, sha256
 from astrally.scripts.cel_law import tool_path, verify_program
 
-from . import project_resources, resource_review, transitions, visual
+from . import (
+    ai_team,
+    blender_gateway,
+    gateway,
+    live_sessions,
+    project_resources,
+    resource_review,
+    studio_adapter,
+    studio_job,
+    transitions,
+    visual,
+)
 from .board import write_once
 from .gate_evidence import discover
 from .gates import local
 
-ROLES = ("maker", "inspector", "designer", "reviewer")
+ROLES = ai_team.ROLES
 
 Score = Annotated[int, Field(ge=0, le=1_000_000)]
 
 
 class Plan(Record):
-    version: Literal["astrally.supervise/1"]
+    version: Literal["astrally.supervise/1", "astrally.gateway/1"]
     task: str
     producer: Text
     review_key: Sha
-    references: dict[Text, Sha] = Field(min_length=1)
+    references: dict[Text, Sha]
+    views: dict[Name, gateway.View] = Field(default_factory=dict)
     programs: dict[Name, Sha]
     profile: Literal["general", "head"]
     stages: dict[Name, dict[Text, Annotated[int, Field(gt=0, le=1_000_000)]]]
     target: str | None = None
     prior_task: str | None = None
+    blender: dict[Text, Sha] | None = None
+    slide_track: dict | None = None
+    white_background: bool | None = None
+    earring_vertices: list[int] | None = None
+    studio: studio_job.Studio | None = None
+
+    @model_validator(mode="after")
+    def require_references(self):
+        if self.earring_vertices is not None and (
+            not self.blender or len(self.earring_vertices) != 2 or min(self.earring_vertices) < 0
+        ):
+            raise ValueError("Require both earlobe anchors")
+        if self.white_background and not self.blender:
+            raise ValueError("White comparison requires a registered portrait")
+        if self.studio and (
+            self.version != gateway.VERSION
+            or self.blender is not None
+            or self.profile != "general"
+            or self.stages != self.studio.stages()
+            or list(self.stages) != list(self.studio.stages())
+            or self.studio.timeline.keys() != self.views.keys()
+            or any(v.stage is not None for v in self.views.values())
+        ):
+            raise ValueError("Incomplete studio production checks")
+        if self.blender is not None and (
+            not self.blender
+            or set(self.views) != set(blender_gateway.ANGLES)
+            or any(v.minimum < 980000 for v in self.views.values())
+            or self.profile != "general"
+            or self.stages != blender_gateway.thresholds(self.earring_vertices)
+        ):
+            raise ValueError("Incomplete Blender checks")
+        if self.version == gateway.VERSION:
+            if not self.views:
+                raise ValueError("Gateway requires visual targets")
+        elif not self.references or self.views:
+            raise ValueError("Legacy supervision requires references without gateway views")
+        return self
 
 
 class Inspection(Record):
@@ -125,7 +175,7 @@ def policy(plan):
     names = [name for checks in stages.values() for name in checks]
     if len(names) != len(set(names)):
         raise ValueError("Use distinct check names across stages")
-    return stages
+    return gateway.requirements(plan, stages) if getattr(plan, "views", None) else stages
 
 
 def prove(stage, prior, limits, scores, lost, reviewed):
@@ -293,18 +343,33 @@ def decision(state, row, thresholds, count):
     state["next"] = strategy(state)
 
 
-def run(path, pin, root, programs, budget):
+def run(
+    path,
+    pin,
+    root,
+    programs,
+    budget,
+    *,
+    require_gateway=False,
+    portrait_edits=None,
+    director_go=None,
+    rig_go=None,
+):
     path = path.resolve(strict=True)
     root = root.absolute()
     if root.resolve() != root or (budget is not None and budget < 1):
         raise ValueError("Invalid supervision directory or budget")
-    from .host_policy import enforce
+    from .host_policy import enforce, gateway_required
 
     job = (path, pin, root, transitions.POLICY_SHA256)
     isolated = enforce([path, root], job=job)
     if sha256(path) != pin:
         raise ValueError("Changed supervision plan")
     plan = Plan.model_validate(read_json(path))
+    if (require_gateway or gateway_required()) and not plan.views:
+        raise ValueError("agent gateway requires an astrally.gateway/1 plan")
+    if plan.views and not isolated:
+        raise ValueError("Register the gateway plan with astrally init before production")
     intent = assess(
         plan.task, operation="production", target=plan.target, prior_task=plan.prior_task
     )
@@ -313,7 +378,19 @@ def run(path, pin, root, programs, budget):
     stages = policy(plan)
     if any(str(Path(k)) != k or k == "." for k in plan.references):
         raise ValueError("Noncanonical reference path")
-    programs = {k: p.resolve(strict=True) for k, p in programs.items()}
+    if programs is None:
+        if not plan.views:
+            raise ValueError("Automatic roles require a gateway plan")
+        worker = blender_gateway.Worker if plan.blender else ai_team.Worker
+        programs = {k: worker(k, plan.task, plan.review_key) for k in ROLES}
+        if plan.studio:
+            programs = {
+                k: studio_adapter.Worker(k, plan.task, plan.review_key, plan.studio) for k in ROLES
+            }
+    else:
+        if plan.blender or plan.studio:
+            raise ValueError("Use registered Blender team")
+        programs = {k: p.resolve(strict=True) for k, p in programs.items()}
     if set(programs) != set(ROLES) or len(set(plan.programs.values())) != len(ROLES):
         raise ValueError("Require distinct host workers")
     routes = route(plan.task)
@@ -334,6 +411,12 @@ def run(path, pin, root, programs, budget):
         workflow_sha256=transitions.POLICY_SHA256,
     )
 
+    if plan.views:
+        binding["gateway"] = gateway.sources()
+    if plan.studio:
+        binding["studio"] = studio_job.sources(plan.studio)
+        binding["signed_production"] = studio_job.signed_inputs(path.parent, plan)
+
     if isolated:
         from . import host_isolation
 
@@ -341,15 +424,42 @@ def run(path, pin, root, programs, budget):
 
     review = resource_review.inputs(path.parent)
     review.require_inputs(path.parent, plan.references)
+    if plan.studio and plan.studio.kind == "character" and plan.studio.artwork:
+        lock = plan.studio.artwork.check()
+        design = studio_job.character_board(lock).board
+        panels = {p.id: p for p in design.panels}
+        expected = {plan.views[key].reference: panels[key].image.sha256 for key in plan.views}
+        if expected != plan.references:
+            raise ValueError("Gateway targets must match the approved sheet")
+        review.require_inputs(lock.parent, {p.image.file: p.image.sha256 for p in design.panels})
+
+    baseline = None
+    decision_pin = None
 
     def check():
+        if plan.studio:
+            plan.studio.check()
+            if decision_pin and sha256(local(root, "director-go.json")) != decision_pin:
+                raise ValueError("Changed director decision")
+        if plan.blender:
+            blender_gateway.check_inputs(path.parent, plan)
         if enforce([path, root], job=job) != isolated:
             raise ValueError("Host registration changed during supervision")
         if (
             (isolated and sha256(Path(host_isolation.__file__)) != binding["sandbox"])
+            or (plan.views and gateway.sources() != binding["gateway"])
+            or (
+                baseline
+                and (
+                    files(root / "board/work") != baseline["references"]
+                    or read_json(local(root / "board", "pins.json")) != baseline["references"]
+                    or fingerprint(read_json(local(root / "board", "lock.json")))
+                    != baseline["lock_sha256"]
+                )
+            )
             or sha256(path) != pin
             or any(sha256(local(path.parent, k)) != v for k, v in plan.references.items())
-            or {k: sha256(v) for k, v in programs.items()} != plan.programs
+            or ai_team.program_pins(programs) != plan.programs
             or fingerprint(agent_context()) != binding["guidance"]
             or discover(path.parent) != inventory
             or sha256(Path(project_resources.__file__)) != binding["resources"]
@@ -373,6 +483,36 @@ def run(path, pin, root, programs, budget):
             write_once(contract, binding)
         if read_json(contract) != binding or contract.is_symlink():
             raise ValueError("Changed supervision contract")
+        if plan.studio and plan.studio.drafting:
+            from .studio_master import prepare
+
+            if director_go or rig_go:
+                raise ValueError("Design drafts cannot authorize production")
+            return prepare(root, path.parent, plan, binding, review, check)
+        if plan.views:
+            baseline = gateway.prepare(
+                root, path.parent, plan, binding, programs, check, review, context
+            )
+        if plan.studio and plan.studio.kind in ("character", "film"):
+            decision_pin = studio_job.approval(root, plan, baseline, director_go)
+            if not decision_pin:
+                return dict(
+                    status="awaiting_go",
+                    next="director_board_review",
+                    quality_board=baseline,
+                    accepted_base=None,
+                    certified=False,
+                    art_approved=False,
+                )
+            if plan.studio.artwork:
+                from .studio_character import prepare
+
+                evidence = prepare(plan.studio, root)
+                pre = root / "character-preflight.json"
+                if not pre.exists():
+                    write_once(pre, evidence)
+                if read_json(local(root, pre.name)) != evidence:
+                    raise ValueError("Changed live character preflight")
         # Bind the full catalog, but expose project files only through the
         # verified reference copy and the last winning stage.
         rejected = review.rejected
@@ -390,6 +530,9 @@ def run(path, pin, root, programs, budget):
             context,
             path.parent,
             budget,
+            baseline,
+            portrait_edits,
+            rig_go,
         )
 
 
@@ -401,20 +544,39 @@ def challenge(plan, row):
     checks = ["whole", "artistic_quality", "naturalness", "reference_fidelity"]
     if plan.profile == "head":
         checks += ["identity", "anatomy"]
+    if plan.studio and row["stage"] in ("preview", "cut"):
+        checks += ["motion", "cinematography", "temporal_consistency"]
+    if plan.studio and plan.studio.artwork:
+        checks += ["identity", "anatomy"]
+        if row["stage"] != "sculpt":
+            checks.append("rig")
+        if plan.studio.kind == "character":
+            checks += ["construction", "topology_readability"]
+            if row["stage"] != "sculpt":
+                checks += ["smile", "run", "wave"]
+        if plan.studio.scratch:
+            checks += ["cel_readability", "surface_flow", "relighting", "costume_fit"]
+    if plan.views:
+        checks += ["reopened", *("view." + name for name in row["captures"])]
     # Bind the entire chain and independent measurements without revealing scores.
-    receipt = fingerprint({k: v for k, v in row.items() if k != "review"})
-    return visual.request(row["stage"], receipt, row["digest"], row["files"], checks)
+    receipt = fingerprint(
+        {k: v for k, v in row.items() if k not in ("review", "sessions", "execution")}
+    )
+    request = visual.request(row["stage"], receipt, row["digest"], row["files"], checks)
+    if plan.views:
+        request["views"] = {name: plan.views[name].reference for name in row["captures"]}
+    return request
 
 
-def authenticate(plan, row):
+def authenticate_review(plan, request, answer):
     from cryptography.exceptions import InvalidSignature
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-    if not isinstance(row["review"], dict):
+    if not isinstance(answer, dict):
         raise ValueError("Missing independent review")
-    review = row["review"].copy()
+    review = answer.copy()
     signature = review.pop("signature", None)
-    visual.validate(challenge(plan, row), review, plan.producer)
+    visual.validate(request, review, plan.producer)
     key = Ed25519PublicKey.from_public_bytes(bytes.fromhex(plan.review_key))
     try:
         key.verify(bytes.fromhex(signature), ("astrally.visual/1 " + fingerprint(review)).encode())
@@ -437,7 +599,7 @@ def build(root, inputs, plan, programs, header, packet, check, *, isolated):
     if not pending.exists():
         with TemporaryDirectory(prefix="astrally-build-") as temp:
             trial = Path(temp)
-            copy_references(inputs, trial, plan.references)
+            copy_references(root / "board/work" if plan.views else inputs, trial, plan.references)
             # Point both creators at their actual, verified copies. Never scan the host
             # project or send unselected filenames to the independent designer.
             review = resource_review.inputs(inputs)
@@ -461,9 +623,7 @@ def build(root, inputs, plan, programs, header, packet, check, *, isolated):
                     review.require_inputs(base, files(base))
                 shutil.copytree(base, trial / "base")
             if isolated:
-                from .host_isolation import isolated_run
-
-                isolated_run(programs[role], trial, packet, writable=True)
+                ai_team.worker_run(programs[role], trial, packet, writable=True)
             else:
                 invoke(programs[role], trial, packet)
             check()
@@ -472,7 +632,12 @@ def build(root, inputs, plan, programs, header, packet, check, *, isolated):
                 dest = Path(directory) / "pending"
                 dest.mkdir()
                 shutil.copytree(work, dest / "work")
-                write_once(dest / "request.json", dict(header=header, files=pins))
+                request = dict(header=header, files=pins)
+                if live_sessions.required(plan):
+                    request["sessions"] = live_sessions.seal(
+                        plan, fingerprint(pins), packet["_sessions"]
+                    )
+                write_once(dest / "request.json", request)
                 dest.rename(pending)
     saved = read_json(local(pending, "request.json"))
     if saved["header"] != header or files(pending / "work") != saved["files"]:
@@ -484,19 +649,76 @@ def inspect(plan, inputs, program, folder, row, packet):
     # No prior work, producer scripts, diagnosis or intermediate notes in the review directory.
     with TemporaryDirectory(prefix="astrally-check-") as temp:
         trial = Path(temp)
-        copy_references(inputs, trial, plan.references)
+        if inputs is not None:
+            copy_references(inputs, trial, plan.references)
         shutil.copytree(folder / "work", trial / "work")
         if files(trial / "work") != row["files"]:
             raise ValueError("Changed inspection input")
+        if "captures" in row:
+            shutil.copytree(folder / "captures", trial / "captures")
+            if row["captures"] and files(trial / "captures") != {
+                k: v["capture"] for k, v in row["captures"].items()
+            }:
+                raise ValueError("Changed inspection captures")
         if "sandbox" in row:
-            from .host_isolation import isolated_run
-
-            result = isolated_run(program, trial, packet, writable=False)
+            result = ai_team.worker_run(program, trial, packet, writable=False)
         else:
             result = invoke(program, trial, packet)
-        if files(trial / "work") != row["files"] or files(trial / "references") != plan.references:
+        if live_sessions.required(plan) and "_sessions" in packet:
+            row["sessions"].extend(packet["_sessions"])
+        if files(trial / "work") != row["files"] or (
+            inputs is not None and files(trial / "references") != plan.references
+        ):
             raise ValueError("Changed inspection evidence")
         return result
+
+
+def inspect_revision(plan, references, inspector, folder, row, thresholds, check):
+    if plan.blender:
+        check()
+        return blender_gateway.inspect(folder, plan, row)
+    request = dict(
+        stage=row["stage"],
+        references=plan.references,
+        evidence=row["digest"],
+        thresholds=thresholds,
+    )
+    if plan.views:
+        views = gateway.views(plan, thresholds)
+        # Reopen the work in a separate process without the reference pixels.
+        capture = dict(
+            operation="capture", stage=row["stage"], evidence=row["digest"], views=list(views)
+        )
+        images = read_captures(plan, inspector, folder, row, capture) if views else {}
+        check()
+        row["captures"] = gateway.save_captures(folder, images, views)
+        request.update(
+            operation="measure",
+            views=views,
+            thresholds={k: v for k, v in thresholds.items() if not k.startswith("view.")},
+        )
+    measured = Inspection.model_validate_json(
+        inspect(plan, references, inspector, folder, row, request)
+    )
+    if (
+        measured.evidence != row["digest"]
+        or measured.measurements.keys() != request["thresholds"].keys()
+    ):
+        raise ValueError("Stale or incomplete inspection, or gateway score override")
+    for key, capture in row.get("captures", {}).items():
+        measured.measurements["view." + key] = capture["score"]
+    return measured
+
+
+def read_captures(plan, inspector, folder, row, request):
+    data = json.loads(inspect(plan, None, inspector, folder, row, request))
+    if (
+        not isinstance(data, dict)
+        or set(data) != {"captures", "evidence"}
+        or data["evidence"] != row["digest"]
+    ):
+        raise ValueError("Stale or missing inspector captures")
+    return data["captures"]
 
 
 def validate_row(plan, folder, row, header, thresholds):
@@ -507,18 +729,67 @@ def validate_row(plan, folder, row, header, thresholds):
         or fingerprint(row["files"]) != row["digest"]
     ):
         raise ValueError("Changed revision evidence")
+    if plan.blender:
+        if fingerprint(files(folder / "measurement")) != row["measurement"]:
+            raise ValueError("Changed Blender evidence")
+        report = read_json(local(folder / "measurement", "scores.json"))
+        if report["evidence"] != row["digest"] or any(
+            row["inspection"]["measurements"][k] != v for k, v in report["scores"].items()
+        ):
+            raise ValueError("Changed Blender scores")
+    if live_sessions.required(plan):
+        calls = row["sessions"]
+        expected = [
+            "designer" if row["strategy"] == "independent_redesign" else "maker",
+            "inspector",
+        ]
+        if row["review"] is not None:
+            expected.append("reviewer")
+        if row["execution"]["calls"] != calls:
+            raise ValueError("Changed live sessions")
+        live_sessions.verify(
+            plan,
+            row["execution"],
+            fingerprint({k: v for k, v in row.items() if k not in ("execution", "sessions")}),
+            expected,
+        )
     measured = Inspection.model_validate(row["inspection"])
     if measured.evidence != row["digest"] or measured.measurements.keys() != thresholds.keys():
         raise ValueError("Stale or incomplete inspection")
+    if plan.views:
+        captures = gateway.measure(folder, gateway.views(plan, thresholds))
+        if captures != row["captures"] or any(
+            measured.measurements["view." + k] != v["score"] for k, v in captures.items()
+        ):
+            raise ValueError("Changed gateway comparison")
     if row["review"] is not None:
-        authenticate(plan, row)
+        authenticate_review(plan, challenge(plan, row), row["review"])
     elif not measured.technical_limit and all(
         measured.measurements[k] >= v for k, v in thresholds.items()
     ):
         raise ValueError("Missing independent review")
 
 
-def drive(root, plan, stages, programs, check, binding, inventory, context, inputs, budget):
+def drive(
+    root,
+    plan,
+    stages,
+    programs,
+    check,
+    binding,
+    inventory,
+    context,
+    inputs,
+    budget,
+    baseline,
+    portrait_edits=None,
+    rig_go=None,
+):
+    original_plan = plan
+    references = inputs
+    if baseline:
+        references = root / "board/work"
+        plan = plan.model_copy(update={"references": baseline["references"]})
     state = dict(
         stage=0,
         passed=[],
@@ -537,6 +808,8 @@ def drive(root, plan, stages, programs, check, binding, inventory, context, inpu
         certified=False,
         art_approved=False,
     )
+    if baseline:
+        state["quality_board"] = baseline
     prior = fingerprint(binding)
     history = []
     saved = sorted(root.glob("r[0-9]*"))
@@ -546,8 +819,17 @@ def drive(root, plan, stages, programs, check, binding, inventory, context, inpu
             if idx < len(saved):
                 raise ValueError("Unexpected extra revision")
             check()
+            if baseline and gateway.board(root, original_plan, binding) != baseline:
+                raise ValueError("Changed quality board")
             for item in history:
                 revision = root / item["id"]
+                if (
+                    baseline
+                    and item["captures"]
+                    and files(revision / "captures")
+                    != {k: v["capture"] for k, v in item["captures"].items()}
+                ):
+                    raise ValueError("Changed saved captures")
                 if files(revision / "work") != item["files"] or fingerprint(
                     read_json(local(revision, "result.json"))
                 ) != fingerprint(item):
@@ -580,6 +862,25 @@ def drive(root, plan, stages, programs, check, binding, inventory, context, inpu
             base=state["accepted_base"],
             dispatch=grant(state, binding["workflows"], inventory),
         )
+        if baseline:
+            header["quality_board"] = fingerprint(baseline)
+            if plan.studio and plan.studio.kind in ("film", "character"):
+                header["director_go"] = sha256(local(root, "director-go.json"))
+                if plan.studio.artwork:
+                    header["character_preflight"] = sha256(local(root, "character-preflight.json"))
+        if plan.studio and plan.studio.scratch and stage == "rig":
+            base = root / header["base"] / "work"
+            pin = fingerprint(files(base))
+            receipt = studio_job.approval(root, plan, dict(lock_sha256=pin), rig_go, rig=True)
+            if not receipt:
+                if idx < len(saved) or (root / "pending").exists():
+                    raise ValueError("Missing approval of the sculpt and rig limits")
+                return dict(
+                    **{**state, "status": "awaiting_rig_go", "next": "review_rig_limits"},
+                    rig_go_sha256=pin,
+                    rig_plan=str(base / "recipe.json"),
+                )
+            header["rig_go"] = receipt
         if "sandbox" in binding:
             header["sandbox"] = binding["sandbox"]
         if idx < len(saved):
@@ -590,6 +891,15 @@ def drive(root, plan, stages, programs, check, binding, inventory, context, inpu
             decision(state, row, thresholds, len(stages))
         else:
             check()
+            if (
+                plan.studio
+                and stage in ("preview", "cut")
+                and history
+                and history[-1]["stage"] == stage
+            ):
+                # The approved base is immutable. A new scene must pass the keyframe review again.
+                state.update(next="revise_scene", history_sha256=prior)
+                return state
             packet = dict(
                 task=plan.task,
                 references=plan.references,
@@ -597,6 +907,10 @@ def drive(root, plan, stages, programs, check, binding, inventory, context, inpu
                 strategy=state["next"],
                 thresholds=thresholds,
             )
+            if baseline:
+                packet["views"] = gateway.views(plan, thresholds)
+                if history and state["next"] != "independent_redesign":
+                    packet["comparisons"] = history[-1]["captures"]
             if state["next"] != "independent_redesign":
                 packet.update(
                     trial=idx,
@@ -607,37 +921,49 @@ def drive(root, plan, stages, programs, check, binding, inventory, context, inpu
                     diagnosis=history[-1]["inspection"]["diagnosis"] if history else None,
                     findings=history[-1]["review"] if history else None,
                 )
+            if plan.studio and plan.studio.scratch:
+                packet["reconstruction"] = read_json(local(root, "character-preflight.json"))[
+                    "reconstruction"
+                ]
+            if plan.blender:
+                if idx and not portrait_edits and not (root / "pending").exists():
+                    state["history_sha256"] = prior
+                    return state
+                if not idx and portrait_edits:
+                    raise ValueError("Measure bound baseline first")
+                source = read_json(inputs / "portrait/registration.json")["source"]
+                packet["blender_model"] = local(inputs / "portrait", source["file"])
+                packet["blender_edits"] = portrait_edits
             pending, pins = build(
                 root, inputs, plan, programs, header, packet, check, isolated="sandbox" in binding
             )
             digest = fingerprint(pins)
             row = dict(**header, files=pins, digest=digest, review=None)
-            measured = Inspection.model_validate_json(
-                inspect(
-                    plan,
-                    inputs,
-                    programs["inspector"],
-                    pending,
-                    row,
-                    dict(
-                        stage=stage,
-                        references=plan.references,
-                        evidence=digest,
-                        thresholds=thresholds,
-                    ),
-                )
+            if live_sessions.required(plan):
+                saved_calls = read_json(local(pending, "request.json"))["sessions"]
+                role = "designer" if header["strategy"] == "independent_redesign" else "maker"
+                live_sessions.verify(plan, saved_calls, digest, [role])
+                row["sessions"] = list(saved_calls["calls"])
+            measured = inspect_revision(
+                plan, references, programs["inspector"], pending, row, thresholds, check
             )
-            if measured.evidence != digest or measured.measurements.keys() != thresholds.keys():
-                raise ValueError("Stale or incomplete inspection")
             row["inspection"] = measured.model_dump()
             if not measured.technical_limit and all(
                 measured.measurements[k] >= v for k, v in thresholds.items()
             ):
                 check()
                 row["review"] = json.loads(
-                    inspect(plan, inputs, programs["reviewer"], pending, row, challenge(plan, row))
+                    inspect(
+                        plan, references, programs["reviewer"], pending, row, challenge(plan, row)
+                    )
                 )
             check()
+            if live_sessions.required(plan):
+                row["execution"] = live_sessions.seal(
+                    plan,
+                    fingerprint({k: v for k, v in row.items() if k != "sessions"}),
+                    row["sessions"],
+                )
             validate_row(plan, pending, row, header, thresholds)
             decision(state, row, thresholds, len(stages))
             with TemporaryDirectory(dir=root) as tmp:
@@ -654,7 +980,7 @@ def drive(root, plan, stages, programs, check, binding, inventory, context, inpu
 def command(args):
     try:
         if args.action == "policy":
-            from .host_policy import status
+            from .host_policy import gateway_required, status
 
             proof = verify_program(transitions.source(), 7, subject="workflow policy")
             print(
@@ -663,6 +989,10 @@ def command(args):
                         workflow_sha256=transitions.POLICY_SHA256,
                         lispect=proof,
                         host=status(),
+                        gateway_required=gateway_required(),
+                        automatic_roles=list(ROLES),
+                        automatic_engines=["still", "blender", "character", "film"],
+                        gateway=verify_program(gateway.LAW, 1, subject="quality board"),
                         tools=transitions.TOOLS,
                         actions=transitions.ACTIONS,
                         workflows=list(catalog()),
@@ -673,8 +1003,16 @@ def command(args):
                 )
             )
             return 0
+        programs = {k: getattr(args, k) for k in ROLES if getattr(args, k) is not None}
+        if programs and set(programs) != set(ROLES):
+            raise ValueError("Supply all four adapters together or use the automatic team")
         result = run(
-            args.plan, args.pin, args.out, {k: getattr(args, k) for k in ROLES}, args.budget
+            args.plan,
+            args.pin,
+            args.out,
+            programs or None,
+            args.budget,
+            require_gateway=args.action == "gateway",
         )
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0 if result["status"] == "candidate" else 1
@@ -687,13 +1025,18 @@ def register(actions: argparse._SubParsersAction):
     actions.add_parser(
         "policy", help="Verify and inspect the installed Lispect workflow"
     ).set_defaults(func=command)
-    parser = actions.add_parser(
-        "supervise", help="Resume a host-controlled production with independent inspection"
-    )
+    for name, help_text in (
+        ("supervise", "Resume a host-controlled production with independent inspection"),
+        ("gateway", "Enforce a reviewed visual baseline on a registered production"),
+    ):
+        _register_job(actions.add_parser(name, help=help_text), manual=name == "supervise")
+
+
+def _register_job(parser, *, manual):
     parser.add_argument("plan", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument("--pin", required=True)
     for role in ROLES:
-        parser.add_argument(f"--{role}", type=Path, required=True, help="Trusted host launcher")
+        parser.add_argument(f"--{role}", type=Path, required=manual, help="Trusted host launcher")
     parser.add_argument("--budget", type=int, help="Yield pending work after N verified trials")
     parser.set_defaults(func=command)

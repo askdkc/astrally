@@ -25,7 +25,7 @@ RESOURCES = {
     "contact": ["rigs/gait_audit.py", "surface/fiber_contact.py", "costume/threadfit.py"],
     "hair": ["hair/mesh.py", "hair/data/*/*/*.blend", "surface/hair_cloth.py"],
     "eyes": ["eyes/data/templates.v1.json", "eyes/retarget.py", "eyes/blender.py"],
-    "face": ["face/expressions.py", "face/templates/data/*.blend"],
+    "face": ["face/expressions.py", "production/studio_forge.py"],
     "costume": ["costume/craft.py", "clothing/mesh.py", "surface/hair_cloth_blender.py"],
     "materials": ["materials/*.py", "production/appearance.py"],
     "lighting": ["production/shot_lighting.py", "production/lighting_review.py"],

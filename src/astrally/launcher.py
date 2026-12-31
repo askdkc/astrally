@@ -20,12 +20,13 @@ def launch(*args: str) -> int:
         print("Install the Codex CLI or put it on PATH.", file=sys.stderr)
         return 2
 
-    from astrally.production.host_policy import enforce
+    from astrally.production.host_policy import enforce, gateway_required
     from astrally.project_instructions import ensure_project
 
     try:
-        enforce([Path.cwd()], server=True)
-        ensure_project(Path.cwd())
+        if not gateway_required():
+            enforce([Path.cwd()], server=True)
+            ensure_project(Path.cwd())
     except (OSError, ValueError) as exc:
         print(f"astrally: {exc}", file=sys.stderr)
         return 2
@@ -33,6 +34,8 @@ def launch(*args: str) -> int:
     # Use this installation even if the project has a different Python or astrally.
     # Isolated mode also keeps project files off the server's Python import path.
     server_args = ["-I", "-m", "astrally.cli", "mcp", "--root", str(Path.cwd())]
+    if gateway_required():
+        server_args = ["-I", "-m", "astrally.cli", "mcp", "global-stdio"]
     config = (
         "mcp_servers.astrally={required=true,command="
         + json.dumps(sys.executable, ensure_ascii=False)

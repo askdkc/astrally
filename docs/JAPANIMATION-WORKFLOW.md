@@ -246,7 +246,7 @@ Blenderで編集する同じ人物をC++ソースからGLBに再生成し、書�
 `astrally faces list --approved` で承認版を探す。
 [編集手順と確認項目](../.agents/skills/japanimation-workflow/references/face-library.md)に従い、
 [参考資料と採寸表](../.agents/skills/japanimation-workflow/references/face-references.md)も参照する。
-StudioHead/1 の旧版10体は比較・再現用。正面一覧から人物の造形を決めず、承認版がなければ人物ごとの設定に戻る。
+旧頭部モデルは廃止した。診断や動作検証も、人物ごとの承認原画から始める。
 採用した人物は派生版を一度だけ保存し、カット間で同じ版を引き継ぐ。
 
 ### 3Dキャラクターの生成と動作確認

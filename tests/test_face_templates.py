@@ -1,6 +1,5 @@
 """Regression checks for the Studio head library and JAPANIMATION handoff."""
 
-import json
 import shutil
 from argparse import Namespace
 from pathlib import Path
@@ -13,34 +12,57 @@ from astrally.face.templates import cli
 from astrally.movie.project import sha256
 
 
-def test_candidate_library_and_pins():
+def test_retired_library_absent():
     rows = cli.execute(Namespace(face_command="verify"))
-    assert rows["verified_hashes"]
-    assert len(rows["templates"]) == len({r["sha256"] for r in rows["templates"]}) == 10
-    for key in cli.IDS:
-        asset, _ = cli.read_asset(key)
-        assert asset["family"] == "StudioHead/1"
-        assert asset["hair"]["license"] == "CC0-1.0"
-        assert len({item["source"] for item in asset["hair"]["looks"].values()}) == 2
-    public = cli.execute(Namespace(face_command="list", approved=True))
-    assert all(r["status"] == "approved" for r in public["templates"])
+    assert rows["verified_hashes"] and rows["templates"] == []
+    assert cli.execute(Namespace(face_command="list", approved=True))["templates"] == []
+    assert not list(cli.DATA.glob("J??.*"))
     folder = production_root() / ".agents/skills/japanimation-workflow/references"
-    assert "faces derive" in plan(folder, ["face-library"])["scenes"]["face-library"]["撮影"]
+    assert "faces derive" not in plan(folder, ["face-library"])["scenes"]["face-library"]["撮影"]
+    examples = Path(__file__).resolve().parents[1] / "examples/japanimation-faces"
+    assert not [p for p in examples.rglob("*") if p.suffix in {".jpg", ".mp4", ".png", ".blend"}]
 
 
-def test_incompatible_head_or_changed_scene(tmp_path, monkeypatch):
-    asset, _ = cli.read_asset("J01")
+def test_cannot_import_or_derive_old_sample(tmp_path):
+    for i in range(1, 11):
+        key = f"J{i:02}"
+        with pytest.raises(ValueError, match="Retired"):
+            cli.read_asset(key, verify=False)
+        with pytest.raises(ValueError, match="Retired"):
+            cli.derive(Namespace(template=key, candidate=True, out=tmp_path / "test.blend"))
+    assert not list(tmp_path.iterdir())
+
+
+def test_changed_raw_source_or_returned_sample_fails_preflight(tmp_path, monkeypatch):
+    source = tmp_path / "Studio.blend"
+    shutil.copyfile(cli.DATA / "Studio.blend", source)
     monkeypatch.setattr(cli, "DATA", tmp_path)
-    scene = tmp_path / "J01.blend"
-    scene.write_bytes(b"changed")
-    spec = scene.with_suffix(".json")
-    spec.write_text(json.dumps(asset))
-    with pytest.raises(ValueError, match="changed"):
-        cli.read_asset("J01")
-    asset["family"] = "other"
-    spec.write_text(json.dumps(asset))
-    with pytest.raises(ValueError, match="incompatible"):
-        cli.read_asset("J01")
+    assert cli.verify_sources() == cli.SOURCE_SHA256
+    (tmp_path / "J05.json").write_text("{}")
+    with pytest.raises(ValueError, match="Retired"):
+        cli.verify_sources()
+    source.write_bytes(b"changed")
+    with pytest.raises(ValueError, match="Changed"):
+        cli.verify_sources()
+
+
+def test_renamed_samples_rejected(tmp_path, monkeypatch):
+    from zipfile import ZipFile
+
+    from astrally.production import gateway, project_resources, retired, studio_job
+
+    blob = tmp_path / "other.blend"
+    blob.write_bytes(b"retired fixture")
+    monkeypatch.setattr(retired, "REJECTED", {sha256(blob)})
+    monkeypatch.setattr(retired, "SIZES", {blob.stat().st_size})
+    with ZipFile(tmp_path / "archive.zip", "w") as archive:
+        archive.write(blob, "other.jpg")
+    assert not project_resources.inventory(tmp_path)["media"]
+    assert not project_resources.inventory(tmp_path)["archives"]
+    with pytest.raises(ValueError, match="Retired"):
+        studio_job.Input.pin(blob)
+    with pytest.raises(ValueError, match="Retired"):
+        gateway.validate_artwork(tmp_path, ["other.blend"])
 
 
 @pytest.mark.parametrize("bad", ["Jaw=nan", "A=1", "Jaw=2", "Blink.L=1", "Chin=-inf"])
@@ -55,102 +77,21 @@ def test_identity_boundaries():
         cli.sliders(["Nose=0", "Nose=.1"])
 
 
-def test_candidate_requires_explicit_selection(tmp_path):
-    args = Namespace(template="J01", out=tmp_path / "test.blend", candidate=False)
-    with pytest.raises(ValueError, match="pending"):
-        cli.derive(args)
-    assert not args.out.exists()
-
-
-@pytest.mark.blender
-@pytest.mark.skipif(not shutil.which("blender"), reason="needs Blender")
-def test_edit_and_reopen(tmp_path):
-    src = cli.DATA / "J05.blend"
-    pin = sha256(src)
-    args = Namespace(
-        template="J05",
-        out=tmp_path / "head.blend",
-        candidate=True,
-        hair="B",
-        identity=["Cheek=.2", "Spacing=-.25", "Jaw=-.12"],
-    )
-    result = cli.derive(args)
-    assert sha256(src) == pin == result["source"]
-    assert result["sha256"] == sha256(args.out) != pin
-    with pytest.raises(ValueError, match="fresh"):
-        cli.derive(args)
-
-
 def test_primary_proofs_stay_with_each_character(tmp_path, monkeypatch):
     from PIL import Image
 
     from astrally.face.templates import proofs
 
     images = tmp_path / "images"
-    (images / "J02").mkdir(parents=True)
-    Image.new("RGB", (8, 8)).save(images / "J02/detail.png")
+    (images / "subject").mkdir(parents=True)
+    Image.new("RGB", (8, 8)).save(images / "subject/detail.png")
     plates = {}
 
     def capture(path, title, label, items, cols, size):
         plates[path.relative_to(tmp_path).as_posix()] = [p.name for p, _ in items]
 
     monkeypatch.setattr(proofs, "sheet", capture)
-    proofs.plates(images, tmp_path, {"J02": "Shino"})
+    proofs.plates(images, tmp_path, {"subject": "Subject"})
     assert "index.jpg" not in plates
-    assert plates["J02/A.jpg"] == [f"A{i}.png" for i in range(len(proofs.ANGLES))]
-    assert "J02/expressions.jpg" in plates
-
-
-def test_local_evidence():
-    evidence = Path(__file__).resolve().parents[1] / "examples/japanimation-faces"
-    if not evidence.exists():
-        pytest.skip("Checkout-only evidence")
-    report = json.loads((evidence / "validation.json").read_text())
-    contacts = json.loads((evidence / "contacts.json").read_text())
-    assert len(contacts) == 10
-    for hit in contacts:
-        key = Path(hit["asset"]).stem
-        asset, _ = cli.read_asset(key)
-        timing = json.loads((evidence / key / "timing.json").read_text())
-        assert (
-            hit["sha256"] == asset["sha256"] == timing["source"] == report["models"][key]["sha256"]
-        )
-        assert not hit["intersections"] and hit["frames"] == list(range(1, 241))
-        for fps in ("60", "120"):
-            assert timing["fps"][fps]["frames"] == 2 * int(fps)
-            assert sha256(evidence / key / f"{fps}.mp4") == timing["fps"][fps]["sha256"]
-
-
-@pytest.mark.blender
-@pytest.mark.skipif(not shutil.which("blender"), reason="needs Blender")
-def test_short_style_and_shoulder_evidence(tmp_path):
-    args = Namespace(
-        template="J02",
-        out=tmp_path / "short.blend",
-        candidate=True,
-        hair="A",
-        above_shoulders=True,
-        identity=[],
-    )
-    cli.derive(args)
-    folder = Path(__file__).resolve().parents[1] / "examples/japanimation-faces"
-    if folder.exists():
-        raw = json.loads((folder / "shoulders.json").read_text())
-        short = json.loads((folder / "short.json").read_text())
-        assert raw["intersections"]["J02"]
-        assert len(short["intersections"]) == 10 and not any(short["intersections"].values())
-
-
-@pytest.mark.blender
-@pytest.mark.skipif(not shutil.which("blender"), reason="needs Blender")
-def test_dialogue_copy(tmp_path):
-    args = Namespace(
-        template="J08",
-        out=tmp_path / "dialogue.blend",
-        candidate=True,
-        hair="A",
-        dialogue=True,
-        identity=[],
-    )
-    result = cli.derive(args)
-    assert result["sha256"] == sha256(args.out)
+    assert plates["subject/A.jpg"] == [f"A{i}.png" for i in range(len(proofs.ANGLES))]
+    assert "subject/expressions.jpg" in plates

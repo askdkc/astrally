@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from astrally.face import gate
+from astrally.production.host_policy import gateway_required
 
 
 def test_client_ping_must_precede_inventory(monkeypatch):
@@ -48,7 +49,7 @@ def test_pinned_geometry_is_required(monkeypatch, tmp_path):
 @pytest.mark.skipif(not shutil.which("lispect"), reason="Lispect not installed")
 def test_reject_omitted_mesh_and_disconnected_session():
     assets = gate.inventory()
-    assert len(assets["heads"]) >= 10 and "gym-fitness-ladies" in assets["masters"]
+    assert not assets["heads"] and "gym-fitness-ladies" in assets["masters"]
     assert assets["templates"]["bob"]["object"] == "Bob Haircut"
     assert gate.prove(True, assets)["result"]["ok"]
     with pytest.raises(ValueError, match="rejected"):
@@ -118,7 +119,10 @@ def test_cli_missing_humanoit_stops_before_out(tmp_path):
         timeout=30,
     )
     assert result.returncode == 2 and not out.exists()
-    assert "missing-humanoit" in json.loads(result.stderr)["error"]
+    if gateway_required():
+        assert "Lispect gateway" in result.stderr
+    else:
+        assert "missing-humanoit" in json.loads(result.stderr)["error"]
 
 
 @pytest.mark.skipif(not shutil.which("lispect"), reason="requires Lispect")
@@ -144,6 +148,11 @@ def test_bundled_actor_roundtrip(tmp_path):
         "-o",
         str(out),
     ]
+    if gateway_required():
+        result = subprocess.run(command, capture_output=True, text=True, timeout=45)
+        assert result.returncode == 2 and not out.exists()
+        assert "Lispect gateway" in result.stderr
+        return
     result = subprocess.run(command, capture_output=True, text=True, timeout=45, check=True)
     report = json.loads(result.stdout)
     assert report["sample"] in gate.inventory()["samples"]

@@ -22,6 +22,324 @@ against the same source and its universal theorems before dispatch. Only bounded
 integers enter these calls. An unrecognized result, unavailable verifier or changed
 program blocks the job. No MCP tool can submit Lisp or choose the policy file.
 
+### Automatic AI team
+
+On macOS with a logged-in Codex CLI, Lispect and Z3, the operator can start a
+new editable still production without writing adapters, keys or a plan.
+
+```sh
+astrally agent policy
+astrally produce lamp-r01 --task 'Create an editable lamp illustration.' --reference main=lamp.png
+astrally produce tile-r01 --task 'Create an editable botanical tile.' --budget 1
+astrally produce tile-r01
+```
+
+Each new destination must be absent. The command creates and registers a dedicated
+project with a pinned plan and an independent host signing key. It never replaces
+an existing plan. Repeat `--reference VIEW=FILE` for an artboard. Without a supplied
+example use one or more `--view VIEW` arguments (default `main`). Omit the task and
+input flags on resume. `--prepare-only` registers the plan without contacting the
+generation model. Use `astrally_gateway({"project":"tile-r01"})` from the parent
+workspace, or pass `{}` inside the registered project, to run one revision.
+MCP cannot create registrations, choose adapters, change the brief or lower thresholds.
+
+The host calls fresh, ephemeral Codex sessions for design, production, technical
+inspection and independent visual review. This uses the current Codex account's
+quota. The brief, selected images, generated captures, applicable workflow guidance
+and relevant editable source are sent to Codex. Sessions do not inherit a previous
+conversation. The roles can use the same model. The reviewer sees no scores or
+maker history. The local host validates and signs its response with a per-job key
+in the account's private Astrally settings. This authenticates the recorded review,
+without certifying artistic merit or human approval.
+
+The built-in renderer supports reproducible, self-contained Python/Pillow and NumPy
+stills. Model code runs only in a macOS sandbox with a new output directory, no
+reference files, network or signing key. The host rerenders the submitted source in
+another fresh sandbox and compares its output bytes with the submitted PNGs before
+measuring against the locked board. The inspector checks editability and the brief.
+Each production attempt gets separate inspection and, if eligible, visual review.
+CLI runs at most seven new measured revisions by default. Use `--budget N` to
+choose a smaller or larger cap. A candidate's `artifact` directory contains
+`scene.py` and the PNGs. Execute the source only under worker isolation.
+Use the [studio adapters](#studio-adapters) for Blender, rigged characters and film.
+
+The host enables mandatory mode for an installation with a marker named
+`astrally-gateway-required` in its Python environment root (`sys.prefix`).
+Check `gateway_required` in `astrally agent policy`. Restart any previously started
+stdio clients after installation. The launcher and both MCP scopes restrict
+production to the gateway. Ordinary generation commands, the legacy supervisor
+format and standalone workflow server are blocked. Guidance and selected
+read-only checks remain available. This controls Astrally entry points only.
+Do not grant workers alternate shells, other installations or write access to
+the host. Keep historical plans and wheels for audit. Old jobs require a fresh
+gateway plan in a separate directory before continuing under mandatory mode.
+
+### Studio adapters
+
+Use a fresh directory for every new request. The operator can specify an engine
+or let `produce` route the task by its text and inputs. Check the selected
+`studio.kind` in the pinned job. The default for unrecognized requests without
+3D or timing inputs is still artwork. An existing registration never changes mode.
+The Codex team receives the brief, the selected images, object and bone names,
+the recipe, audit findings and representative images. Generated Blender commands
+are limited to a validated data schema. The trusted worker runs a new background
+Blender process with automatic scripts disabled. No project Python is launched.
+
+```sh
+astrally produce prop-r01 --engine blender --task "$BRIEF" --reference main=ideal.png
+astrally produce cast-r01 --engine character --task "$BRIEF" \
+  --scene reviewed.blend --board board.lock.json --humanoit portrait
+astrally produce film-r01 --engine film --task "$BRIEF" --scene shot.blend \
+  --frames 120 --fps 24 --reference first=start.png --reference last=end.png \
+  --audio approved.wav
+```
+
+* **Blender** can stage editable scenes from cubes, spheres, cylinders, cones
+  and tori with material, bevel, camera, light and transform controls. For other
+  geometry supply a self-contained packed `.blend` with `--scene`. Provide a
+  named camera for each view or use the active camera for one view. The worker
+  checks all mesh objects with the bundled render QA profile and checks rigs.
+  It renders with Cycles CPU, 64 samples by default. Set `--samples` on the
+  initial registration. Linked libraries, unpacked images, active sequencer
+  strips and compositor node groups require a separate upstream preparation.
+* **Character** operates on a rigged production master independent of the
+  design model. Use the reviewed v3 board with eight full views and five
+  detail views per actor. Name cameras by panel ID. The worker checks full
+  view orthographic cameras against sheet azimuth, scale and target. Choose
+  `portrait` or `female-bob` for the live MCP/Humanoit preflight. The host
+  uses `ASTRALLY_HUMANOIT_HOME` or a pinned local runtime under
+  `~/.local/share/astrally/humanoit-REVISION`. Both require matching modules.
+  It checks opposing pairs, geometry, armature bindings and weights, and runs
+  board fit on the reopened scene. Exact pixel matching and applicable quality
+  and anime face-edge evidence are required. Keep revision-specific observations
+  and masks under `reviewed.blend.fit/`. A changed master needs fresh evidence.
+  Omit `--scene` to start from a reviewed board without a production mesh.
+  The solver registers all views and reconstructs a shared volume without
+  a seed. It retains the initial reconstruction, checks eight directions,
+  and uses bounded sculpt edits and separately measured sewing patterns.
+  An independent rig decision is required after the neutral fit. Inspect
+  `rig_plan` and the saved model at `awaiting_rig_go`. The operator can then
+  use `astrally produce PROJECT --rig-go DIGEST` with the returned
+  `rig_go_sha256`. The worker creates a separate armature, normalized weights
+  with up to four influences, and checks both directions of each joint and
+  neutral restoration. Missing independent masks or observations block
+  advancement. Never substitute retired samples, even in diagnostic work.
+* **Film** requires an integer frame rate, frame count and targets on frames
+  1 and N. Use `first`, `last` and optionally `f60` for frame 60. Without
+  supplied images the designer proposes those targets. With an original,
+  `--original-video original.mov` pins the entire matching edit clock and
+  extracts the reference frames when no images were supplied. Comparing a
+  reference movie requires a minimum of 95% at every corresponding frame,
+  with the weakest pair and difference saved. For a cast, supply the fitted
+  scene, board and Humanoit profile together. Optional audio is a full-length
+  16-bit mono or stereo PCM WAV. Missing audio produces a silent movie.
+
+On `awaiting_go`, inspect the actual images under `history/board/work/`.
+Only the director should issue the following command with the returned
+`director_go_sha256`. This records a local operator decision bound to the
+exact reviewed board. The MCP tool cannot supply GO.
+
+```sh
+astrally produce film-r01 --go "$DIRECTOR_GO_SHA256"
+astrally produce film-r01
+```
+
+The film stages are keyframes, timed preview (at most 16 samples), and master
+cut. The last two stages reuse the same reviewed scene. Each has a separate
+signed visual review. Reviewers receive the registered pairs and every frame in order, individually
+up to 16 frames or in numbered contact sheets for longer sequences. The host checks every decoded frame,
+timestamp, dimension and supplied audio sample in the lossless RGB MOV against
+the reopened render. These measurements do not replace human playback.
+A rejected preview or master returns `revise_scene`. Start a new scene revision
+and repeat the reviews before another full render.
+
+Inspect the returned artifact directory for `scene.blend`, `recipe.json`,
+`studio.json`, `frames/` and, for a timed stage, `cut.mov`. A candidate is
+never a certified delivery. Existing signed productions retain the separate
+13-stage `astrally production prepare`, `seal` and `verify` protocol.
+Run Blender outside the macOS Codex sandbox from the first launch.
+
+### Live session evidence
+
+Film and new character stages require completed Codex turns. The host checks
+the final JSON against the actual CLI event stream, requires nonempty token
+usage and records session IDs, input and output digests, role and image counts.
+Board creation, inspection and review have separate sessions. Each timed stage
+also has an AI render decision. The host signs these observations and binds
+them to each revision. The signature is local and is not provider attestation.
+Use `tools/live_film_check.py PROJECT` to inspect or continue a real, registered
+film. No command automatically grants artistic approval. The operator supplies
+the exact board GO after review. Never treat a motion-only test as proof of a
+whole production.
+
+### Character design and construction
+
+Start with a single lead. The same rules apply to CLI and registered MCP resumes.
+The JSON form of `astrally docs japanimation --plan character-modeling` includes
+`character_standard` and `construction_schema`. Use `astrally --json docs japanimation
+--plan character-3d` for the focused guide. The automatic artist receives the
+bundled [Character 3D](../.agents/skills/japanimation-workflow/references/character-3d.md)
+adaptation, the character prompt, worksheet and pack. No third-party scripts or
+characters are imported.
+
+```sh
+astrally produce design-r01 --engine character --task "$BRIEF" --humanoit portrait
+astrally produce cast-r01 --engine character --task "$BRIEF" --humanoit portrait \
+  --board board-input.json
+```
+
+1. Without a board or scene the live designer uses Codex native image generation
+   for two distinct front and three-quarter pairs. Supply `--reference front=FILE`
+   or `--reference three_quarter=FILE` to preserve either original as candidate A.
+   Additional named references constrain the designs. One artwork file must be
+   available per live generation session. An unavailable tool or ambiguous output
+   blocks the job. Separate art direction and visual QA sessions review the images.
+   Lispect checks the selected master record and portrait measurements. Inspect
+   `history/master/work` and its signed receipt. A rejected design requires a fresh
+   proposal. `awaiting_sheet` cannot accept a production GO.
+2. After master review, use **one editable design model** to project the eight
+   full-length and eight head directions. This step still requires a separately
+   reviewed design model, cameras and construction studies. Preserve the exact
+   selected master and image hashes when transferring the pack. Do not use
+   independent generated poses to fill missing projections.
+3. For automatic assembly pass a document with `version` set to
+   `astrally.character-board-input/1`, `author` set to `Astra`, the original
+   `request`, `character_style`, and `sheets` mapping each actor ID to a reviewed
+   [sheet](ImageBoard.md#character-art-review) file and SHA-256. Include a
+   `panels` array with the shot and supplementary detail or costume panels,
+   and `construction` keyed by the same actor IDs. Use relative paths within the
+   input directory. Astrally derives the 13 main panels per actor from the sheets
+   and creates a digest-named v3 lock beside the input. An existing reviewed v3
+   lock with the same evidence works directly. Earlier locks remain readable.
+4. Each construction record maps `heads` to eight separate head panel IDs keyed
+   by the same directions as the body. Include `crown`, `hand_back`, `palm`,
+   `shoe_side`, `sole`, and `layers_inside_out` as an ordered list of panel IDs.
+   Map `collar`, `cuffs`, `hair_tie`, `fastener_front` and `fastener_back` to
+   panel IDs under `details` or explicit reasons under `absent`. A visible but
+   occluded part still needs a study. Supply both fastener faces. Optional
+   `width_trials` record the original and at least two alternatives with a
+   `panel`, `cheek_px`, `pupils_px`, `eye_px`, `nose_px`, `mouth_px` and a separate
+   `width_choice` explanation. The host checks the submitted measurements and
+   image dimensions. Visual reviewers must verify fixed cameras and measurements.
+   These checks follow [Luka's comparison workflow](https://x.com/tukiyomi_shion/status/2138107811972411875).
+5. New anime geometry requires one lead, eight reviewed `face_masks` in the
+   construction record and the 8-sample CPU face verifier. For every direction
+   provide `mask` as a file and hash, `panel_sha256`, a four-coordinate `crop`,
+   `hidden` explanations, `origin` (original or approved_design), `reviewed`
+   and `reviewed_by`. Use [16-bit part masks](FaceEdges.md) from independent
+   artwork. The host derives a new face registration from those references,
+   the actual saved mesh labels and the pinned cameras. Pre-existing masters
+   still require verifier-registered evidence alongside the original scene.
+   A separate performance quality plan requires independent observations for
+   the exact revision. The scratch route cannot supply those observations.
+6. The maker must propose independent editable components and an explicit
+   normalized neck cut for a new anime head. The cut only supports a clear
+   cross-section without raised arms or crossing accessories. Inspect joins,
+   real mesh edges in front, profile, eye and mouth captures, and the three
+   lighting trials. The source, camera and binding limits remain pinned.
+   After rig GO, the host measures skin movement and neutral recovery and
+   replays three sample poses each for smile, run and wave from three cameras.
+   These 27 captures per actor are diagnostic poses. They do not establish
+   continuous motion, foot contact or acting quality. Rigs need compatible bone
+   controls for the tests. Shape-key-only facial controls are unsupported.
+7. The shipped Fab data contain provenance and measurements only. Ten selected
+   files inform topology, UV and rig comparisons. Inspection excludes lettering
+   and non-surface widgets. Compare `studio.json` fields `comparison_fab` and
+   `audit` with the [inspection records](../examples/fab-assets/inspection.json).
+   Counts alone cannot approve a candidate. Degenerate faces, loose vertices,
+   over-shared edges, nonfinite positions and missing UV layers fail inspection.
+   Human board GO, rig GO and artistic approval remain separate.
+
+### Visual quality gateway
+
+Use `astrally agent gateway` for a new, registered job that must match target
+images. It uses the same supervisor, cumulative stage checks, macOS isolation,
+repair strategy and signed independent reviews described below. A gateway plan
+also enforces a reviewed board and host measurements. Calling `agent supervise`
+on that plan runs the same gates. The gateway refuses legacy plans and
+unregistered directories. Keep existing histories on the build that made them.
+
+Start from the [plan template](#registering-a-plan). Keep the task, producer,
+program hashes, reviewer public key, profile and stages. Replace the version
+and references and add views as in this fragment.
+
+```json
+{
+  "version": "astrally.gateway/1",
+  "references": {
+    "art/front.png": "<front SHA-256>",
+    "art/side.png": "<side SHA-256>"
+  },
+  "views": {
+    "front": {"reference": "art/front.png"},
+    "side": {"reference": "art/side.png", "minimum": 975000}
+  }
+}
+```
+
+* Pin the user's exemplars first. An existing AI artboard can supply the images
+  when the user has no examples. Give each target its own view and registered
+  camera or time in the host inspector. Use upright PNG, JPEG or WebP stills up
+  to 24 megapixels. For a film use registered frames and retain the separate
+  full-video, sound and timing checks. Keep all required character views.
+* Only when no examples exist, set `"references": {}` and keep `views`.
+  Astrally invokes the host's AI designer to create all target stills first.
+  Partial lists, missing files, changed hashes, blank or repeated artwork block
+  production. No automatic fallback can replace a supplied example.
+* Each view defaults to the first stage. An optional `"stage": "lighting"`
+  starts comparison at the named stage, for example when the reference requires
+  finished materials. That view stays mandatory thereafter. Earlier stages
+  still require their own measurements and signed reviews against the board.
+  Reserve stage `quality_board` and score names starting with `view.`.
+* A view must reach 950000 out of 1000000 or the higher pinned minimum.
+  Astrally uses the lower of alpha overlap and visible RGB SSIM at the original
+  resolution, truncating to millionths. It compares each view separately.
+  These are registered image comparisons. They cannot judge the appeal of a
+  design, prove the camera is correct or replace stricter character checks.
+
+The operator runs these commands from a new project with the reviewed plan
+digest in `PLAN_SHA256`. Use the same Astrally installation throughout.
+
+```sh
+astrally agent policy
+astrally init --plan job.json --pin "$PLAN_SHA256" --out history
+astrally agent gateway job.json history --pin "$PLAN_SHA256" \
+  --maker /opt/studio/make --designer /opt/studio/design \
+  --inspector /opt/studio/measure --reviewer /opt/studio/review --budget 1
+```
+
+For custom jobs supply four trusted [adapters](#adapter-contract-and-restarts).
+For plans made by `produce` omit all four flags to use the pinned automatic team.
+Use a designer capable of generating art in the worker sandbox. The gateway adds these messages to the adapter protocol.
+
+1. On `stage=quality_board`, the designer receives the task, views, workflow
+   cards and production context. Write just the requested images to
+   `work/<reference>`. On a supplied board Astrally skips this step.
+2. The reviewer receives the board under `work/`, the task, view mapping and a
+   `quality_board` signature request for the brief, artistic quality, coverage
+   and each view. Reject inadequate samples. A veto stops the run. Restart to
+   request a new generated sample. A rejected supplied board needs a new plan.
+   The signature binds the plan, implementation and image hashes. Lispect
+   checks complete coverage and review before the maker can start.
+3. Production workers receive the locked images under `references/`. For each
+   revision the inspector first gets `operation=capture`, `stage`, `evidence`
+   and a list of active view IDs. This process can read `work/` without the
+   references. Reopen the saved work and return only
+   `{"evidence":"<supplied digest>","captures":{"front":"<base64 PNG>","side":"<base64 PNG>"}}`.
+   No capture call is made before the first active view. The host rejects
+   byte-identical reference files, missing images and mismatched dimensions.
+4. The inspector then gets `operation=measure` with the original inspection
+   request, active view map, `references/`, `work/` and `captures/<view-id>`.
+   Return the usual inspector JSON with just the requested measurements.
+   Only Astrally adds `view.*` scores. The reviewer checks the reopened
+   revision and every active view independently. The maker receives the last
+   comparison results on repairs. Blind redesigns receive no prior scores.
+5. Resume the same command. Inspect `history/board/work/`, `board/lock.json`
+   under the history directory and each revision's `captures/` and
+   `result.json`. Replays verify the board, recalculate comparisons and
+   authenticate reviews. Exit 1 is pending, 2 is blocked and 0 is a candidate
+   awaiting the director. Keep applicable board GO and delivery gates.
+
 ### Workflow performance checks
 
 The evaluator runs the pinned function definitions. Before dispatch the verifier

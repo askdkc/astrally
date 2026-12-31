@@ -133,7 +133,12 @@ def test_character_pack_scope_and_mixed_plans():
     _, faces = lookup(FOLDER, ids=["face-library"])
     _, mixed = lookup(FOLDER, ids=["model-sheet", "face-library", "character-modeling", "talk"])
     assert faces == pack
-    assert set(pack) == {"template", "character_pack", "anime_3d_shortcuts"}
+    assert set(pack) == {
+        "template", "character_pack", "anime_3d_shortcuts", "character_standard", "construction_schema"
+    }
+    assert len(pack["character_standard"]["fab"]) == 10
+    assert "heads" in pack["construction_schema"]["required"]
+    assert "character_standard" not in lookup(FOLDER, ids=["talk"])[1]
     assert mixed["anime_3d_shortcuts"] == pack["anime_3d_shortcuts"]
     assert "anime_3d_shortcuts" not in lookup(FOLDER, ids=["talk"])[1]
     assert mixed["template"].startswith(pack["template"])

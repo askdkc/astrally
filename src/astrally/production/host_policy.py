@@ -2,6 +2,7 @@
 
 import os
 import pwd
+import sys
 from pathlib import Path
 
 from astrally.movie.project import Record, Sha, Text, read_json
@@ -130,15 +131,43 @@ def enforce(paths, *, job=None, server=False):
 
 
 def dispatch(args, argv):
-    if args.command == "mcp" and (args.mcp_action or args.global_scope):
+    if args.command=="faces" and args.face_command in {"list","verify"}:
+        return
+    if args.command == "produce":
+        # The host checks the target, inputs and exact registration before dispatch.
+        return
+    if args.command == "mcp" and (args.mcp_action or args.global_scope or gateway_required()):
         # Codex registration is account management. Global stdio rechecks every request.
         return
     if args.command in {"version", "init", "resources"} or (
         args.command == "agent" and args.action in {"policy", "context", "preflight"}
     ):
         return
+    if gateway_required():
+        if args.command == "production" and args.action in {
+            "intent",
+            "inventory",
+            "prepare",
+            "seal",
+            "verify",
+        }:
+            # These are the signed 13-stage Lispect gate itself. No generation commands.
+            return
+        if args.command in {"list-presets", "catalog", "check-env", "validate", "inspect"}:
+            return
+        if args.command == "docs" and args.docs_command in {
+            "astra",
+            "japanimation",
+            "scene",
+            "skills",
+            "prompts",
+            "gait",
+        }:
+            return
+        if args.command != "agent" or args.action not in {"gateway", "supervise"}:
+            require_gateway()
     job = None
-    if args.command == "agent" and args.action == "supervise":
+    if args.command == "agent" and args.action in {"supervise", "gateway"}:
         job = (args.plan.resolve(), args.pin, args.out.resolve(), POLICY_SHA256)
     paths = [Path.cwd()]
     for value in [*vars(args).values(), *argv]:
@@ -151,3 +180,23 @@ def dispatch(args, argv):
             if len(value) < 1024 and not value.startswith("-"):
                 paths.append(value)
     enforce(paths, job=job)
+
+
+# The host enables this once per Python installation. Jobs and MCP clients cannot opt out.
+GATEWAY_MARKER = Path(sys.prefix) / "astrally-gateway-required"
+
+
+def gateway_required():
+    try:
+        GATEWAY_MARKER.lstat()
+    except FileNotFoundError:
+        return False
+    return True
+
+
+def require_gateway():
+    if gateway_required():
+        raise ValueError(
+            "Production requires the Lispect gateway. Use astrally produce PROJECT "
+            "--task BRIEF [--reference VIEW=FILE] or resume with astrally produce PROJECT"
+        )

@@ -14,8 +14,8 @@ from astrally.movie.project import read_json, sha256
 from astrally.project_instructions import ensure_project
 from astrally.scripts.cel_law import verify_program
 
+from . import gateway, resource_review, transitions
 from . import host_policy as host
-from . import resource_review, transitions
 from .gates import local
 from .project_resources import project_resources
 from .supervision import ROLES, Plan, policy
@@ -58,6 +58,11 @@ def _bind(root, plan, pin, out):
         source = local(root, name)
         if sha256(source) != digest or source.is_relative_to(out):
             raise ValueError("Changed reference or overlapping output")
+    if host.gateway_required() and not data.views:
+        raise ValueError("New registrations require an astrally.gateway/1 plan")
+    if data.views:
+        verify_program(gateway.LAW, 1, subject="quality board")
+        gateway.validate_artwork(root, data.references)
     return host.Registration(
         root=str(root),
         plan=str(plan),

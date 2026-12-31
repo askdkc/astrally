@@ -367,6 +367,9 @@ def estimate(board, root: Path):
     }
     if groups:
         used = {k for slots in groups.values() for k in slots}
+        # Supplemental studies have their own framing, never infer hull cameras from them.
+        for pack in (getattr(board, "construction", None) or {}).values():
+            used.update(pack.studies().values())
         for panel in board.panels:
             if panel.id in used or panel.role not in ("character", "detail", "costume"):
                 continue

@@ -14,7 +14,9 @@ from .records import create, locked, save, state, validate_review
 
 
 def dispatch(args: argparse.Namespace) -> dict[str, Any]:
-    from .host_policy import enforce
+    from .host_policy import enforce, require_gateway
+
+    require_gateway()
 
     root = args.directory.resolve()
     enforce([Path.cwd(), *(x for x in vars(args).values() if isinstance(x, Path))])

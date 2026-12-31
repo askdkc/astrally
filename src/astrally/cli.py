@@ -636,9 +636,11 @@ def main() -> int:
     from astrally.blender_bridge.skills import register as register_blender
     from astrally.docs.production import register as register_production_docs
     from astrally.mcp import register as register_mcp
+    from astrally.production.automatic import register as register_automatic
 
     register_mcp(subparsers)
     register_agent(subparsers)
+    register_automatic(subparsers)
     register_blender(subparsers)
 
     docs_parser = subparsers.add_parser("docs", help="Read production guides or generate docs")
@@ -691,6 +693,7 @@ def main() -> int:
     from astrally.production.upscale import register as register_upscale
     from astrally.smooth_rigging import register as register_smooth_rigging
     from astrally.surface.cli import register as register_surface
+    from astrally.symplect3d import register as register_symplect3d
     from astrally.tooncrafter import register as register_tooncrafter
     from astrally.unimate import register as register_unimate
 
@@ -711,6 +714,7 @@ def main() -> int:
     register_hand(subparsers)
     register_catalog(subparsers)
     register_surface(subparsers)
+    register_symplect3d(subparsers)
     register_board(subparsers)
     register_face_edges(subparsers)
     register_gates(subparsers)
@@ -749,8 +753,9 @@ def main() -> int:
     if args.command in {
         "build", "variants", "model", "create-3d", "board", "world", "direct", "finish",
         "surface", "costume", "faces", "face-workflow", "master", "detail", "eyes",
-        "hand", "manga", "humanoit", "rig-repair", "sam-3d-body", "tooncrafter", "face-actor", "face-avatar",
-        "face-train", "posture-fix", "character-study", "motion", "director", "music",
+        "hand", "manga", "humanoit", "rig-repair", "sam-3d-body", "tooncrafter", "face-actor",
+        "face-avatar", "face-train", "posture-fix", "character-study", "motion", "director",
+        "music",
         "upscale", "threadfit-contact", "liteca",
     } or (args.command == "anyhair" and not args.plan):
         from astrally.project_instructions import ensure_project
