@@ -63,6 +63,8 @@ class Plan(Record):
 
     @model_validator(mode="after")
     def require_references(self):
+        if self.studio and self.studio.layered_mouth and self.references:
+            raise ValueError("Existing artwork cannot become a mouth underdrawing")
         if self.earring_vertices is not None and (
             not self.blender or len(self.earring_vertices) != 2 or min(self.earring_vertices) < 0
         ):

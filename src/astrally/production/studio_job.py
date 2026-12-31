@@ -41,6 +41,7 @@ class Studio(Record):
     scene: Input | None = None
     artwork: Input | None = None
     humanoit: Literal["portrait", "female-bob"] | None = None
+    layered_mouth: Literal[True] | None = None
     audio: Input | None = None
     original: Input | None = None
     frames: int = Field(ge=1, le=1048574)
@@ -58,6 +59,8 @@ class Studio(Record):
 
     @model_validator(mode="after")
     def validate_scope(self):
+        if self.layered_mouth and not self.drafting:
+            raise ValueError("Lip layers require a new character proposal")
         if self.kind == "film":
             if self.frames < 2 or not {1, self.frames} <= set(self.timeline.values()):
                 raise ValueError("Film requires targets on the first and last frames")
@@ -297,6 +300,8 @@ def sources(spec):
         paths.extend(
             production_root() / "examples/fab-assets" / name for name in character_standard.CATALOG
         )
+    if spec.layered_mouth:
+        paths.append(Path(__file__).with_name("mouth_layer.py"))
     if spec.scratch:
         from . import studio_forge, volume
 

@@ -7,7 +7,15 @@ from tempfile import TemporaryDirectory
 
 from astrally.movie.project import fingerprint, read_json, sha256
 
-from . import ai_team, art, character_standard, gateway, live_sessions, studio_character
+from . import (
+    ai_team,
+    art,
+    character_standard,
+    gateway,
+    live_sessions,
+    mouth_layer,
+    studio_character,
+)
 from .board import write_once
 from .gates import local
 from .portrait_guard import NeutralPortrait, portrait_checks, prove
@@ -29,6 +37,27 @@ CHECK_MOUTH = (
 )
 
 
+def _illustrate(plan, prompt, data, guides, target):
+    layered = getattr(plan.studio, "layered_mouth", False)
+    path = target
+    if layered:
+        path = target.parent / "layers" / target.stem / "base.png"
+        path.parent.mkdir(parents=True)
+    ai_team.ask(
+        "designer",
+        prompt + (mouth_layer.INSTRUCTION if layered else NEUTRAL),
+        data,
+        guides,
+        ai_team._object(dict(description=ai_team.TEXT)),
+        illustration=path,
+    )
+    if layered:
+        gateway.validate_artwork(path.parent, [path.name])
+        mouth_layer.draw(
+            path, target, portrait=target.stem in DETAILS, oblique=data["angle"] == "three_quarter"
+        )
+
+
 def _draw(plan, inputs, work, *, attempt=0):
     refs = (
         [(name, local(inputs, v.reference)) for name, v in plan.views.items()]
@@ -47,20 +76,19 @@ def _draw(plan, inputs, work, *, attempt=0):
             if angle != "front":
                 guides.append(("Same person, frontal portrait", images[option + "_front_portrait"]))
             path = work / (name + "_portrait.png")
-            ai_team.ask(
-                "designer",
+            _illustrate(
+                plan,
                 "Draw one original, high-resolution head-and-shoulders character portrait for "
                 "3D construction. Show the whole crown, both shoulders, neck and collar. "
                 "Use a plain background and level camera. Preserve the same character, scale, "
                 "lighting and expression across the two angles. Keep the far eye readable. "
                 "Give B a distinctly different face, hair volume and clothing construction. "
                 "Show individual upper and lower lashes, hair roots and eyelid thickness. "
-                "Separate the straight resting lip seam from the curved pigment and shadows. "
-                "No text or composite sheets. " + NEUTRAL,
+                "Reserve ten percent of canvas height above the highest hair. "
+                "No text or composite sheets. ",
                 dict(task=plan.task, angle=angle, candidate=option, trial=attempt),
                 guides,
-                ai_team._object(dict(description=ai_team.TEXT)),
-                illustration=path,
+                path,
             )
             images[name + "_portrait"] = path
     for name in PAIRS:
@@ -80,14 +108,14 @@ def _draw(plan, inputs, work, *, attempt=0):
                 guides.append(("Alternative A to distinguish from", images["a_front"]))
             if angle != "front":
                 guides.append(("Same candidate in front view", images[option + "_front"]))
-            ai_team.ask(
-                "designer",
+            _illustrate(
+                plan,
                 "Draw one original professional, fully clothed full-body character illustration. "
                 "Use the requested angle, plain background and consistent neutral pose and scale. "
                 "Show the crown, face, neck, both shoulders, hands and feet clearly. No text, "
                 "grids, proxy geometry, collages or diagrams. Preserve all supplied constraints. "
                 "For B vary silhouette, gesture, hair masses and garment construction within "
-                "those constraints. A recolor is insufficient. No turnaround yet. " + NEUTRAL,
+                "those constraints. A recolor is insufficient. No turnaround yet. ",
                 dict(
                     task=plan.task,
                     candidate=option,
@@ -96,11 +124,12 @@ def _draw(plan, inputs, work, *, attempt=0):
                     guides=character_standard.handoff(),
                 ),
                 guides,
-                ai_team._object(dict(description=ai_team.TEXT)),
-                illustration=path,
+                path,
             )
         images[name] = path
     gateway.validate_artwork(work, [p.name for p in images.values()])
+    if getattr(plan.studio, "layered_mouth", False):
+        write_once(work / "mouth-proof.json", mouth_layer.verify(work, PAIRS + DETAILS))
     return images, refs
 
 
@@ -116,6 +145,11 @@ def _judge(plan, work, images, refs):
         if portraits
         else ""
     )
+    if getattr(getattr(plan, "studio", None), "layered_mouth", False):
+        compare += (
+            "Reject any residual drafting marks, duplicate contours, pasted appearance, "
+            "misplacement or poor integration of lips with skin. Judge all final panels."
+        )
     verdict = ai_team.ask(
         "art_director",
         "Compare two anonymous front and three-quarter pairs. Reject both for generic design, "
@@ -249,12 +283,30 @@ def _verify_proposal(dest, plan, binding, review, prior, seen):
     review.require_inputs(work, pins)
     supplied = set(plan.views) & {"front", "three_quarter"} if plan.references else set()
     names = PAIRS if plan.references else PAIRS + DETAILS
+    if "underdrawing-rejection.json" in pins:
+        if accepted or dest.name == "master" or not plan.studio.layered_mouth:
+            raise ValueError("Invalid underdrawing disposition")
+        originals = sorted(k for k in pins if k.startswith("layers/") and k.endswith("/base.png"))
+        if not 1 <= len(originals) <= len(names):
+            raise ValueError("Incomplete underdrawing evidence")
+        live_sessions.verify(
+            plan,
+            receipt["sessions"],
+            fingerprint([binding, prior, pins, False]),
+            ["designer"] * len(originals),
+        )
+        gateway.validate_artwork(work, originals, seen=seen)
+        return fingerprint(receipt)
     roles = ["designer"] * (len(names) - len(supplied)) + ["art_director"]
     if "qa.json" in pins:
         roles.append("reviewer")
     live_sessions.verify(
         plan, receipt["sessions"], fingerprint([binding, prior, pins, accepted]), roles
     )
+    if getattr(plan.studio, "layered_mouth", False):
+        if mouth_layer.verify(work, names) != read_json(local(work, "mouth-proof.json")):
+            raise ValueError("Changed layered mouth proof")
+        gateway.validate_artwork(work, [f"layers/{k}/base.png" for k in names], seen=seen)
     if not plan.references:
         gateway.validate_artwork(work, [k + ".png" for k in names], seen=seen)
         for call in receipt["sessions"]["calls"]:
@@ -319,12 +371,19 @@ def prepare(root, inputs, plan, binding, review, check, *, budget=None):
                     studio_character._connect(Path(inventory).resolve(), plan.studio.humanoit)
                 )
             write_once(work / "preflight.json", connection)
-            images, refs = _draw(plan, inputs, work, attempt=attempt)
-            if seen and not plan.references:
-                gateway.validate_artwork(work, [p.name for p in images.values()], seen=seen.copy())
-            review.require_inputs(work, files(work))
-            with live_sessions.require_images(set(images.values())):
-                accepted = _judge(plan, work, images, refs)
+            try:
+                images, refs = _draw(plan, inputs, work, attempt=attempt)
+            except mouth_layer.UnderDrawingError as exc:
+                write_once(work / "underdrawing-rejection.json", dict(reason=str(exc)))
+                accepted = False
+            else:
+                if seen and not plan.references:
+                    gateway.validate_artwork(
+                        work, [p.name for p in images.values()], seen=seen.copy()
+                    )
+                review.require_inputs(work, files(work))
+                with live_sessions.require_images(set(images.values())):
+                    accepted = _judge(plan, work, images, refs)
             check()
             evidence = fingerprint([binding, prior, files(work), accepted])
             write_once(

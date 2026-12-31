@@ -222,6 +222,22 @@ astrally produce cast-r01 --engine character --task "$BRIEF" --humanoit portrait
    proposal and three fresh attempts are the maximum across resumes.
    A pinned reference conflict, failed measurement proof or invalid history
    stops the run. `awaiting_sheet` cannot accept a production GO.
+
+   For new original artwork the operator can register a separate lip layer
+   with `astrally produce NEW --engine character --humanoit portrait --layered-mouth --task "$BRIEF"`.
+   It does not accept existing artwork, a board or scene. The artist leaves
+   the lip area blank except for a thin cyan construction stroke. The host
+   uses it to place the upper and lower contours around one horizontal axis.
+   It saves the underdrawing, ground, shadow, upper lip, lower lip and contact
+   in `work/layers/VIEW/painting.ora`. Edit copies only. The signed sources
+   include `mouth.json`, the individual layers and `measurement.json`.
+   The host checks the native composite along the entire contact line,
+   replays the sources and verifies the measurement claims with Lispect.
+   A missing or ambiguous mark rejects the underdrawing before art review.
+   An incomplete drawing consumes a proposal slot. Reviewers still assess
+   the composited portrait and full figure independently, including placement,
+   residual marks, facial identity, expression and the original mouth limits.
+   A valid layer stack alone cannot qualify artwork for modeling.
 2. After master review, use **one editable design model** to project the eight
    full-length and eight head directions. This step still requires a separately
    reviewed design model, cameras and construction studies. Preserve the exact

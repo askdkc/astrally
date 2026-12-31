@@ -134,6 +134,7 @@ def produce(
     sources=None,
     views=None,
     budget=None,
+    layered_mouth=False,
     prepare_only=False,
     blender=None,
     guides=(),
@@ -181,6 +182,8 @@ def produce(
         sources = dict(sources or {})
         views = list(views or [])
         kind = "still" if blender else studio_job.route(task or "", engine, **inputs)
+        if layered_mouth and (kind != "character" or artwork or scene or sources or views):
+            raise ValueError("Layered mouths require new original character drawings")
         if kind == "still" and samples is not None:
             raise ValueError("Samples require a Blender adapter")
         if kind == "character" and artwork:
@@ -191,6 +194,8 @@ def produce(
                 raise ValueError("Director preflight blocked board assembly")
             inputs["artwork"] = assemble(artwork, task)
         studio = studio_job.configure(kind, sources, views, **inputs, samples=samples)
+        if layered_mouth:
+            studio = studio.model_copy(update={"layered_mouth": True})
         if studio and studio.original and not sources:
             from .studio_movie import originals
 
@@ -214,6 +219,7 @@ def produce(
             )
     elif (
         task is not None
+        or layered_mouth
         or sources
         or views
         or blender
@@ -317,6 +323,7 @@ def command(args):
             sources=sources,
             views=args.view,
             budget=args.budget,
+            layered_mouth=args.layered_mouth,
             prepare_only=args.prepare_only,
             engine=args.engine,
             scene=args.scene,
@@ -366,6 +373,11 @@ def register(commands):
         help="Reviewed v3 lock or character-board-input/1 for automatic assembly",
     )
     parser.add_argument("--humanoit", choices=["portrait", "female-bob"])
+    parser.add_argument(
+        "--layered-mouth",
+        action="store_true",
+        help="Draw neutral lip layers on fresh original character artwork at registration",
+    )
     parser.add_argument("--frames", type=int)
     parser.add_argument("--fps", type=int)
     parser.add_argument("--original-video", type=Path, help="Pin and compare every original frame")

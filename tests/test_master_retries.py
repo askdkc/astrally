@@ -24,7 +24,16 @@ def trials(tmp_path, monkeypatch):
         review_key=key,
         studio=SimpleNamespace(humanoit="portrait"),
     )
-    state = SimpleNamespace(count=0, reject=1, omit=False, repeat=False, veto=None, drift=False)
+    state = SimpleNamespace(
+        count=0,
+        reject=1,
+        omit=False,
+        repeat=False,
+        veto=None,
+        drift=False,
+        studio=plan.studio,
+        missing_mark=False,
+    )
 
     async def connect(directory, profile):
         return {"fixture": True}
@@ -32,10 +41,18 @@ def trials(tmp_path, monkeypatch):
     def ask(role, prompt, data, guides, schema, *, illustration=None):
         sources = [p for _, p in guides]
         if role == "designer":
-            assert all(p.parent == illustration.parent for p in sources)
+            layered = getattr(plan.studio, "layered_mouth", False)
+            work = illustration.parents[2] if layered else illustration.parent
+            assert all(p.parent == work for p in sources)
             index = state.count % 8 if state.repeat else state.count
             image = Image.new("RGB", (192, 256), (119, 12 + index, 36))
             image.putpixel((3, 3), (255, 255, 255))
+            if layered and not state.missing_mark:
+                assert illustration.name == "base.png" and "#00ffff" in prompt
+                y = 110 if illustration.parent.name in studio.DETAILS else 36
+                width = 36 if y == 110 else 14
+                for x in range(96 - width // 2, 96 + width // 2):
+                    image.putpixel((x, y), (0, 255, 255))
             image.save(illustration)
             state.count += 1
             answer = {"description": "synthetic"}
@@ -146,3 +163,22 @@ def test_failed_detail_proof_blocks_additional_generation(trials):
         run(2)
     assert state.count == 8 and not (root / "master").exists()
     assert (root / "rejected-master-000/work/portrait-rejection.json").is_file()
+
+
+def test_layered_session_replay_and_missing_mark(trials):
+    root, run, state = trials
+    state.studio.layered_mouth = True
+    state.missing_mark = True
+    assert run(1)["status"] == "pending"
+    assert state.count == 1 and not (root / "master").exists()
+    assert (root / "rejected-master-000/work/underdrawing-rejection.json").is_file()
+    state.missing_mark = False
+    state.reject = 0
+    result = run(1)
+    assert result["status"] == "awaiting_sheet" and run(1) == result
+    work = root / "master/work"
+    assert len(list(work.glob("layers/*/painting.ora"))) == 8
+    assert json.loads((work / "mouth-proof.json").read_text())["status"] == "proved"
+    (work / "layers/a_front/contact.png").write_bytes(b"changed")
+    with pytest.raises(ValueError, match="Unbound"):
+        run(1)
