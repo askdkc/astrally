@@ -9,8 +9,9 @@ body master workflow.
 ## Run it
 
 The complete upstream app, data, model, tests, documentation and license are
-bundled in `tools/karada-pose`. From an Astrally checkout with Node.js 22.15 or
-later, run:
+bundled in `tools/karada-pose` from upstream revision
+`abc695564dad67a94e491f3024df3c494ce0b5eb`. From an Astrally checkout with
+Node.js 22.15 or later, run:
 
 ```sh
 astrally karada-pose
