@@ -378,6 +378,41 @@ def run(
         raise ValueError("agent gateway requires an astrally.gateway/1 plan")
     if plan.views and not isolated:
         raise ValueError("Register the gateway plan with astrally init before production")
+
+    def authorize():
+        if enforce([path, root], job=job) != isolated:
+            raise ValueError("Host registration changed during supervision")
+
+    return _run_pinned(
+        path,
+        pin,
+        root,
+        plan,
+        programs,
+        budget,
+        authorize,
+        isolated=isolated,
+        portrait_edits=portrait_edits,
+        director_go=director_go,
+        rig_go=rig_go,
+    )
+
+
+def _run_pinned(
+    path,
+    pin,
+    root,
+    plan,
+    programs,
+    budget,
+    authorize,
+    *,
+    isolated,
+    portrait_edits=None,
+    director_go=None,
+    rig_go=None,
+):
+    authorize()
     intent = assess(
         plan.task, operation="production", target=plan.target, prior_task=plan.prior_task
     )
@@ -451,8 +486,7 @@ def run(
                 raise ValueError("Changed director decision")
         if plan.blender:
             blender_gateway.check_inputs(path.parent, plan)
-        if enforce([path, root], job=job) != isolated:
-            raise ValueError("Host registration changed during supervision")
+        authorize()
         if (
             (isolated and sha256(Path(host_isolation.__file__)) != binding["sandbox"])
             or (plan.views and gateway.sources() != binding["gateway"])

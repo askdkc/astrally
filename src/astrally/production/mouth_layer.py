@@ -5,7 +5,7 @@ from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 from pydantic import Field
 
 from astrally.movie.project import Record, Sha, read_json, sha256
@@ -16,10 +16,10 @@ from .board import write_once
 INSTRUCTION = (
     "This is the first layer of a new digital painting. Leave the entire lip area as clean "
     "unbroken skin, without lips, lipstick, opening, shadow line or teeth. Draw only ONE "
-    "thin, solid, bright cyan (#00ffff) horizontal registration stroke at the exact resting "
+    "continuous bright cyan (#00ffff) horizontal registration stroke at the resting "
     "mouth position, centered, covering 85 percent of its intended width. No other cyan. "
-    "Keep it straight, fully visible and hairline thin. The artist adds the complete lips "
-    "in separate layers later. Follow this even if the character guide already shows lips. "
+    "Keep it straight and at least two solid pixels thick, even at full-body scale. "
+    "The lips are added separately. Omit them even if present in the guide. "
     "Keep the complete crown and both shoulders well inside the frame, with headroom."
 )
 
@@ -33,17 +33,24 @@ class Design(Record):
     left: int = Field(ge=0)
     right: int = Field(ge=0)
     seam_y: int = Field(ge=0)
-    upper: float = Field(default=0.175, ge=0.09, le=0.28)
-    lower: float = Field(default=0.20, ge=0.10, le=0.30)
+    upper: float = Field(default=0.148, ge=0.09, le=0.28)
+    lower: float = Field(default=0.155, ge=0.10, le=0.30)
     bow: float = Field(default=0.0, ge=-0.35, le=0.35)
-    pigment: list[int] = Field(default_factory=lambda: [166, 80, 79], min_length=3, max_length=3)
+    pigment: list[int] = Field(default_factory=lambda: [176, 91, 85], min_length=3, max_length=3)
 
 
 def _guide(base):
     """Locate only an explicit cyan construction stroke, never a natural lip line."""
     rgb = np.asarray(base)
     r, g, b = rgb[:, :, 0], rgb[:, :, 1], rgb[:, :, 2]
-    return (g > 140) & (b > 140) & (r < np.minimum(g, b).astype(np.int16) - 65)
+    cyan = np.minimum(g, b).astype(np.int16) - r
+    core = (g > 140) & (b > 140) & (cyan > 65)
+    if not core.any():
+        return core
+    # Preserve the strong ink seed. A one-pixel full-figure stroke can spread
+    # its chroma over adjacent rows. Include connected edges in the coverage test.
+    adjacent = Image.fromarray(core.astype(np.uint8)).filter(ImageFilter.MaxFilter(5))
+    return core | ((np.asarray(adjacent) > 0) & (cyan > 24) & (g > 112) & (b > 112))
 
 
 def layout(base, pin, *, portrait, oblique):
@@ -55,21 +62,33 @@ def layout(base, pin, *, portrait, oblique):
     cx, cy = (int(x.min()) + int(x.max())) / 2, int(np.median(y))
     low, high = (0.045, 0.24) if portrait else (0.012, 0.085)
     top, bottom = (0.32, 0.79) if portrait else (0.045, 0.26)
+    # Stroke thickness and drift are independent. A horizontal 7 x 34
+    # registration rectangle is not the same as a thin diagonal of that height.
+    columns, inverse = np.unique(x, return_inverse=True)
+    upper = np.full(len(columns), h)
+    lower = np.zeros(len(columns), dtype=int)
+    np.minimum.at(upper, inverse, y)
+    np.maximum.at(lower, inverse, y)
+    centerline = (upper + lower) / 2
+    thickness = lower - upper + 1
+    ink = np.bincount(inverse)
     if (
         not low * w <= span <= high * w
         or not top * h <= cy <= bottom * h
         or not 0.18 * w <= cx <= 0.82 * w
-        or len(np.unique(x)) < 0.9 * span
-        or np.ptp(y) > max(3, span * 0.12)
+        or len(columns) < 0.9 * span
+        or np.ptp(centerline) > max(3, span * 0.12)
+        or np.any(thickness > max(7, span * 0.16))
+        or np.any(ink != thickness)
     ):
         raise UnderDrawingError("Ambiguous, tilted or misplaced mouth registration stroke")
-    half = max(9, round(span / 1.7))
+    half = max(9, round(span / (1.91 if oblique else 1.78)))
     return Design(
         base_sha256=pin,
         left=round(cx) - half,
         right=round(cx) + half,
         seam_y=cy,
-        bow=(0.16 if cx > w / 2 else -0.16) if oblique else 0.0,
+        bow=(0.20 if cx > w / 2 else -0.20) if oblique else 0.0,
     )
 
 
@@ -89,10 +108,10 @@ def _paint(base, design):
     v = rows - y
     # The projected Cupid's bow shifts toward the far side. Corners remain fixed.
     t = u - design.bow * (1 - u * u)
-    radius = np.maximum(0, 1 - u * u)
-    arch = 0.82 + 0.22 * np.exp(-(((abs(t) - 0.25) / 0.20) ** 2))
-    upper = width * design.upper * radius**1.32 * arch
-    lower = width * design.lower * radius**1.6
+    radius = np.maximum(0, 1 - t * t)
+    arch = 0.82 + 0.24 * np.exp(-(((abs(t) - 0.255) / 0.155) ** 2))
+    upper = width * design.upper * radius**1.04 * arch
+    lower = width * design.lower * radius**1.12
     tone = np.array(design.pigment, dtype=float)
     feather = max(0.7, width * 0.018)
     layers = {}
@@ -122,33 +141,50 @@ def _paint(base, design):
     brush("ground", foundation, mask)
     skin = np.median(foundation[mask == 1], axis=0)
     tone *= np.clip(skin / [225, 180, 160], 0.68, 1.15)
-    shadow = np.exp(-(((v - lower - width * 0.033) / (width * 0.042)) ** 2)) * radius**3
-    brush("shade", tone * [0.4, 0.36, 0.36], 0.24 * shadow)
+    # A rounded termination at each commissure, with a separate labiomental shadow.
+    edge = np.abs(u)
+    corner = np.exp(-(((edge - 0.945) / 0.135) ** 2 + (v / (0.041 * width)) ** 2))
+    sulcus = np.exp(-(((v - lower - width * 0.029) / (width * 0.046)) ** 2)) * radius**3
+    brush("shade", tone * [0.51, 0.36, 0.39], 0.22 * sulcus + 0.22 * corner)
     rng = np.random.default_rng(629)
-    coord = t * (1 + 0.48 * v / width) + 0.016 * np.sin(19 * t + 9 * v / width)
-    grain = np.interp(coord, np.linspace(-1, 1, 113), rng.normal(size=113))
-    grain = (grain * 0.55 + rng.normal(0, 0.25, t.shape)) * min(1, width / 130)
+    coord = t * (1 + 0.44 * v / width) + 0.014 * np.sin(19 * t + 9 * v / width)
+    grain = np.interp(coord, np.linspace(-1, 1, 110), rng.normal(size=110))
+    grain = (grain * 0.65 + rng.normal(0, 0.29, t.shape)) * min(1, width / 130)
+    warmth = np.clip((foundation[:, :, 0] - skin[0]) * 0.003, -0.09, 0.09)
     for name, border, dist in (("upper", upper, -v), ("lower", lower, v)):
         f = np.clip(dist / np.maximum(1, border), 0, 1)
-        mask = np.clip(0.5 + (border - dist) / (2 * feather), 0, 1)
-        mask *= np.clip((1 - abs(u)) * width / 4, 0, 1) * (dist >= 0)
+        falloff = np.maximum(0.9, feather * (1.12 + 0.74 * edge))
+        coverage = np.clip(0.5 + (border - dist) / (2 * falloff), 0, 1)
+        coverage = coverage * coverage * (3 - 2 * coverage)
+        mask = coverage * (dist >= 0) * np.clip(3.2 * (1 - edge), 0, 1)
         if name == "upper":
-            value = 0.68 + 0.29 * f - 0.09 * abs(u) + 0.025 * grain
-            gloss = 12 * np.exp(-(((f - 0.91) / 0.08) ** 2)) * radius
+            value = 0.70 + 0.35 * f - 0.05 * t + 0.044 * grain
+            gloss = 18 * np.exp(-(((f - 0.86) / 0.14) ** 2)) * radius
+            mask *= 0.90 - 0.23 * f**2
         else:
-            value = 0.87 + 0.24 * np.sin(f * np.pi) - 0.08 * abs(u) + 0.05 * grain
+            value = 0.80 + 0.28 * np.sin(f * np.pi) - 0.07 * t + 0.055 * grain
             gloss = (
-                42
-                * np.exp(-(((f - 0.38) / 0.21) ** 2) - ((t + 0.14) / 0.45) ** 2)
-                * (1 + 0.35 * grain)
+                37
+                * np.exp(-(((f - 0.39) / 0.26) ** 2) - ((t + 0.12) / 0.48) ** 2)
+                * (1 + 0.55 * grain)
             )
-        brush(name, tone * value[:, :, None] + gloss[:, :, None], mask)
-    # Contact ink has a single shared axis at native pixel centers. The surrounding
-    # shadow has a softer falloff than the contact itself, including at the corners.
-    thickness = max(0.57, width * 0.006)
-    axis = np.clip(1.5 + (1 - abs(u)) * width / 2, 0, 1)
-    alpha = axis * np.exp(-0.5 * (v / thickness) ** 2)
-    brush("contact", tone * [0.28, 0.22, 0.25], alpha)
+            mask *= (0.91 - 0.27 * f**3) * (dist > 0)
+        color = tone * (value + warmth)[:, :, None] + gloss[:, :, None]
+        brush(name, color, mask)
+    # Retain one horizontal contact axis. Modulate the penumbra and reflected
+    # color across the two lobes, with soft corners instead of uniform ink.
+    taper = np.clip((1 - edge) * 12, 0, 1)
+    strength = (
+        0.42 + 0.19 * np.exp(-((t / 0.15) ** 2)) + 0.27 * np.exp(-(((edge - 0.83) / 0.17) ** 2))
+    )
+    sigma = np.clip(width * (0.003 + 0.002 * np.cos(7 * t) ** 2), 0.51, 0.87)
+    # The contact narrows near either corner as the pigment fades.
+    sigma *= 0.55 + 0.45 * taper
+    core = np.exp(-0.5 * (v / sigma) ** 2)
+    penumbra = np.exp(-0.5 * (v / (sigma * 2.65)) ** 2)
+    alpha = (0.72 * core + 0.28 * penumbra) * strength * (0.53 + 0.47 * taper) * (edge <= 1)
+    shade = tone * (0.39 + 0.022 * grain[:, :, None]) * [1, 0.74, 0.78]
+    brush("contact", shade, alpha)
 
     result = base.crop(box).convert("RGBA")
     coverage = Image.new("RGBA", result.size)

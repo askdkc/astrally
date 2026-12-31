@@ -1,0 +1,225 @@
+"""One-shot dispatch is distinct from operator-managed project registration."""
+
+import json
+import shutil
+import sys
+from pathlib import Path
+
+import pytest
+
+from astrally.production import (
+    ai_team,
+    automatic,
+    design_model,
+    host_policy,
+    one_shot,
+    studio_job,
+    studio_master,
+    supervision,
+)
+
+
+@pytest.fixture
+def session(tmp_path, monkeypatch):
+    monkeypatch.setattr(host_policy, "USER_REGISTRY", tmp_path / "host" / "supervision.json")
+    monkeypatch.setattr(host_policy, "REGISTRY", tmp_path / "system.json")
+    monkeypatch.setattr(ai_team, "executable", lambda: Path(sys.executable))
+    monkeypatch.setattr(ai_team, "preflight", lambda: None)
+    monkeypatch.setattr(studio_job, "binary", lambda name: Path(sys.executable))
+    return tmp_path / "new"
+
+
+TASK = "Create an original adult character for an editable design."
+
+
+def test_rejection_stops_before_geometry(session, monkeypatch):
+    def reject(*args, **kwargs):
+        raise ValueError("Independent artwork veto")
+
+    monkeypatch.setattr(studio_master, "prepare", reject)
+    with pytest.raises(ValueError, match="veto"):
+        automatic.produce(session, task=TASK, one_shot=True)
+    plan, pin = one_shot.authorize(session)
+    assert plan.studio.layered_mouth and plan.studio.drafting
+    assert not (session / "model").exists() and not host_policy.USER_REGISTRY.exists()
+    assert (session / "history/contract.json").is_file()
+    with pytest.raises(ValueError, match="Register"):
+        supervision.run(
+            session / "job.json", pin, session / "history", None, 1, require_gateway=True
+        )
+    with pytest.raises(ValueError, match="Resume"):
+        automatic.produce(session, task=TASK, one_shot=True)
+    copy = session.with_name("moved")
+    shutil.copytree(session, copy)
+    with pytest.raises(ValueError, match="signature"):
+        one_shot.authorize(copy)
+    path = session / "job.json"
+    data = json.loads(path.read_text())
+    path.write_text(json.dumps(dict(data, task=TASK + " changed")))
+    with pytest.raises(ValueError, match="signature"):
+        automatic.produce(session, one_shot=True)
+
+
+def test_linked_or_existing_inputs_cannot_enter(session):
+    for option in [
+        dict(scene=Path("outside.blend")),
+        dict(go="a" * 64),
+        dict(rig_go="b" * 64),
+        dict(artwork=Path("board.json")),
+        dict(sources={"front": Path("existing.png")}),
+        dict(engine="blender"),
+        dict(prepare_only=True),
+    ]:
+        with pytest.raises(ValueError, match="One-shot"):
+            automatic.produce(session, task=TASK, one_shot=True, **option)
+    assert not session.exists()
+    session.mkdir()
+    (session / host_policy.MARKER).parent.mkdir()
+    (session / host_policy.MARKER).write_text("{}")
+    with pytest.raises(ValueError, match="Host-supervised"):
+        automatic.produce(session / "another", task=TASK, one_shot=True)
+
+
+def test_design_requires_native_coverage(tmp_path):
+    with pytest.raises(ValueError, match="direction"):
+        design_model.evidence(tmp_path, dict(captures={}))
+
+
+def test_one_shot_handoff_pinned_and_no_interactive_input(session, monkeypatch):
+    """The host owns the transition; no approval or renderer response is fabricated here."""
+    calls = []
+
+    def hold(*args, **kwargs):
+        calls.append("art")
+        assert kwargs["budget"] == 2
+        return dict(status="pending", next="fresh_master", art_approved=False)
+
+    monkeypatch.setattr("builtins.input", lambda *a: pytest.fail("interactive input"))
+    monkeypatch.setattr(studio_master, "prepare", hold)
+    assert automatic.produce(session, task=TASK, one_shot=True, budget=2)["status"] == "pending"
+    assert automatic.produce(session, one_shot=True, budget=2)["next"] == "fresh_master"
+    assert calls == ["art", "art"] and not (session / "model").exists()
+
+    def handoff(*args, **kwargs):
+        return dict(status="awaiting_sheet", art_approved=False, master="missing.json")
+
+    monkeypatch.setattr(studio_master, "prepare", handoff)
+    assert automatic.produce(session, one_shot=True, through_art=True)["status"] == "awaiting_sheet"
+
+    def build(project, plan, result, check):
+        check()
+        assert plan.task == TASK and project == session and not result["art_approved"]
+        raise ValueError("expected Blender entry")
+
+    monkeypatch.setattr(design_model, "build", build)
+    with pytest.raises(ValueError, match="expected Blender entry"):
+        automatic.produce(session, one_shot=True)
+    assert not host_policy.USER_REGISTRY.exists()
+
+
+def test_design_inspection_uses_the_whole_review():
+    images = [f"capture{i}" for i in range(18)]
+    review = dict(
+        checks=dict.fromkeys(design_model._criteria(images), "pass"), observations="synthetic"
+    )
+    geometry = {"pass": True, "skipped": [], "errors": []}
+    assert design_model._verdict(review, geometry, images)["accepted"]
+    geometry["skipped"] = ["floating"]
+    assert not design_model._verdict(review, geometry, images)["accepted"]
+    geometry["skipped"] = []
+    review["checks"]["hair"] = "revise"
+    result = design_model._verdict(review, geometry, images)
+    assert not result["accepted"] and result["lispect"]["status"] == "proved"
+    del review["checks"]["hair"]
+    with pytest.raises(ValueError, match="Incomplete"):
+        design_model._verdict(review, geometry, images)
+
+
+def test_native_design_replay_needs_all_16_views(tmp_path):
+    from PIL import Image
+
+    from astrally.production.board import TURNAROUND
+
+    angles = {
+        f"{group}-{key}": dict(projection="ORTHO", yaw=value % 360)
+        for group in ["head", "body"]
+        for key, value in TURNAROUND.items()
+    }
+    for i, name in enumerate([*angles, "portrait", "figure"]):
+        im = Image.new("RGBA", (64, 64), (210, 220, 210, 255))
+        im.paste((41, i, 82, 255), (20, 14, 40, 52))
+        im.save(tmp_path / (name + ".png"))
+    objects = {
+        k: dict(vertices=10)
+        for k in ["Iris.L", "Iris.R", "Anatomy", "Anatomy.eye.L", "Anatomy.eye.R"]
+    }
+    fibers = {
+        f"{kind}.{side}": dict(strands=20, tapered=True)
+        for kind in ("Upper lashes", "Lower lashes")
+        for side in ("L", "R")
+    }
+    for side in ("L", "R"):
+        fibers[f"Locks.{side}.0"] = dict(strands=150, tapered=True)
+    report = dict(objects=objects, fibers=fibers, captures=angles)
+    images, proof = design_model.evidence(tmp_path, report)
+    assert len(images) == 18 and proof["status"] == "proved"
+    angles["head-left"]["yaw"] = 90
+    with pytest.raises(ValueError, match="projection"):
+        design_model.evidence(tmp_path, report)
+    angles["head-left"]["yaw"] = 270
+    fibers["Upper lashes.L"]["tapered"] = False
+    with pytest.raises(ValueError, match="Lispect rejected"):
+        design_model.evidence(tmp_path, report)
+    del fibers["Lower lashes.R"]
+    with pytest.raises(ValueError, match="lashes"):
+        design_model.evidence(tmp_path, report)
+
+
+def test_parallel_draws_only_consume_finished_inputs(tmp_path, monkeypatch):
+    from threading import Barrier
+    from types import SimpleNamespace
+
+    from PIL import Image
+    from test_character_supervision import complete_session
+
+    from astrally.production import character_standard, live_sessions
+
+    barrier = Barrier(3, timeout=8)
+    plan = SimpleNamespace(
+        studio=SimpleNamespace(automatic_design=True, layered_mouth=True), references={}, task=TASK
+    )
+    order = [
+        "a_front_portrait",
+        "a_three_quarter_portrait",
+        "b_front_portrait",
+        "a_front",
+        "b_three_quarter_portrait",
+        "a_three_quarter",
+        "b_front",
+        "b_three_quarter",
+    ]
+    monkeypatch.setattr(character_standard, "profiles", lambda: {})
+    monkeypatch.setattr(character_standard, "handoff", lambda: {})
+
+    def draw(role, prompt, data, guides, schema, *, illustration):
+        key = illustration.parent.name
+        index = order.index(key)
+        sources = [p for _, p in guides]
+        assert all(p.is_file() and p.stem in order[:index] for p in sources)
+        if 0 < index < 7:
+            barrier.wait()
+        full = key in studio_master.PAIRS
+        im = Image.new("RGB", (400, 600), (210, 126 + index, 92))
+        im.paste(
+            (0, 255, 255),
+            (186 if full else 164, 80 if full else 270, 214 if full else 236, 83 if full else 274),
+        )
+        im.save(illustration)
+        complete_session(role, {"key": key}, sources)
+
+    monkeypatch.setattr(ai_team, "ask", draw)
+    with live_sessions.collect() as calls:
+        images, refs = studio_master._draw(plan, tmp_path, tmp_path)
+    assert not refs and len(images) == 8
+    live_sessions.check(calls, ["designer"] * 8)
+    assert [call["images"] for call in calls] == [0, 1, 1, 1, 2, 2, 2, 3]

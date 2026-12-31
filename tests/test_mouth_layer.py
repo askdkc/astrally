@@ -92,3 +92,34 @@ def test_explicit_registration_and_no_overrides(tmp_path, monkeypatch):
     ).studio.layered_mouth
     with pytest.raises(ValueError, match="Resume"):
         automatic.produce(project, layered_mouth=True)
+
+
+def test_registration_drift_is_independent_of_ink_thickness(tmp_path):
+    for label in ("solid", "diagonal", "split"):
+        card = Image.new("RGB", (1024, 1536), (208, 172, 155))
+        draw = ImageDraw.Draw(card)
+        if label == "solid":
+            draw.rectangle((460, 235, 493, 241), fill="cyan")
+        elif label == "diagonal":
+            draw.line((460, 235, 493, 241), fill="cyan", width=1)
+        else:
+            draw.rectangle((460, 235, 493, 237), fill="cyan")
+            draw.rectangle((460, 240, 493, 241), fill="cyan")
+        if label == "solid":
+            spec = mouth_layer.layout(card, "a" * 64, portrait=False, oblique=True)
+            painted, *_ = mouth_layer._paint(card, spec)
+            assert mouth_layer._measure(painted, spec)["maximum_error"] == 0
+        else:
+            with pytest.raises(mouth_layer.UnderDrawingError):
+                mouth_layer.layout(card, "a" * 64, portrait=False, oblique=True)
+
+
+def test_corner_shadow_does_not_move_contact_axis():
+    # A dark pore adjacent to the right commissure must not displace its measured minimum.
+    card = Image.new("RGB", (1122, 1402), (216, 168, 148))
+    draw = ImageDraw.Draw(card)
+    draw.rectangle((495, 824, 652, 830), fill="cyan")
+    card.putpixel((663, 828), (193, 143, 126))
+    spec = mouth_layer.layout(card, "a" * 64, portrait=True, oblique=False)
+    painted, *_ = mouth_layer._paint(card, spec)
+    assert mouth_layer._measure(painted, spec)["maximum_error"] == 0

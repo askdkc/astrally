@@ -42,6 +42,7 @@ class Studio(Record):
     artwork: Input | None = None
     humanoit: Literal["portrait", "female-bob"] | None = None
     layered_mouth: Literal[True] | None = None
+    automatic_design: Literal[True] | None = None
     audio: Input | None = None
     original: Input | None = None
     frames: int = Field(ge=1, le=1048574)
@@ -59,6 +60,8 @@ class Studio(Record):
 
     @model_validator(mode="after")
     def validate_scope(self):
+        if self.automatic_design and not self.layered_mouth:
+            raise ValueError("Original designs require layered mouth measurements")
         if self.layered_mouth and not self.drafting:
             raise ValueError("Lip layers require a new character proposal")
         if self.kind == "film":

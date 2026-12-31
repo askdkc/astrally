@@ -42,6 +42,8 @@ def _new(
     studio=None,
     white_background=False,
     earring_vertices=None,
+    *,
+    one_shot=False,
 ):
     bundle = {}
     if blender:
@@ -124,6 +126,11 @@ def _new(
         blender_gateway.check_inputs(project, plan)
     path = project / "job.json"
     write_once(path, plan.model_dump(exclude_none=True))
+    if one_shot:
+        from .one_shot import seal_request
+
+        seal_request(project, plan)
+        return
     initialization.initialize(project, path, sha256(path), project / "history")
 
 
@@ -152,7 +159,38 @@ def produce(
     samples=None,
     go=None,
     rig_go=None,
+    one_shot=False,
+    through_art=False,
 ):
+    if through_art and not one_shot:
+        raise ValueError("--through-art requires --one-shot")
+    if one_shot:
+        if (
+            sources
+            or views
+            or prepare_only
+            or blender
+            or guides
+            or edits
+            or white_background
+            or earring_vertices
+            or engine not in ("auto", "character")
+            or scene
+            or artwork
+            or audio
+            or frames
+            or fps
+            or original
+            or go
+            or rig_go
+            or samples
+            or humanoit not in (None, "portrait")
+        ):
+            raise ValueError(
+                "One-shot accepts only a fresh original character brief or its sealed directory"
+            )
+        if not project.exists():
+            engine, humanoit, layered_mouth = "character", "portrait", True
     if earring_vertices is not None and not blender:
         raise ValueError("Pin earrings at registration")
     if white_background and not blender:
@@ -195,7 +233,9 @@ def produce(
             inputs["artwork"] = assemble(artwork, task)
         studio = studio_job.configure(kind, sources, views, **inputs, samples=samples)
         if layered_mouth:
-            studio = studio.model_copy(update={"layered_mouth": True})
+            studio = studio.model_copy(
+                update={"layered_mouth": True, "automatic_design": True if one_shot else None}
+            )
         if studio and studio.original and not sources:
             from .studio_movie import originals
 
@@ -216,6 +256,7 @@ def produce(
                 studio,
                 white_background,
                 earring_vertices,
+                one_shot=one_shot,
             )
     elif (
         task is not None
@@ -230,6 +271,10 @@ def produce(
         )
     ):
         raise ValueError("Resume with the project alone. Use a new path for changed inputs")
+    if one_shot:
+        from .one_shot import execute
+
+        return execute(project, budget or DEFAULT_REVISIONS, through_art=through_art)
     registration = project_resources.registration(project)
     if not registration or registration[0] != project or not registration[1]:
         raise ValueError("Expected an initialized AI gateway project")
@@ -324,6 +369,8 @@ def command(args):
             views=args.view,
             budget=args.budget,
             layered_mouth=args.layered_mouth,
+            one_shot=args.one_shot,
+            through_art=args.through_art,
             prepare_only=args.prepare_only,
             engine=args.engine,
             scene=args.scene,
@@ -343,7 +390,7 @@ def command(args):
             edits=load_pose(args.blender_edits) if args.blender_edits else None,
         )
         print(json.dumps(result, indent=2, ensure_ascii=False))
-        return 0 if result["status"] in {"candidate", "plan_pinned"} else 1
+        return 0 if result["status"] in {"candidate", "plan_pinned", "design_reviewed"} else 1
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
         print(
             json.dumps(dict(status="blocked", certified=False, error=str(exc)), ensure_ascii=False),
@@ -373,6 +420,16 @@ def register(commands):
         help="Reviewed v3 lock or character-board-input/1 for automatic assembly",
     )
     parser.add_argument("--humanoit", choices=["portrait", "female-bob"])
+    parser.add_argument(
+        "--one-shot",
+        action="store_true",
+        help="Run the signed original-character pipeline without terminal prompts",
+    )
+    parser.add_argument(
+        "--through-art",
+        action="store_true",
+        help="Stop the one-shot pipeline at the independently reviewed artwork",
+    )
     parser.add_argument(
         "--layered-mouth",
         action="store_true",

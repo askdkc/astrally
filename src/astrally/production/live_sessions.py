@@ -86,6 +86,12 @@ def require_images(paths):
         _REQUIRED_IMAGES.reset(token)
 
 
+def merge_design(calls):
+    """Merge one completed designer session into the host's ordered evidence."""
+    check(calls, ["designer"])
+    _ACTIVE.get().extend(calls)
+
+
 def invoke(worker, folder, packet, writable):
     from .studio_character import required_images
 

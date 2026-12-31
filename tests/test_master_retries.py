@@ -57,7 +57,11 @@ def trials(tmp_path, monkeypatch):
             state.count += 1
             answer = {"description": "synthetic"}
         else:
-            assert {p.stem for p in sources} == set(studio.PAIRS + studio.DETAILS)
+            assert {p.stem for p in sources if p.name != "contact-review.png"} == set(
+                studio.PAIRS + studio.DETAILS
+            )
+            if getattr(plan.studio, "layered_mouth", False):
+                assert len(sources) == 16 and all(p.is_file() for p in sources)
             if state.omit:
                 sources[-1] = sources[0]
             if role == "art_director":

@@ -65,33 +65,36 @@ def _draw(plan, inputs, work, *, attempt=0):
         else []
     )
     images = {}
+
     # Original portraits precede the whole figure. Never upscale a tiny full-body
     # mouth or use a failed design as a reference for the next proposal.
-    if not refs:
-        for name in PAIRS:
-            option, angle = name.split("_", 1)
-            guides = []
-            if option == "b":
-                guides.append(("Alternative A to distinguish from", images["a_front_portrait"]))
-            if angle != "front":
-                guides.append(("Same person, frontal portrait", images[option + "_front_portrait"]))
-            path = work / (name + "_portrait.png")
-            _illustrate(
-                plan,
-                "Draw one original, high-resolution head-and-shoulders character portrait for "
-                "3D construction. Show the whole crown, both shoulders, neck and collar. "
-                "Use a plain background and level camera. Preserve the same character, scale, "
-                "lighting and expression across the two angles. Keep the far eye readable. "
-                "Give B a distinctly different face, hair volume and clothing construction. "
-                "Show individual upper and lower lashes, hair roots and eyelid thickness. "
-                "Reserve ten percent of canvas height above the highest hair. "
-                "No text or composite sheets. ",
-                dict(task=plan.task, angle=angle, candidate=option, trial=attempt),
-                guides,
-                path,
-            )
-            images[name + "_portrait"] = path
-    for name in PAIRS:
+    def portrait(name):
+        option, angle = name.split("_", 1)
+        guides = []
+        if option == "b":
+            guides.append(("Alternative A to distinguish from", images["a_front_portrait"]))
+        if angle != "front":
+            guides.append(("Same person, frontal portrait", images[option + "_front_portrait"]))
+        path = work / (name + "_portrait.png")
+        _illustrate(
+            plan,
+            "Draw one original, high-resolution head-and-shoulders character portrait for "
+            "3D construction. Show the whole crown, both shoulders, neck and collar. "
+            "Use a plain background and level camera. Preserve the same character, scale, "
+            "lighting and expression across the two angles. Keep the far eye readable. "
+            "Give B a distinctly different face, hair volume and clothing construction. "
+            "Show individual upper and lower lashes, hair roots and eyelid thickness. "
+            "Use a vertical 4:5 canvas. Reserve ten percent clear background ABOVE all hair "
+            "and margins outside both shoulder tips. Use an orthographic eye-level camera, "
+            "with level head and the same vertical neck length when turning. "
+            "No text or composite sheets. ",
+            dict(task=plan.task, angle=angle, candidate=option, trial=attempt),
+            guides,
+            path,
+        )
+        return path
+
+    def figure(name):
         option, angle = name.split("_", 1)
         if option == "a" and plan.references and angle in plan.views:
             src = local(inputs, plan.views[angle].reference)
@@ -126,7 +129,48 @@ def _draw(plan, inputs, work, *, attempt=0):
                 guides,
                 path,
             )
-        images[name] = path
+        return path
+
+    if getattr(plan.studio, "automatic_design", False):
+        from concurrent.futures import ThreadPoolExecutor
+
+        # Rows depend only on prior batches. Each worker owns an independent
+        # session collector so generated images cannot be assigned by finish order.
+        batches = [
+            ("a_front_portrait",),
+            ("a_three_quarter_portrait", "b_front_portrait", "a_front"),
+            ("b_three_quarter_portrait", "a_three_quarter", "b_front"),
+            ("b_three_quarter",),
+        ]
+
+        def draw_one(key):
+            with live_sessions.collect() as calls:
+                try:
+                    result = (
+                        portrait(key.removesuffix("_portrait")) if key in DETAILS else figure(key)
+                    )
+                except mouth_layer.UnderDrawingError as exc:
+                    result = exc
+                return result, calls
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            for batch in batches:
+                failure = None
+                for key, (result, calls) in zip(batch, pool.map(draw_one, batch), strict=True):
+                    live_sessions.merge_design(calls)
+                    if isinstance(result, mouth_layer.UnderDrawingError):
+                        failure = result
+                    else:
+                        images[key] = result
+                if failure:
+                    raise failure
+        images = {k: images[k] for k in DETAILS + PAIRS}
+    else:
+        if not refs:
+            for name in PAIRS:
+                images[name + "_portrait"] = portrait(name)
+        for name in PAIRS:
+            images[name] = figure(name)
     gateway.validate_artwork(work, [p.name for p in images.values()])
     if getattr(plan.studio, "layered_mouth", False):
         write_once(work / "mouth-proof.json", mouth_layer.verify(work, PAIRS + DETAILS))
@@ -150,6 +194,30 @@ def _judge(plan, work, images, refs):
             "Reject any residual drafting marks, duplicate contours, pasted appearance, "
             "misplacement or poor integration of lips with skin. Judge all final panels."
         )
+    supporting = []
+    registration = {}
+    if getattr(getattr(plan, "studio", None), "layered_mouth", False):
+        from PIL import Image
+
+        for name, path in images.items():
+            folder = work / "layers" / name
+            facts = read_json(local(folder, "measurement.json"))
+            registration[name] = facts["points"]
+            with Image.open(path) as original:
+                box = facts["box"]
+                crop = original.crop(box)
+                scale = 2 if name in DETAILS else 6
+                close = folder / "contact-review.png"
+                crop.resize(
+                    (crop.width * scale, crop.height * scale), Image.Resampling.NEAREST
+                ).save(close)
+                supporting.append(
+                    (f"Inspection of {name}, native rectangle {box}, {scale}x", close)
+                )
+        compare += (
+            " Inspect the full originals and enlarged pixel crops of the same drawings. "
+            "The crops are only for local inspection. Report visible defects or unreadable views."
+        )
     verdict = ai_team.ask(
         "art_director",
         "Compare two anonymous front and three-quarter pairs. Reject both for generic design, "
@@ -167,8 +235,12 @@ def _judge(plan, work, images, refs):
             if portraits
             else ""
         ),
-        dict(**data, portrait_schema=NeutralPortrait.model_json_schema()),
-        refs + list(images.items()),
+        dict(
+            **data,
+            portrait_schema=NeutralPortrait.model_json_schema(),
+            measured_native_contact_points=registration,
+        ),
+        refs + list(images.items()) + supporting,
         ai_team._object(
             dict(
                 selected={"type": "string", "enum": ["a", "b", "reject"]},
@@ -195,7 +267,7 @@ def _judge(plan, work, images, refs):
         + CHECK_MOUTH
         + compare,
         data,
-        refs + list(images.items()),
+        refs + list(images.items()) + supporting,
         ai_team._object(
             dict(
                 a=ai_team.VERDICT,
@@ -311,7 +383,8 @@ def _verify_proposal(dest, plan, binding, review, prior, seen):
         gateway.validate_artwork(work, [k + ".png" for k in names], seen=seen)
         for call in receipt["sessions"]["calls"]:
             if call["role"] in ("art_director", "reviewer") and (
-                call["images"] != len(names)
+                call["images"]
+                != len(names) * (2 if getattr(plan.studio, "layered_mouth", False) else 1)
                 or call.get("panel_inputs", {}).get("status") != "proved"
             ):
                 raise ValueError("Incomplete independent review image coverage")
@@ -382,7 +455,12 @@ def prepare(root, inputs, plan, binding, review, check, *, budget=None):
                         work, [p.name for p in images.values()], seen=seen.copy()
                     )
                 review.require_inputs(work, files(work))
-                with live_sessions.require_images(set(images.values())):
+                expected = set(images.values())
+                if getattr(plan.studio, "layered_mouth", False):
+                    expected.update(
+                        work / "layers" / name / "contact-review.png" for name in images
+                    )
+                with live_sessions.require_images(expected):
                     accepted = _judge(plan, work, images, refs)
             check()
             evidence = fingerprint([binding, prior, files(work), accepted])
