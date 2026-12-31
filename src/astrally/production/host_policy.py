@@ -139,7 +139,7 @@ def dispatch(args, argv):
     if args.command == "mcp" and (args.mcp_action or args.global_scope or gateway_required()):
         # Codex registration is account management. Global stdio rechecks every request.
         return
-    if args.command in {"version", "init", "resources"} or (
+    if args.command in {"version", "init", "resources", "karada-pose"} or (
         args.command == "agent" and args.action in {"policy", "context", "preflight"}
     ):
         return

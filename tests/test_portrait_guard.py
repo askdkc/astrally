@@ -15,13 +15,21 @@ from test_turnaround import _design
 
 from astrally import creation
 from astrally.production import board, portrait_guard
+from astrally.production.host_policy import gateway_required
 from astrally.scripts import cel_law
 
 
 def fixture(root, model=None, change=None):
     master, sheet, spec = add_test_reviews(root, _design(root))
     spec["character_style"] = "anime"
-    marks = dict(top_y=4, chin_y=34, neck_base_y=41, face_x=[14, 46], shoulder_x=[6, 54])
+    marks = dict(
+        top_y=4,
+        chin_y=34,
+        neck_base_y=41,
+        face_x=[14, 46],
+        shoulder_x=[6, 54],
+        mouth=[[24, 27], [30, 27], [36, 27]],
+    )
     for review in (master, sheet):
         review["portrait"] = dict(
             oblique="front_right", front=copy.deepcopy(marks), three_quarter=copy.deepcopy(marks)
@@ -71,7 +79,12 @@ def test_cli_mcp_and_full_chain(tmp_path):
     path = tmp_path / "parts.json"
     path.write_text(spec.model_dump_json(exclude_unset=True))
     args = [sys.executable, "-m", "astrally.cli", "--json", "create-3d", str(path), "--art-check"]
-    guard = json.loads(subprocess.check_output(args))["art_guard"]
+    guard = portrait_guard.verify(spec, tmp_path)["art_guard"]
+    if gateway_required():
+        blocked = subprocess.run(args, capture_output=True, text=True)
+        assert blocked.returncode == 2 and "Lispect gateway" in blocked.stderr
+    else:
+        assert json.loads(subprocess.check_output(args))["art_guard"] == guard
     assert guard["status"] == "proved" and guard["art_approved"] is False
     assert guard["actors"]["lead"]["obligations"] == 2
     from astrally.mcp import create_server
@@ -84,10 +97,16 @@ def test_cli_mcp_and_full_chain(tmp_path):
         async def call():
             return await server.call_tool("astrally_art_check", {"recipe": "parts.json"})
 
-        assert json.loads((await call())[0].text)["art_guard"] == guard
+        if gateway_required():
+            assert "astrally_art_check" not in {t.name for t in await server.list_tools()}
+        else:
+            assert json.loads((await call())[0].text)["art_guard"] == guard
         (tmp_path / "design.blend").write_bytes(b"another revision")
-        with pytest.raises(Exception, match="stale"):
-            await call()
+        with pytest.raises(ValueError, match="stale"):
+            portrait_guard.verify(spec, tmp_path)
+        if not gateway_required():
+            with pytest.raises(Exception, match="stale"):
+                await call()
 
     asyncio.run(run())
     assert subprocess.run(args).returncode == 2
@@ -304,3 +323,25 @@ def test_projection_reused_as_front_art_is_rejected(tmp_path):
     _save(tmp_path / "sheet.json", sheet)
     with pytest.raises(ValueError, match="distinct visible"):
         check_file(tmp_path / "sheet.json")
+
+
+@pytest.mark.parametrize("defect", ["missing", "raised", "partial"])
+def test_new_anime_lock_needs_neutral_mouth(tmp_path, defect):
+    fixture(tmp_path)
+    spec = json.loads((tmp_path / "board.json").read_text())
+    ref = json.loads((tmp_path / "reference.json").read_text())
+    if defect == "missing":
+        master = json.loads((tmp_path / "master.json").read_text())
+        for item in (master, ref):
+            for angle in ("front", "three_quarter"):
+                del item["portrait"][angle]["mouth"]
+        ref["master"] = _save(tmp_path / "previous.json", master)
+    elif defect == "partial":
+        del ref["portrait"]["three_quarter"]["mouth"]
+    else:
+        ref["portrait"]["three_quarter"]["mouth"][2][1] -= 6
+    spec["character_art"]["lead"] = _save(tmp_path / "proposal.json", ref)
+    _save(tmp_path / "new.json", spec)
+    with pytest.raises(ValueError, match="mouth"):
+        board.freeze(tmp_path / "new.json")
+    assert not (tmp_path / "new.lock.json").exists()

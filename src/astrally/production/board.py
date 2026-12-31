@@ -154,7 +154,7 @@ class TurnaroundBoard(Board):
     quality: Asset | None = None
     character_art: dict[Name, Asset] | None = None
 
-    def check(self, root: Path) -> None:
+    def check(self, root: Path, *, new_lock: bool = False) -> None:
         super().check(root)
         if self.construction is not None:
             from .character_standard import studies
@@ -167,7 +167,7 @@ class TurnaroundBoard(Board):
         if self.character_art is not None:
             from .art import check_cast
 
-            check_cast(self, root)
+            check_cast(self, root, new_lock=new_lock)
 
 
 def require_character_art(board: BoardBase) -> None:
@@ -195,7 +195,10 @@ def freeze(spec: Path, *, diagnostic: bool = False) -> Path:
         raise ValueError("new locks require a cast declaration and board version 2 or 3")
     schema = TurnaroundBoard if raw.get("version") == "astrally.image-board/3" else Board
     board = schema.model_validate(raw)
-    board.check(spec.parent)
+    if isinstance(board, TurnaroundBoard):
+        board.check(spec.parent, new_lock=not diagnostic)
+    else:
+        board.check(spec.parent)
     if not diagnostic:
         require_character_art(board)
     lock = spec.with_name(spec.stem + ".lock.json")

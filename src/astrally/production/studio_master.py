@@ -10,9 +10,21 @@ from astrally.movie.project import fingerprint, read_json, sha256
 from . import ai_team, art, character_standard, gateway, live_sessions, studio_character
 from .board import write_once
 from .gates import local
+from .portrait_guard import NeutralPortrait, portrait_checks, prove
 
 PAIRS = ("a_front", "a_three_quarter", "b_front", "b_three_quarter")
 CRITERIA = ("identity", "face_and_expression", "silhouette_and_costume", "line_and_color")
+NEUTRAL = (
+    "For 3D construction keep the head upright and the lips gently closed at rest. "
+    "Keep both mouth corners level with the middle of the lip seam in front and "
+    "three-quarter views. No raised corner on either side, smile, smirk or frown. "
+    "Keep expressive mouths on separate expression sheets. "
+)
+CHECK_MOUTH = (
+    "Inspect the actual lip seam at native size in each view. Reject a candidate if "
+    "either corner rises, both rise, the lips part or the landmarks are unclear. "
+    "Preserve supplied originals unchanged and flag conflicts. "
+)
 
 
 def _draw(plan, inputs, work):
@@ -42,7 +54,7 @@ def _draw(plan, inputs, work):
                 "Show the crown, face, neck, both shoulders, hands and feet clearly. No text, "
                 "grids, proxy geometry, collages or diagrams. Preserve all supplied constraints. "
                 "For B vary silhouette, gesture, hair masses and garment construction within "
-                "those constraints. A recolor is insufficient. No turnaround yet.",
+                "those constraints. A recolor is insufficient. No turnaround yet. " + NEUTRAL,
                 dict(
                     task=plan.task,
                     candidate=option,
@@ -67,8 +79,12 @@ def _judge(plan, work, images, refs):
         "minor variants, anatomy or angle drift, missing visual detail, poor appeal or violation "
         "of the supplied originals. If front or three_quarter is supplied it must stay selected. "
         "Give concrete critiques and preservation reasons. For the chosen design return portrait "
-        "as JSON text with native pixel landmarks according to portrait_schema, or reject.",
-        dict(**data, portrait_schema=art.portrait_guard.Portrait.model_json_schema()),
+        "as JSON text with native pixel landmarks according to portrait_schema, or reject. "
+        "Measure mouth as three [x,y] points from the upper left in this order: image-left "
+        "corner, lip seam center, image-right corner. Never round to a common height. "
+        + NEUTRAL
+        + CHECK_MOUTH,
+        dict(**data, portrait_schema=NeutralPortrait.model_json_schema()),
         refs + list(images.items()),
         ai_team._object(
             dict(
@@ -89,13 +105,30 @@ def _judge(plan, work, images, refs):
         "reviewer",
         "Independently assess both design pairs. Reject superficial variations, missing angles, "
         "cropped anatomy, generic designs, mismatched identity or poor face and garment detail. "
-        "Judge each candidate against supplied originals at native resolution. Explain defects.",
+        "Judge each candidate against supplied originals at native resolution. Explain defects. "
+        "Report neutral mouth pass or revise separately for every view. " + NEUTRAL + CHECK_MOUTH,
         data,
         refs + list(images.items()),
-        ai_team._object(dict(a=ai_team.VERDICT, b=ai_team.VERDICT, observations=ai_team.TEXT)),
+        ai_team._object(
+            dict(
+                a=ai_team.VERDICT,
+                b=ai_team.VERDICT,
+                observations=ai_team.TEXT,
+                neutral_mouth=ai_team._object(dict.fromkeys(PAIRS, ai_team.VERDICT)),
+            )
+        ),
     )
     write_once(work / "qa.json", qa)
     if qa[verdict["selected"]] != "pass" or not qa["observations"].strip():
+        return False
+    if any(
+        qa["neutral_mouth"][k] != "pass" for k in PAIRS if k.startswith(verdict["selected"] + "_")
+    ):
+        return False
+
+    try:
+        portrait = NeutralPortrait.model_validate_json(verdict["portrait"])
+    except ValueError:
         return False
 
     def asset(name):
@@ -117,9 +150,15 @@ def _judge(plan, work, images, refs):
         },
         selected=verdict["selected"],
         decision="accept",
-        portrait=art.portrait_guard.Portrait.model_validate_json(verdict["portrait"]),
+        portrait=portrait,
         **{k: verdict[k] for k in CRITERIA},
     )
+    try:
+        proof = prove(master, portrait_checks(master, work))
+    except ValueError as exc:
+        write_once(work / "portrait-rejection.json", dict(reason=str(exc)))
+        return False
+    write_once(work / "portrait-proof.json", proof)
     write_once(work / "master.json", master.model_dump())
     return True
 
@@ -223,7 +262,7 @@ def assemble(path, task):
             )
         data["cast"][actor] = slots
     design = board.TurnaroundBoard.model_validate(data)
-    design.check(path.parent)
+    design.check(path.parent, new_lock=True)
     if not design.construction:
         raise ValueError("Missing construction studies")
     digest = fingerprint(design.model_dump(exclude_none=True))

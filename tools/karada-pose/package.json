@@ -1,0 +1,9 @@
+{
+  "name": "karada-pose",
+  "version": "0.1.0",
+  "description": "Pose a 3D figure in the browser. Poses, bodies and motion model are free to use without credit.",
+  "type": "module",
+  "license": "CC0-1.0",
+  "private": true,
+  "scripts": { "start": "node serve.mjs", "test": "node --test" }
+}

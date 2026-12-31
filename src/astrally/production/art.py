@@ -146,7 +146,7 @@ def check_file(path: Path) -> dict:
     )
 
 
-def check_cast(board, root: Path) -> None:
+def check_cast(board, root: Path, *, new_lock: bool = False) -> None:
     if board.character_art.keys() != board.cast.keys():
         raise ValueError("character_art must cover exactly the cast")
     panels = {p.id: p.image.sha256 for p in board.panels}
@@ -158,6 +158,12 @@ def check_cast(board, root: Path) -> None:
             rows = portrait_guard.portrait_checks(
                 master, sheet.master.resolve(path.parent).parent, sheet, path.parent
             )
+            if (
+                new_lock
+                and board.character_style == "anime"
+                and "mouth" not in rows["front"]["reference"]
+            ):
+                raise ValueError(f"{actor}: new anime board requires neutral mouth landmarks")
             portrait_guard.prove(master, rows, sheet)
         if master.actor != actor:
             raise ValueError(f"{actor}: wrong character master")

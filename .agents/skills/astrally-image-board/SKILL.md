@@ -17,6 +17,15 @@ Use separate histories. Reviewers inspect the actual files. Never let the maker
 approve their work, simulate a second opinion or infer consent from silence.
 If independent review is unavailable, keep the work at draft status.
 
+**Neutral mouth for 3D construction.** Give the designer and both reviewers this
+constraint for every candidate. Keep the head level and lips gently closed.
+Neither corner may lift, even slightly or on only one side. Inspect the lip seam
+at native size in front, oblique, profile and mouth_shape views. Reserve smiles
+and smirks for separate expression sheets. Record image-left corner, seam center
+and image-right corner as portrait mouth points on the front and oblique masters
+and projections. Reject unclear or conflicting views before locking. Preserve
+supplied originals and flag conflicts without editing them.
+
 1. **Compare designs before making views.** Preserve the brief and user-approved
    constraints. Treat rejected examples as failure cases. The creator draws at
    least two genuinely different candidates with front and three-quarter art,

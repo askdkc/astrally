@@ -1,0 +1,80 @@
+:root { color-scheme: light dark; --page: #fff; --ink: #1d1f23; --soft: #5b616b; --line: #d5d8de; --field: #f3f4f6; --pick: #2456c7; --on-pick: #fff; --prop: #d6472a; --stage: #e9ebef }
+@media (prefers-color-scheme: dark) { :root { --page: #191b1f; --ink: #eceef2; --soft: #a8aeb9; --line: #3a3e47; --field: #25282e; --pick: #8fb0ff; --on-pick: #10182b; --prop: #ff8a66; --stage: #2a2d34 } }
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+html, body { height: 100%; margin: 0 }
+body { display: flex; flex-direction: column; height: 100dvh; background: var(--page); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none }
+input { -webkit-user-select: auto; user-select: auto }
+header { display: flex; align-items: center; justify-content: space-between; padding: 6px max(16px, env(safe-area-inset-right)) 6px max(16px, env(safe-area-inset-left)); border-bottom: 1px solid var(--line) }
+h1 { margin: 0; font-size: 1.05rem }
+button, select, input[type=search] { min-height: 44px; border: 1px solid var(--line); border-radius: 6px; background: var(--page); color: inherit; font: inherit; padding: 0 12px }
+button { cursor: pointer; touch-action: manipulation }
+button:disabled { opacity: .4; cursor: default }
+button[aria-pressed=true] { background: var(--pick); border-color: var(--pick); color: var(--on-pick) }
+:focus-visible { outline: 3px solid var(--pick); outline-offset: 2px }
+main { flex: 1; min-height: 0; display: flex }
+#stage { position: relative; flex: 1; min-width: 0; min-height: 0; background: var(--stage); overflow: hidden; container-type: size }
+#stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; -webkit-user-select: none; user-select: none }
+#marks { pointer-events: none }
+#loading, #note { position: absolute; left: 50%; translate: -50% 0; margin: 0; padding: 6px 14px; border-radius: 6px; background: var(--page); max-width: calc(100% - 24px); width: max-content }
+#loading { top: 45% } #note { top: 12px }
+#tools { position: absolute; left: 50%; bottom: 12px; translate: -50% 0; display: flex; gap: 6px }
+#tools button { white-space: nowrap }
+aside { width: 380px; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line) }
+#grip { display: none }
+nav { display: flex }
+nav button { flex: 1; border: 0; border-bottom: 3px solid var(--line); border-radius: 0; color: var(--soft) }
+nav button[aria-selected=true] { border-color: var(--pick); color: var(--ink); font-weight: 600 }
+aside > section { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px max(16px, env(safe-area-inset-bottom)) }
+#maker { padding-top: 10px; border-top: 1px solid var(--line); line-height: 1.9 } #maker a { color: var(--pick); display: inline-block; padding: 4px 0 }
+aside p { margin: 10px 0; color: var(--soft); font-size: .9rem }
+input[type=search] { width: 100%; background: var(--field) }
+.tiles { display: grid; gap: 6px; margin-top: 8px } #tops { grid-template-columns: repeat(5, minmax(0, 1fr)) }
+.tiles button { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px; padding: 5px 2px; font-size: .75rem; line-height: 1.25; text-align: center }
+.tiles svg { width: 46px; height: 46px; flex: none } #kinds svg { width: 40px; height: 40px }
+.tiles .body { fill: currentColor; fill-rule: evenodd } .tiles .line { fill: none; stroke: var(--prop); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round } .tiles .prop { fill: var(--prop) }
+.tiles button[aria-pressed=true] { --prop: currentColor }
+/* The kinds run sideways, so the poses stay in view. A tile cut at the edge shows there is more. */
+#kinds { grid: auto / auto-flow 74px; overflow-x: auto; overscroll-behavior-x: contain; margin-inline: -16px; padding: 3px 16px 6px; scrollbar-width: thin }
+#list { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px }
+#list button { display: flex; flex-direction: column; justify-content: flex-start; padding: 0 0 6px; font-size: .8rem; line-height: 1.35; text-align: center; overflow: hidden; overflow-wrap: anywhere }
+#list canvas { width: 100%; aspect-ratio: 1; background: var(--field) } #list span { padding: 4px 6px 0 } #list small { padding: 0 6px; color: var(--soft) }
+#list button[aria-pressed=true] { background: var(--page); color: inherit; border-color: var(--pick); box-shadow: 0 0 0 2px var(--pick) }
+.set { display: flex; gap: 8px; margin-bottom: 8px } .set button { flex: 1 }
+.check { display: flex; align-items: center; gap: 10px; min-height: 44px } .check input { width: 20px; height: 20px; accent-color: var(--pick) }
+.field { display: grid; gap: 4px; margin: 6px 0 12px }
+.turn { display: grid; grid-template-columns: 1fr auto; margin-bottom: 4px } .turn output { font-variant-numeric: tabular-nums } .turn input { grid-column: 1 / -1; width: 100%; height: 36px; margin: 0; accent-color: var(--pick) }
+.wide { display: block; width: 100%; margin: 8px 0 }
+@media (max-width: 760px) and (orientation: portrait) {
+  main { flex-direction: column }
+  /* --panel is the share of the height below the title. The figure keeps 150 px, the panel its grip and tabs. */
+  aside { --least: calc(73px + env(safe-area-inset-bottom)); flex: 0 0 clamp(var(--least), var(--panel, 45%), calc(100% - 150px)); width: auto; border-left: 0; border-top: 1px solid var(--line); overflow: hidden }
+  #stage { flex: 1 }
+  #grip { display: grid; place-items: center; flex: none; height: 28px; cursor: ns-resize } #grip::before { content: ''; width: 44px; height: 5px; border-radius: 3px; background: var(--soft) }
+  #grip:focus-visible { outline-offset: -3px }
+  #grip, nav, nav button { touch-action: none; -webkit-user-select: none; user-select: none }
+  nav, #grip { cursor: ns-resize }
+}
+@media (max-height: 480px) { header { padding-block: 0 } aside { width: 320px } }
+@container (max-height: 219.9px) { #marks, #tools { display: none } }
+
+#handOpen {min-width:44px;min-height:44px;margin:3px 0 7px}
+#handOpen::after {content:' ▾'}
+#handOpen[aria-expanded=true]::after {content:' ▴'}
+#handPicker {scroll-margin-top:64px; margin-bottom:12px}
+#handPicker button {min-width:44px;min-height:44px;padding:4px;white-space:normal;overflow-wrap:anywhere;font-size:13px;line-height:1.2;scroll-margin-block:168px 10px}
+#handPicker .handBar {display:flex;gap:8px;position:sticky;top:60px;z-index:1;padding:5px 0;background:var(--solid,var(--page))}
+#handPicker .handControls {flex:1;display:grid;grid-template-columns:1fr 1fr;gap:4px;align-content:center}
+#handPicker .handControls span {grid-column:1/-1;text-align:center;font-size:13px;line-height:1.3}
+#handPicker .handGrid,#handPicker .handPair {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#handPicker .handPair {grid-template-columns:1fr 1fr}
+#handPicker .handGrid button,#handPicker .handPair button {display:flex;flex-direction:column;align-items:center;gap:4px;position:relative}
+#handPicker canvas {width:100%;height:50px;object-fit:contain;display:block;background:#273338;border-radius:5px}
+#handPicker #handView {position:relative;width:88px;align-self:center;padding:2px}
+#handPicker #handView::after {content:'↻';position:absolute;right:3px;bottom:3px;background:#273338;color:white;border-radius:50%;font-size:16px;padding:0 2px}
+#handPicker #handView canvas {height:82px}
+#handPicker button[aria-pressed=true] canvas + span::before {content:'✓ ';font-weight:bold}
+#handHint {font-size:13px;line-height:1.4;margin:10px 0 6px}
+@media(max-height:580px){#handPicker .handBar{position:static}}
+
+#adjust #handPicker .handBar{top:0}

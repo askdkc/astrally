@@ -15,6 +15,8 @@ from astrally.scripts import cel_law
 
 Pixel = Annotated[int, Field(ge=0, lt=24_000_000)]
 KINDS = {"character", "face", "hair"}
+Point = Annotated[list[Pixel], Field(min_length=2, max_length=2)]
+Mouth = Annotated[list[Point], Field(min_length=3, max_length=3)]
 
 
 class Marks(Record):
@@ -23,6 +25,8 @@ class Marks(Record):
     neck_base_y: Pixel
     face_x: Annotated[list[Pixel], Field(min_length=2, max_length=2)]
     shoulder_x: Annotated[list[Pixel], Field(min_length=2, max_length=2)]
+    # Optional only for records predating the neutral-mouth check.
+    mouth: Mouth | None = None
 
     def measure(self, image: Asset, root: Path):
         with Image.open(image.resolve(root)) as im:
@@ -32,11 +36,19 @@ class Marks(Record):
             and all(0 <= a < b < w for a, b in (self.face_x, self.shoulder_x))
         ):
             raise ValueError("Invalid face, neck or shoulder landmarks for this image")
+        if self.mouth:
+            left, middle, right = self.mouth
+            if not (
+                self.face_x[0] <= left[0] < middle[0] < right[0] <= self.face_x[1]
+                and all(self.top_y < y < self.chin_y for _, y in self.mouth)
+            ):
+                raise ValueError("Expected ordered mouth landmarks inside the face")
         return dict(
             head=self.chin_y - self.top_y,
             neck=self.neck_base_y - self.chin_y,
             face=self.face_x[1] - self.face_x[0],
             shoulders=self.shoulder_x[1] - self.shoulder_x[0],
+            **({"mouth": self.mouth} if self.mouth else {}),
         )
 
 
@@ -44,6 +56,15 @@ class Portrait(Record):
     oblique: Literal["front_left", "front_right"]
     front: Marks
     three_quarter: Marks
+
+
+class NeutralMarks(Marks):
+    mouth: Mouth
+
+
+class NeutralPortrait(Portrait):
+    front: NeutralMarks
+    three_quarter: NeutralMarks
 
 
 class Artwork(Record):
@@ -62,7 +83,8 @@ def plan(parts):
             status="pending",
             required_parts=required,
             first="Create two or more illustrated designs. Review front and three-quarter "
-            "masters showing face, neck and both shoulders before modeling. Never use a template "
+            "masters showing face, neck and both shoulders with closed, level neutral mouth "
+            "corners before modeling. Never use a template "
             "head, a diagnostic render or a generated orbit as the design standard.",
             master="astrally board art-check master.json",
             sheet="astrally board art-check sheet.json",
@@ -94,6 +116,9 @@ def portrait_checks(master, master_root, sheet=None, sheet_root=None):
             key = "front" if angle == "front" else sheet.portrait.oblique
             actual = getattr(sheet.portrait, angle).measure(sheet.views[key].image, sheet_root)
             rows[angle]["model"] = actual
+    measured = ["mouth" in marks for row in rows.values() for marks in row.values()]
+    if any(measured) and not all(measured):
+        raise ValueError("Missing neutral mouth landmarks in paired portraits")
     return rows
 
 
@@ -127,11 +152,23 @@ def prove(master, rows, sheet=None):
                 errors.append("incompatible master neck proportions")
     for angle, row in rows.items():
         ref = row["reference"]
-        rules.extend(f"(> {v} 0)" for v in ref.values())
+        for source, marks in row.items():
+            if "mouth" in marks:
+                left, center, right = (p[1] for p in marks["mouth"])
+                # One native pixel for line sampling. Test bilateral smiles as well as tilt.
+                for label, a, b in (
+                    ("left", left, center),
+                    ("right", right, center),
+                    ("tilt", left, right),
+                ):
+                    rules.extend([f"(<= {a} (+ {b} 1))", f"(<= {b} (+ {a} 1))"])
+                    if abs(a - b) > 1:
+                        errors.append(f"{angle}.{source}.mouth.{label} {abs(a - b)}px")
+        rules.extend(f"(> {v} 0)" for k, v in ref.items() if k != "mouth")
         if not sheet:
             continue
         actual = row["model"]
-        rules.extend(f"(> {v} 0)" for v in actual.values())
+        rules.extend(f"(> {v} 0)" for k, v in actual.items() if k != "mouth")
         row["error_px"] = {}
         for key in ("face", "neck", "shoulders"):
             # Cross-multiply before rounding. Coordinates are bounded by image dimensions.

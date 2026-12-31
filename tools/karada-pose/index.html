@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Karada Pose</title>
+<meta name="description" content="Pose a 3D figure in the browser. Free to use, no credit needed.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+
+<header>
+  <h1>Karada Pose</h1>
+  <button id="lang" type="button"></button>
+</header>
+<main>
+  <section id="stage" data-aria="stage">
+    <canvas id="view"></canvas><canvas id="marks"></canvas>
+    <p id="loading" role="status"></p>
+    <p id="note" role="status" hidden></p>
+    <div id="tools">
+      <button id="undo" type="button" data-t="undo"></button><button id="redo" type="button" data-t="redo"></button>
+      <button id="flip" type="button" data-t="flip"></button><button id="reset" type="button" data-t="reset"></button>
+    </div>
+  </section>
+  <aside>
+    <div id="grip" role="separator" aria-orientation="horizontal" tabindex="0" data-aria="grip"></div>
+    <nav role="tablist">
+      <button role="tab" id="tab-poses" aria-controls="poses" type="button" data-t="poses"></button>
+      <button role="tab" id="tab-adjust" aria-controls="adjust" type="button" data-t="adjust"></button>
+      <button role="tab" id="tab-save" aria-controls="save" type="button" data-t="save"></button>
+    </nav>
+    <section id="poses" role="tabpanel" aria-labelledby="tab-poses">
+      <input id="search" type="search" autocomplete="off" data-ph="search" data-aria="search">
+      <div class="tiles" id="tops" role="group" data-aria="category"></div>
+      <div class="tiles" id="kinds" role="group" data-aria="kind"></div>
+      <p id="count" role="status"></p>
+      <div id="list"></div>
+    </section>
+    <section id="adjust" role="tabpanel" aria-labelledby="tab-adjust" hidden>
+      <div class="set" id="who"></div>
+      <div class="set" id="look"></div>
+      <label class="check"><input id="limits" type="checkbox" checked><span data-t="limits"></span></label>
+      <label class="field"><span data-t="part"></span><select id="part"></select></label>
+      <div id="sliders"></div>
+      <button type="button" id="handOpen" aria-expanded="false" aria-controls="handPicker"></button><div id="handPicker" hidden></div>
+      <p id="hint" data-t="hint"></p>
+    </section>
+    <section id="save" role="tabpanel" aria-labelledby="tab-save" hidden>
+      <label class="check"><input id="white" type="checkbox"><span data-t="white"></span></label>
+      <button class="wide" id="png" type="button" data-t="png"></button>
+      <button class="wide" id="stick" type="button" data-t="stick"></button>
+      <button class="wide" id="json" type="button" data-t="json"></button>
+      <button class="wide" id="open" type="button" data-t="open"></button>
+      <input id="file" type="file" accept=".json,application/json" hidden>
+      <p data-t="free"></p>
+      <p data-t="estimate"></p>
+      <p id="maker"><span data-t="maker"></span> <a href="https://x.com/hanageruge" target="_blank" rel="noopener">@hanageruge</a><br><span data-t="more"></span> <a href="https://jintai3d.com/" target="_blank" rel="noopener">JINTAI 3D</a></p>
+    </section>
+  </aside>
+</main>
+<script type="module" src="ui.js"></script>
+</html>

@@ -8,17 +8,18 @@ body master workflow.
 
 ## Run it
 
-Open the [hosted app](https://hanageruge.github.io/karada-pose/) in a browser,
-or clone the repository and run it locally with Node.js 22.15 or later:
+The complete upstream app, data, model, tests, documentation and license are
+bundled in `tools/karada-pose`. From an Astrally checkout with Node.js 22.15 or
+later, run:
 
 ```sh
-git clone https://github.com/hanageruge/karada-pose.git
-cd karada-pose
-npm start
+astrally karada-pose
 ```
 
-Then open `http://localhost:8080`. The project documents no build step or
-additional package installation.
+Open `http://localhost:8080` in a browser. Press Ctrl-C in the terminal to
+stop the local server. There is no build step or additional package install.
+You can also run the bundled app directly with `npm --prefix
+tools/karada-pose start`.
 
 ## Use poses in Astrally
 

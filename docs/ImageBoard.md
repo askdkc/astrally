@@ -73,15 +73,29 @@ from the reference to fill missing observations.
     "oblique": "front_right",
     "front": {
       "top_y": 40, "chin_y": 350, "neck_base_y": 409,
+      "mouth": [[280, 292], [316, 292], [352, 292]],
       "face_x": [191, 441], "shoulder_x": [71, 561]
     },
     "three_quarter": {
       "top_y": 42, "chin_y": 352, "neck_base_y": 410,
+      "mouth": [[255, 294], [280, 294], [315, 294]],
       "face_x": [194, 431], "shoulder_x": [114, 531]
     }
   }
 }
 ```
+
+For 3D reference art, keep the head level and lips gently closed at rest.
+Inspect both corners at native size on every visible angle and the mouth detail.
+Reject a lifted corner, a bilateral smile, a smirk or an unreadable lip seam.
+Keep expressions on separate sheets. Preserve supplied originals and report conflicts.
+
+The automatic character designer and new anime board locks require `mouth` for
+both measured angles. Enter the image-left corner, center of the lip seam and
+image-right corner in that order as native [x,y] points. Lispect checks that
+each pair of heights differs by at most one pixel for sampling uncertainty.
+A visual rejection still blocks the design. Reviewers locate the points.
+Lispect checks the recorded coordinates. Older locks remain readable.
 
 Coordinates are integer pixels from the upper left of each original image.
 Mark the crown, chin and centre of the neck base at the shoulder line.

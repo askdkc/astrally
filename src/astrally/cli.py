@@ -677,6 +677,7 @@ def main() -> int:
     from astrally.finish.cli import register as register_finish
     from astrally.hand.cli import register as register_hand
     from astrally.harness.cli import register as register_world
+    from astrally.karada_pose import register as register_karada_pose
     from astrally.humanoit import register as register_humanoit
     from astrally.liteca import register as register_liteca
     from astrally.manga.cli import register as register_manga
@@ -735,6 +736,7 @@ def main() -> int:
     register_direct(subparsers)
     register_finish(subparsers)
     register_eyes(subparsers)
+    register_karada_pose(subparsers)
     args = parser.parse_args()
 
     if not args.command:
