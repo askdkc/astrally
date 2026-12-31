@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import struct
+from functools import lru_cache
 
 import numpy as np
 from PIL import Image
@@ -107,10 +108,131 @@ def _sample(field, xy, outside=0.0):
     return result
 
 
+@lru_cache(maxsize=256)
+def _patches(case):
+    """Connect crossing edges on each cube face into separate surface loops."""
+    # Corners are xyz bits. On checkerboard faces, join crossings around
+    # each solid corner so both adjacent cells resolve the ambiguity identically.
+    edges = [
+        (a, a | bit)
+        for a in range(8)
+        for bit in (1, 2, 4)
+        if not a & bit and ((case >> a) ^ (case >> (a | bit))) & 1
+    ]
+    groups = {edge: i for i, edge in enumerate(edges)}
+    for axis in (1, 2, 4):
+        for side in (0, axis):
+            face = [(a, b) for a, b in edges if a & axis == b & axis == side]
+            if len(face) == 4:
+                pairs = [
+                    [edge for edge in face if corner in edge]
+                    for corner in range(8)
+                    if corner & axis == side and case & (1 << corner)
+                ]
+            elif face:
+                pairs = [face]
+            else:
+                continue
+            for a, b in pairs:
+                old, new = groups[a], groups[b]
+                groups = {edge: new if g == old else g for edge, g in groups.items()}
+    return groups if len(set(groups.values())) > 1 else {}
+
+
+def _split_patches(signs, counts, ids, faces, vertices, samples, origin, step):
+    # Each loop needs at least three crossings. Leave ordinary cells bit-identical.
+    cells = np.argwhere(counts >= 6)
+    if not len(cells):
+        return vertices
+    corners = np.array(list(np.ndindex(2, 2, 2)))
+    cases = np.zeros(len(cells), dtype=np.uint8)
+    for bit, offset in enumerate(corners):
+        cases |= signs[tuple((cells + offset).T)].astype(np.uint8) << bit
+    split = np.flatnonzero(np.isin(cases, [c for c in np.unique(cases) if _patches(int(c))]))
+    if not len(split):
+        return vertices
+    lookup = np.full(len(vertices), -1, dtype=np.int32)
+    lookup[ids[tuple(cells[split].T)]] = split
+    rows, cols = np.nonzero(lookup[faces] >= 0)
+    points = np.concatenate(samples)[rows]
+    indices = lookup[faces[rows, cols]]
+    # Intersections are strictly inside unit grid edges, so floor and ceil
+    # identify the original two endpoints without a floating point tolerance.
+    local = points - cells[indices]
+    low = np.floor(local).astype(int) @ [4, 2, 1]
+    high = np.ceil(local).astype(int) @ [4, 2, 1]
+    patches = {}
+    for i, index in enumerate(indices):
+        group = _patches(int(cases[index]))[low[i], high[i]]
+        patches.setdefault(index, {}).setdefault(group, []).append(i)
+    extra = []
+    for index, loops in patches.items():
+        for j, selection in enumerate(loops.values()):
+            position = origin + step * points[selection].mean(axis=0)
+            if j == 0:
+                vertices[ids[tuple(cells[index])]] = position
+            else:
+                faces[rows[selection], cols[selection]] = len(vertices) + len(extra)
+                extra.append(position)
+    return np.vstack((vertices, extra))
+
+
+def _separate_arcs(signs, faces, vertices, samples, origin, step):
+    """Neighboring loops can each visit the same shared face twice."""
+    # A loop visiting one side twice has at least six crossings in both cells.
+    flagged = np.bincount(faces.ravel(), minlength=len(vertices)) >= 6
+    high = flagged[faces]
+    rows, cols = np.nonzero(high & np.roll(high, -1, axis=1))
+    if not len(rows):
+        return vertices.tolist(), faces.tolist()
+    a, b = faces[rows, cols], faces[rows, (cols + 1) % 4]
+    keys = np.minimum(a, b).astype(np.int64) * len(vertices) + np.maximum(a, b)
+    _, index, counts = np.unique(keys, return_inverse=True, return_counts=True)
+    repeated = np.flatnonzero(counts[index] > 2)
+    if not len(repeated):
+        return vertices.tolist(), faces.tolist()
+
+    # Keep the two arcs distinct with a midpoint per solid corner. Only
+    # incident quads need to be triangulated around their own grid crossing.
+    points = np.concatenate(samples)
+    arcs = {}
+    for i in repeated:
+        point = points[rows[i]]
+        corner = tuple(np.floor(point).astype(int))
+        if not signs[corner]:
+            corner = tuple(np.ceil(point).astype(int))
+        arcs.setdefault((keys[i], corner), []).append((rows[i], cols[i]))
+    result = vertices.tolist()
+    cuts = {}
+    for pair in arcs.values():
+        if len(pair) != 2:
+            raise ValueError("Unresolved surface crossing")
+        midpoint = points[[r for r, _ in pair]].mean(axis=0)
+        for r, c in pair:
+            cuts.setdefault(r, {})[c] = len(result)
+        result.append((origin + step * midpoint).tolist())
+    polygons = []
+    for r, face in enumerate(faces.tolist()):
+        if r not in cuts:
+            polygons.append(face)
+            continue
+        center = len(result)
+        result.append((origin + step * points[r]).tolist())
+        for c, start in enumerate(face):
+            end = face[(c + 1) % 4]
+            if c in cuts[r]:
+                middle = cuts[r][c]
+                polygons.extend([[start, middle, center], [middle, end, center]])
+            else:
+                polygons.append([start, end, center])
+    return result, polygons
+
+
 def _surface(field, origin, step):
-    """Surface nets with one shared vertex per boundary cell and outward quads."""
+    """Surface nets with one shared vertex per local surface loop and outward quads."""
     signs = field >= 0.5
     crossings = []
+    samples = []
     totals = np.zeros((*field.shape, 3), dtype=np.float32)
     counts = np.zeros(field.shape, dtype=np.uint8)
     axes = np.eye(3, dtype=int)
@@ -122,6 +244,7 @@ def _surface(field, origin, step):
         p = np.argwhere(signs[tuple(near)] != signs[tuple(far)])
         a, b = field[tuple(p.T)], field[tuple((p + d).T)]
         q = p + ((0.5 - a) / (b - a)).clip(0.01, 0.99)[:, None] * d
+        samples.append(q)
         r, s = axes[(axis + 1) % 3], axes[(axis + 2) % 3]
         cells = np.stack([p - r - s, p - s, p, p - r], axis=1)
         for cell in cells.transpose(1, 0, 2):
@@ -137,7 +260,9 @@ def _surface(field, origin, step):
     ids[active] = np.arange(active.sum())
     vertices = origin + step * totals[active] / counts[active, None]
     faces = ids[tuple(np.concatenate(crossings).transpose(2, 0, 1))]
-    return dict(version="astrally.world-mesh/1", vertices=vertices.tolist(), faces=faces.tolist())
+    vertices = _split_patches(signs, counts, ids, faces, vertices, samples, origin, step)
+    vertices, faces = _separate_arcs(signs, faces, vertices, samples, origin, step)
+    return dict(version="astrally.world-mesh/1", vertices=vertices, faces=faces)
 
 
 def _classify(constraints, origin, step, n, device):

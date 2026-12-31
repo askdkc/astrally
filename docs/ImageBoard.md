@@ -609,7 +609,13 @@ models. The command checks that registered images are distinct.
   existing Astrally world mesh beside the camera file. Work on a copy.
   Remeshing can replace connectivity and UVs. Use this before rigging.
 - Without a seed the solver intersects the registered silhouette volumes.
-  It extracts a connected surface wherever occupied cells meet empty cells.
+  It extracts a surface wherever occupied cells meet empty cells. A single
+  vertex can pinch together sheets that only touch diagonally. Following the
+  [VTK case analysis](https://vtk.org/doc/nightly/html/classvtkSurfaceNets3DNonManifoldCases.html#details)
+  and [Manifold Dual Contouring, section III and Proposition 1](https://people.engr.tamu.edu/schaefer/research/dualsimp_tvcg.pdf),
+  the solver separates crossing loops and keeps distinct arcs on a shared
+  grid face. Check for two oppositely directed incidences per edge and one
+  connected face ring per vertex. Recheck all silhouettes after reconstruction.
   Signed boundary errors drive shared vertex displacements. Remeshing changes
   topology and can recover openings visible in the references. Visible surface
   samples across cameras estimate one shared sRGB color per vertex.

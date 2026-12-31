@@ -237,3 +237,28 @@ def test_ten_registered_views_with_crops(tmp_path, monkeypatch, automatic):
     assert sha256(path.parent / "lead.mesh.json") == result["subjects"]["lead"]["sha256"]
     assert result["subjects"]["lead"]["revisions"] > 1
     assert reconstruct.reconstruct(*args) == result
+
+
+def test_surface_nets_preserve_closed_vertex_rings():
+    """All binary cells and both sides of a shared checkerboard face."""
+    from astrally.production.volume import _surface
+
+    def check(field):
+        mesh = _surface(np.pad(field, 1), np.zeros(3), 1.0)
+        rings = [{} for _ in mesh["vertices"]]
+        for face in mesh["faces"]:
+            for i, vertex in enumerate(face):
+                ring = rings[vertex]
+                assert face[i - 1] not in ring
+                ring[face[i - 1]] = face[(i + 1) % len(face)]
+        for ring in rings:
+            start = current = next(iter(ring))
+            while current in ring:
+                current = ring.pop(current)
+            assert not ring and current == start
+
+    for case in range(256):
+        cells = np.unpackbits(np.uint8(case)).reshape(2, 2, 2)
+        if case:
+            check(cells)
+        check(np.stack([cells[0], [[1, 0], [0, 1]], cells[1]]))

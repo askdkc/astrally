@@ -298,9 +298,15 @@ def sources(spec):
             production_root() / "examples/fab-assets" / name for name in character_standard.CATALOG
         )
     if spec.scratch:
-        from . import studio_forge
+        from . import studio_forge, volume
 
-        paths.extend([Path(studio_forge.__file__), Path(__file__).with_name("_studio_skin.py")])
+        paths.extend(
+            [
+                Path(studio_forge.__file__),
+                Path(volume.__file__),
+                Path(__file__).with_name("_studio_skin.py"),
+            ]
+        )
     for skill, module in [
         ("blender-asset-qa", "qa_check"),
         ("blender-character-rigging", "rig_check"),

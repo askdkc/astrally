@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+from collections import Counter
 
 import numpy as np
 import pytest
@@ -122,6 +123,9 @@ def test_joint_graph_and_surface():
     recipe, _ = unseeded()
     design = recipe["design"]["probe"]
     assert len(recipe["actors"]["probe"]["mesh"]["vertices"]) > 1000
+    faces = recipe["actors"]["probe"]["mesh"]["faces"]
+    edges = Counter((face[i - 1], v) for face in faces for i, v in enumerate(face))
+    assert all(n == edges[b, a] == 1 for (a, b), n in edges.items())
     assert len(design["joints"]) == 18
     design["joints"][0]["parent"] = "spine"
     with pytest.raises(ValueError, match="cycle"):
@@ -148,6 +152,8 @@ def test_new_mesh_and_rig(tmp_path):
     )
     print(report["geometry"]["pass"], report["geometry"]["errors"][:3])
     assert report["geometry"]["pass"]
+    assert report["topology"]["probe"]["edges_over_two_faces"] == 0
+    assert report["geometry"]["objects"]["probe"]["inconsistent_normals_edges"] == 0
     assert report["rigs"]["probe-armature"]["pass"]
     assert len(report["stress"]["probe"]) == 36
     assert min(x["displacement"] for x in report["stress"]["probe"].values()) > 0
@@ -213,5 +219,7 @@ def test_live_automatic_skin(tmp_path):
 
     write_once(tmp_path / "rig-test.json", dict(calls=calls, design=plan, audit=audit))
     assert audit["geometry"]["pass"] and audit["rigs"]["probe-armature"]["pass"]
+    assert audit["topology"]["probe"]["edges_over_two_faces"] == 0
+    assert audit["geometry"]["objects"]["probe"]["inconsistent_normals_edges"] == 0
     assert len(audit["stress"]["probe"]) == len(plan["probe"]["joints"]) * 2
     print(calls, len(audit["stress"]["probe"]))
