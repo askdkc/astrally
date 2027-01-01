@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import subprocess
 import tempfile
 from fractions import Fraction
@@ -15,6 +14,7 @@ from typing import Annotated, Literal
 from PIL import Image
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints, model_validator
 
+from astrally import lispect
 from astrally.movie.project import read_json, sha256
 from astrally.scripts.cel_law import tool_path
 
@@ -104,6 +104,10 @@ class Shot(Record):
 def _motion_metadata(path):
     from astrally.reference_video.media import local_input
 
+    from . import h3_motion_probe
+
+    if metadata := h3_motion_probe.probe(path):
+        return metadata
     result = subprocess.run(
         ["ffprobe", "-v", "error", *local_input(path), "-select_streams", "V:0",
          "-show_entries", "stream=width,height,avg_frame_rate", "-of", "json"],
@@ -244,14 +248,12 @@ def _prepare(shot, folder, cache, force_backend):
 
 
 def _policy(facts):
-    path = tool_path()
-    compiler = shutil.which("lispect", path=path)
-    if not compiler or not shutil.which("z3", path=path):
-        raise ValueError("Lispect and Z3 are required for MiniMax H3 preflight")
+    command, env = lispect.policy_command(PROGRAM, tool_path(), "MiniMax H3 preflight")
     try:
         result = subprocess.run(
-            [compiler, "run", "--safe", str(PROGRAM), *sorted(facts)],
-            env={"PATH": path}, capture_output=True, text=True, encoding="utf-8", timeout=30,
+            [*command, *sorted(facts)],
+            env=env,
+            capture_output=True, text=True, encoding="utf-8", timeout=30,
             check=False,
         )
     except subprocess.TimeoutExpired as exc:

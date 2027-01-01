@@ -3,12 +3,12 @@
 import json
 import math
 import re
-import shutil
 import subprocess
 from decimal import Decimal, localcontext
 from fractions import Fraction
 from pathlib import Path
 
+from astrally import lispect
 from astrally.scripts.cel_law import tool_path
 
 PROGRAM = Path(__file__).with_name("anime_director.lisp")
@@ -146,17 +146,15 @@ def _beats(shot, source):
 
 
 def _run(columns):
-    path = tool_path()
-    compiler = shutil.which("lispect", path=path)
-    if not compiler or not shutil.which("z3", path=path):
-        raise ValueError("Lispect and Z3 are required for the JAPANIMATION prompt compiler")
     argv = [str(value) for value in columns]
     if sum(len(value.encode("utf-8")) + 1 for value in argv) > 96_000:
         raise ValueError("Director prompt input exceeds the local compiler argument limit")
+    command, env = lispect.policy_command(PROGRAM, tool_path(), "the JAPANIMATION prompt compiler")
     try:
         result = subprocess.run(
-            [compiler, "run", "--safe", str(PROGRAM), *argv],
-            env={"PATH": path}, capture_output=True, encoding="utf-8", timeout=30, check=False,
+            [*command, *argv],
+            env=env,
+            capture_output=True, encoding="utf-8", timeout=30, check=False,
         )
     except subprocess.TimeoutExpired as exc:
         raise ValueError("Lispect prompt compiler timed out") from exc

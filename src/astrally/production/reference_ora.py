@@ -10,7 +10,9 @@ from zipfile import BadZipFile, ZipFile
 import numpy as np
 from PIL import Image
 
-from . import opencv_accel, registered_layers
+from astrally.direct import review_pixels
+
+from . import registered_layers
 
 MAX_PIXELS = 24_000_000
 
@@ -96,10 +98,7 @@ def read(path):
                 merged.alpha_composite(tile, (x, y))
                 yield name, pin, (x, y, *tile.size), layer
             preview, _ = _image(archive, "mergedimage.png")
-            if (
-                preview.size != size
-                or opencv_accel.rgba_diff(np.asarray(merged), np.asarray(preview))[0]
-            ):
+            if preview.size != size or review_pixels.rgba_stats(merged, preview)[0]:
                 raise ValueError("Stale OpenRaster composite")
     except (BadZipFile, ET.ParseError, KeyError, RuntimeError, OverflowError) as exc:
         raise ValueError("Invalid OpenRaster input") from exc

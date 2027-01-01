@@ -105,8 +105,8 @@ Changes in pose, shading, background within a crop or JPEG compression can
 trigger differences. The check cannot identify garments outside these crops
 or establish ownership.
 
-Rebuild the [OpenCV bridge](Metal.md) for the native CPU comparison.
-The report identifies `opencv-cpu` or the equivalent portable `numpy` path.
+The report identifies `lispect-cpu` or the equivalent portable `numpy` path.
+See [the bundled Lispect runtime](LispectRuntime.md).
 Run `PYTHONPATH=src python tools/benchmark_costume_check.py` for the median
 of 21 warm trials on a 1920×1080 chart with one changed channel at one pixel.
 Review time includes both PNG decodes and the automated check, excluding

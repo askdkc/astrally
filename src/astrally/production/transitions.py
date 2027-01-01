@@ -6,6 +6,7 @@ import subprocess
 from functools import lru_cache
 from pathlib import Path
 
+from astrally import lispect
 from astrally.movie.project import sha256
 from astrally.scripts.cel_law import tool_path, verify_program
 
@@ -47,7 +48,7 @@ def evaluate(function, *args, claims="true"):
     ):
         raise ValueError("Invalid workflow facts")
     path = tool_path()
-    compiler = shutil.which("lispect", path=path)
+    compiler = lispect.compiler(trusted_path=path)
     if not compiler:
         raise ValueError("Missing Lispect")
     solver = shutil.which("z3", path=path)
@@ -68,7 +69,7 @@ def _proved_transition(law, path, compiler, solver, function, args, claims):
     definitions = law.partition("(defthm ")[0]
     result = subprocess.run(
         [compiler, "eval", definitions + "\n" + expr],
-        env={"PATH": path},
+        env=lispect.compiler_env(compiler, trusted_path=path),
         cwd=Path(compiler).parent,
         text=True,
         capture_output=True,

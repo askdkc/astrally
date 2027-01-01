@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from astrally import sculta
+from astrally import sculta, sculta_boxes
 from astrally.blender_bridge.runner import resolve_blender, run_inline_script
 from astrally.export.scene_transfer import Glb
 from astrally.harness import runner
@@ -146,10 +146,50 @@ def test_rich_scene_and_automatic_build(tmp_path):
 def test_discovery(monkeypatch):
     monkeypatch.delenv("ASTRALLY_SCULTA", raising=False)
     monkeypatch.setattr(sculta.shutil, "which", lambda _: None)
+    monkeypatch.setattr(sculta_boxes, "executable", lambda: None)
     assert sculta.primitive("box") is None
     monkeypatch.setenv("ASTRALLY_SCULTA", "/missing")
     with pytest.raises(ValueError, match="not executable"):
         sculta.primitive("box")
+
+
+@pytest.mark.usefixtures("standalone_install")
+def test_lispect_box_builds_with_no_external_tools(tmp_path, monkeypatch):
+    if not sculta_boxes.executable():
+        pytest.skip("requires bundled native Lispect")
+    source = tmp_path / "panel.sculta"
+    source.write_text("panel=box(1.6,0.46,0.085)\n")
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    monkeypatch.setenv("PATH", str(tools))
+    monkeypatch.delenv("ASTRALLY_SCULTA", raising=False)
+    monkeypatch.setattr(sculta, "executable", lambda: pytest.fail("external Sculta was searched"))
+    report = cli("model", source, "-o", tmp_path / "panel.glb")
+    assert report["engine"] == sculta_boxes.ENGINE
+    assert report["parts"]["panel"]["watertight"]
+    assert report["parts"]["panel"]["size"] == pytest.approx([1.6, 0.46, 0.085])
+    digest, data = runner._scene_input(source, sha256(source))
+    assert digest == report["sha256"]
+    assert data == (tmp_path / "panel.glb").read_bytes()
+    assert len(sculta.primitive("box")["faces"]) == 6
+
+
+@native
+def test_native_box_preserves_external_vertex_and_index_order(tmp_path):
+    if not sculta_boxes.executable():
+        pytest.skip("requires bundled native Lispect")
+    source = b"panel=box(1.6,0.46,0.085)\n"
+    old, new = (tmp_path / f"{name}.glb" for name in ("external", "native"))
+    sculta.evaluate(sculta.executable(), source, old)
+    sculta.evaluate(sculta_boxes.ENGINE, source, new)
+    external, internal = (Glb(path.read_bytes()) for path in (old, new))
+    a, b = (scene.doc["meshes"][0]["primitives"][0] for scene in (external, internal))
+    for field in ("POSITION", "NORMAL"):
+        np.testing.assert_array_equal(
+            external.array(a["attributes"][field], "VEC3"),
+            internal.array(b["attributes"][field], "VEC3"),
+        )
+    np.testing.assert_array_equal(external.indices(a, 24), internal.indices(b, 24))
 
 
 @native

@@ -1,12 +1,12 @@
 """GNM skinning parity, including the Body preview's extra joint influences."""
 
 import os
-import shutil
 from pathlib import Path
 
 import numpy as np
 import pytest
 
+from astrally import lispect
 from astrally.gnm import Shape, _ExpressionBasis
 from astrally.gnm.cli import _export, _parameters
 from astrally.gnm.skinning import Skinning
@@ -54,7 +54,7 @@ def test_expression_compaction_preserves_overlapping_support():
 
 @pytest.fixture
 def tiny_archive(tmp_path):
-    if not shutil.which(os.environ.get("LISPECT", "lispect")):
+    if not lispect.compiler():
         pytest.skip("Requires the Lispect toolchain")
     points = np.array([[1, 0, 0], [2, 0, 0], [2, 1, 0], [1, 1, 0]], np.float32)
     arrays = dict(

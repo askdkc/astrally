@@ -4,6 +4,7 @@ import json
 import subprocess
 from fractions import Fraction
 
+from astrally import lispect
 from astrally.scripts.cel_law import verify_batches
 
 # Keep the size of Lispect's short-circuit expressions bounded.
@@ -110,6 +111,11 @@ def theorems(contract, coverage=None):
 
 
 def prove(program, count, executable):
+    if executable == "lispect":
+        executable = lispect.compiler()
+        if not executable:
+            raise ValueError("Lispect is required for the event proof")
+
     def verify(batch, size):
         _verify(batch, size, executable)
 

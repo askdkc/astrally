@@ -204,9 +204,9 @@ def _scene_input(source, pin):
     if hashlib.sha256(raw).hexdigest() != pin:
         raise ValueError("scene changed after pin verification")
     if source.suffix.lower() == ".sculta":
-        program = sculta.executable()
+        program = sculta.select(raw)
         if not program:
-            raise ValueError("Install sculta or set ASTRALLY_SCULTA")
+            raise ValueError("This Sculta source needs the external Sculta engine")
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "scene.glb"
             sculta.evaluate(program, raw, path)

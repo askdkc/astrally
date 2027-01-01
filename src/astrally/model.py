@@ -60,12 +60,13 @@ def compile_model(
         glb = stage / "model.glb"
         report = {"source": str(source), "output_path": str(target)}
         if kind == ".sculta":
-            executable = sculta.executable()
-            if not executable:
-                raise ValueError("Install sculta on PATH or set ASTRALLY_SCULTA")
-            result = sculta.evaluate(executable, source.read_bytes(), glb, timeout)
+            code = source.read_bytes()
+            engine = sculta.select(code)
+            if not engine:
+                raise ValueError("This Sculta source needs the external Sculta engine")
+            result = sculta.evaluate(engine, code, glb, timeout)
             report.update(
-                engine=executable,
+                engine=engine,
                 warnings=result.get("warnings", []),
                 parts=result.get("parts", {}),
                 boolean_approximate=result.get("boolean_approximate"),
@@ -123,9 +124,10 @@ def command(args: argparse.Namespace) -> int:
             source = Path(args.spec)
             target = Path(args.out) / (source.stem + "." + (args.format or "glb"))
             if args.dry_run:
-                if not source.is_file() or not sculta.executable():
-                    raise ValueError("Missing Sculta input or executable")
-                report = dict(engine=sculta.executable(), output_path=str(target), dry_run=True)
+                engine = sculta.select(source.read_bytes())
+                if not engine:
+                    raise ValueError("This Sculta source needs the external Sculta engine")
+                report = dict(engine=engine, output_path=str(target), dry_run=True)
             else:
                 report = compile_model(
                     source, target, timeout=args.timeout, blender=args.blender_path

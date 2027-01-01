@@ -967,13 +967,13 @@ Keep the OpenRaster `source` and observations in the table. For cel work add the
 - At 09 and 10 add `"recipe": "edit.json"` and one `"scene.SHOT_ID": "shots/SHOT_ID.blend"` per clip. Use paths relative to the recipe for `cel_scene` and paths relative to the production root for stage files. Use a separate revision for camera changes. The verifier audits the actual packed stills, rigid transforms, UVs and projected overlap for every requested frame on both stages. Alternate render recipes, proxy routes and ordinary sequence substitutes cannot satisfy this contract.
 - At 12 always include `master` and `package`. Astrally checks the rendered scene hashes and Lispect evidence against the signed camera audit. Rebuild old cel takes with the current worker. The production verifier recomputes the evidence on publication.
 
-Lispect checks the allowed operations and measured coverage. The host supplies pixel correspondences, file identity, scene evaluation and signatures. It accepts no operator-provided assertion that a backing is clean. Verify the drawing and the composite visually, especially when changes are baked into a still. The cel verifier resolves Lispect and Z3 from Homebrew, standard system directories or the verifier account's `~/.local/bin`. On macOS it uses `/Applications/Blender.app`. Project environment overrides are ignored.
+Lispect checks the allowed operations and measured coverage. The host supplies pixel correspondences, file identity, scene evaluation and signatures. It accepts no operator-provided assertion that a backing is clean. Verify the drawing and the composite visually, especially when changes are baked into a still. The cel verifier uses the [bundled Lispect runtime](LispectRuntime.md) and resolves Z3 from Homebrew, standard system directories or the verifier account's `~/.local/bin`. On macOS it uses `/Applications/Blender.app`. Project environment overrides are ignored.
 
 Keep the verifier installation, tool directories and signing credentials outside the production agent's write access. Run the verifier under a separate trusted account for untrusted jobs. Standalone tools can make unsigned studies. A process with arbitrary access to the host can still run outside Astrally. An unsigned file cannot acquire production approval that way.
 
 ## Review one stage
 
-Use the installed Lispect compiler and Z3. The verifier runs `lispect --json verify -` or the compiler selected by the trusted host's `LISPECT`. Missing tools, failure or an incomplete proof stop the gate.
+The verifier runs `--json verify -` with the bundled Lispect compiler and Z3, or uses the installed compiler selected by the trusted host's `LISPECT`. Missing tools, failure or an incomplete proof stop the gate.
 
 ```sh
 astrally production prepare ROOT 1 > stage-01.draft.json

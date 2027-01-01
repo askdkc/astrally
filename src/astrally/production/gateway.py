@@ -97,7 +97,7 @@ def requirements(plan, stages):
 
 
 def sources():
-    from astrally.direct import reference_kernel
+    from astrally.direct import reference_kernel, review_pixels
     from astrally.harness import comparison
 
     from . import _reference_regions, contours, line_detail, opencv_accel
@@ -106,6 +106,8 @@ def sources():
         __name__: sha256(Path(__file__)),
         "opencv_accel.cpp": sha256(Path(opencv_accel.__file__).with_suffix(".cpp")),
         "reference_kernel.cpp": sha256(Path(reference_kernel.__file__).with_suffix(".cpp")),
+        "review_pixels.c": sha256(Path(review_pixels.__file__).with_suffix(".c")),
+        "review_pixels.lisp": sha256(Path(review_pixels.__file__).with_suffix(".lisp")),
         **{
             m.__name__: sha256(Path(m.__file__))
             for m in (
@@ -120,6 +122,7 @@ def sources():
                 opencv_accel,
                 _reference_regions,
                 reference_kernel,
+                review_pixels,
             )
         },
     }

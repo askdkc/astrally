@@ -367,13 +367,18 @@ def test_stack_dimensions_and_format(tmp_path):
 
 
 def test_backend_equality(monkeypatch):
-    from astrally.production import opencv_accel, registered_layers
+    from astrally.direct import review_pixels
+    from astrally.production import registered_layers
 
-    a, b = sample(), sample(5)
+    if review_pixels.library() is None:
+        pytest.skip("requires the compiled Lispect review kernel")
+    a, b = (sample(offset, size=(320, 280)).convert("RGBA") for offset in (0, 5))
+    a.putpixel((319, 279), (1, 2, 3, 0))
+    b.putpixel((319, 279), (3, 2, 1, 0))
     measured = registered_layers.measure(a, b)
-    if opencv_accel._library() is not None:
-        assert measured["backend"] == "opencv-cpu"
-    monkeypatch.setattr(opencv_accel, "_library", lambda: None)
+    assert measured["backend"] == "lispect-cpu"
+    assert measured["difference_box"][2:] == [320, 280]
+    monkeypatch.setattr(review_pixels, "library", lambda: None)
     assert registered_layers.measure(a, b) == dict(measured, backend="numpy")
 
 

@@ -102,8 +102,9 @@ def stage_law(
 
 def verify(program: str, count: int) -> dict:
     override = os.environ.get("LISPECT")
+    trusted = None
     if override:
         trusted = shutil.which("lispect", path=tool_path())
         if not trusted or Path(override).resolve(strict=True) != Path(trusted).resolve():
             raise ValueError("Untrusted production Lispect override")
-    return verify_program(program, count, subject="production stages")
+    return verify_program(program, count, subject="production stages", executable=trusted)

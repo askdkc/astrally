@@ -11,8 +11,6 @@ from PIL import Image
 from astrally.direct import edge_metal, review_pixels
 from astrally.scripts.compute import dispatch
 
-from . import opencv_accel
-
 _Ids = NDArray[np.uint8]
 _Mask = NDArray[np.bool_]
 
@@ -75,8 +73,6 @@ def _mean_distance(source: _Mask, target: _Mask, *, device: str = "auto") -> flo
         if missing.any():
             pending = indices[missing]
             exact = edge_metal.distances(target, pending, device=device)
-            if exact is None:
-                exact = opencv_accel.distances(target, pending)
             distances[missing] = _distances(target, pending) if exact is None else exact
 
     return _mean_sqrt(distances, source)

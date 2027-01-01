@@ -51,6 +51,7 @@ GUIDES = [
     "HumanoitCharacterWorkflow",
     "JAPANIMATION-WORKFLOW",
     "KaradaPose",
+    "LispectRuntime",
     "LiteCa",
     "Manga",
     "Metal",

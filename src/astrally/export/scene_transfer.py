@@ -13,6 +13,20 @@ from astrally.export.vrm_validator import parse_vrm_bytes
 from astrally.movie.project import read_json
 
 
+def pack_glb(document: dict, data: bytes | bytearray) -> bytes:
+    document["buffers"][0]["byteLength"] = len(data)
+    info = json.dumps(document, separators=(",", ":"), allow_nan=False).encode()
+    info += b" " * (-len(info) % 4)
+    return b"".join(
+        [
+            struct.pack("<4sIII4s", b"glTF", 2, 28 + len(info) + len(data), len(info), b"JSON"),
+            info,
+            struct.pack("<I4s", len(data), b"BIN\0"),
+            data,
+        ]
+    )
+
+
 class Glb:
     """Self-contained glTF 2.0, with append-only edits to the binary buffer."""
 
@@ -55,24 +69,7 @@ class Glb:
         return len(views) - 1
 
     def pack(self) -> bytes:
-        self.doc["buffers"][0]["byteLength"] = len(self.data)
-        info = json.dumps(self.doc, separators=(",", ":"), allow_nan=False).encode()
-        info += b" " * (-len(info) % 4)
-        return b"".join(
-            [
-                struct.pack(
-                    "<4sIII4s",
-                    b"glTF",
-                    2,
-                    28 + len(info) + len(self.data),
-                    len(info),
-                    b"JSON",
-                ),
-                info,
-                struct.pack("<I4s", len(self.data), b"BIN\0"),
-                self.data,
-            ]
-        )
+        return pack_glb(self.doc, self.data)
 
     def array(self, index: int, kind: str) -> np.ndarray:
         acc = self.doc["accessors"][index]

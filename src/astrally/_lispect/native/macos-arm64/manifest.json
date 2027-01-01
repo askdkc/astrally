@@ -1,0 +1,23 @@
+{
+  "lispect": {
+    "binary_sha256": "e569501995de0e1fbe811386ddc0c174b6b0caf6972245d8d14c553d0f5e236c"
+  },
+  "h3_preflight": {
+    "source_sha256": "092042aa82ac96ab314ae044aad3b932484916d6e6b82fbb5e2fa484c4f3c601",
+    "binary_sha256": "02e2519a2e330954dcac0b4c45be9b19f17a589a25a63b032b253f7affc3ff2a",
+    "theorems": 2,
+    "obligations": 4
+  },
+  "anime_director": {
+    "source_sha256": "285c53107b0de338e6b91b426d334938bb0312d7d80569a241dee5465f6d895d",
+    "binary_sha256": "e8076923b6d438d518d4ec9207446788ae7494e99f00872f764df11d9f293db7",
+    "theorems": 3,
+    "obligations": 79
+  },
+  "sculta_box": {
+    "source_sha256": "829f50b8a645558d6bffd8b0a9c7b3240874d60f465907668122d2546b5a7209",
+    "binary_sha256": "ca075432643e0b48c4306c50209d55196141d50d443e5063bc036ef2ba9d3860",
+    "theorems": 1,
+    "obligations": 2
+  }
+}

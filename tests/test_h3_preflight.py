@@ -7,13 +7,16 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from astrally import liteca
+from astrally import lispect, liteca
 from astrally.movie.project import sha256
 from astrally.production import h3_preflight as h3
 from astrally.scripts.cel_law import tool_path
 
 pytestmark = pytest.mark.skipif(
-    not all(shutil.which(name, path=tool_path()) for name in ("lispect", "z3")),
+    not lispect.native_policy(h3.PROGRAM)
+    and (
+        not shutil.which("z3", path=tool_path()) or not lispect.compiler(trusted_path=tool_path())
+    ),
     reason="Lispect and Z3 required",
 )
 
@@ -150,6 +153,44 @@ def test_motion_proxy_preserves_clock_and_display_aspect(tmp_path, size, source_
     assert report["frames"] == proxy_fps * 1.5
     assert report["duration_seconds"] == report["source_duration_seconds"] == 1.5
     assert sha256(original) == reference["reviewed_sha256"]
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg") or not shutil.which("ffprobe"), reason="FFmpeg")
+@pytest.mark.usefixtures("standalone_install")
+def test_native_h3_motion_reference_without_external_tools(tmp_path, monkeypatch):
+    if not lispect.native_policy(h3.PROGRAM):
+        pytest.skip("requires bundled native Lispect")
+    video = tmp_path / "motion.mp4"
+    subprocess.run(
+        [
+            "ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+            "testsrc2=size=160x96:rate=24000/1001:duration=1", "-c:v", "libx264", str(video),
+        ],
+        check=True,
+    )
+    expected = json.loads(subprocess.check_output(
+        [
+            "ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+            "stream=width,height,avg_frame_rate", "-of", "json", str(video),
+        ],
+        text=True,
+    ))["streams"][0]
+    tools = tmp_path / "no-tools"
+    tools.mkdir()
+    monkeypatch.setenv("PATH", str(tools))
+    monkeypatch.setattr(h3, "tool_path", lambda: str(tools))
+    assert h3._motion_metadata(video) == expected
+    reference = dict(path=video.name, role="motion", subject="Lead", reviewed_sha256=sha256(video))
+    shot = recipe(tmp_path, backend="comfyui", limited_vram=True, references=[reference])
+    report = h3.preflight(shot)
+    assert report["motion_proxy"]["fps"] == 8
+
+    pytest.importorskip("mcp")
+    from astrally.mcp import create_server
+
+    server = create_server(tmp_path)
+    rows = asyncio.run(server.call_tool("astrally_liteca_h3_preflight", {"source": shot.name}))
+    assert json.loads(rows[0].text) == report
 
 
 @pytest.mark.usefixtures("standalone_install")

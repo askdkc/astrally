@@ -9,6 +9,7 @@ import subprocess
 import sys
 from pathlib import Path, PurePosixPath
 
+from astrally import lispect
 from astrally.scripts.cel_law import tool_path, verify_program
 
 # Source checkouts own their Cargo trees. Wheel installations keep the much
@@ -38,7 +39,7 @@ def status() -> dict:
         "vendored_crates": (UPSTREAM / "vendor").is_dir(),
         "cargo_available": cargo is not None,
         "binary": str(binary()) if binary().is_file() else None,
-        "lispect_available": shutil.which("lispect", path=tool_path()) is not None,
+        "lispect_available": lispect.compiler(trusted_path=tool_path()) is not None,
         "z3_available": shutil.which("z3", path=tool_path()) is not None,
         "build_is_offline": True,
     }

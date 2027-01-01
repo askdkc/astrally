@@ -160,9 +160,7 @@ def reference_role(check: str) -> str:
 
 
 def check_costume(candidate: Image.Image, spec: Spec, reference: bytes) -> dict[str, Any]:
-    import numpy as np
-
-    from .opencv_accel import costume_diff
+    from astrally.direct.review_pixels import rgba_stats
 
     if digest(reference) != spec.production_reference.sha256:
         raise ValueError("Costume check requires matching production_reference.sha256")
@@ -189,9 +187,7 @@ def check_costume(candidate: Image.Image, spec: Spec, reference: bytes) -> dict[
         ref = art.crop(region.reference)
         if not any(lo != hi for lo, hi in visible_rgb(ref).getextrema()):
             raise ValueError(f"Flat costume reference: {name}")
-        count, bounds, backend = costume_diff(
-            np.asarray(ref), np.asarray(candidate.crop(region.candidate))
-        )
+        count, bounds, backend = rgba_stats(ref, candidate.crop(region.candidate))
         results[name] = {
             **region.model_dump(),
             "pixels": w * h,

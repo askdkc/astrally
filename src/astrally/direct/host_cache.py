@@ -13,7 +13,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory, gettempdir
 from typing import Literal
 
-from astrally.lispect import runtime_dir
+from astrally import lispect
 from astrally.movie.project import fingerprint, sha256
 
 
@@ -193,19 +193,16 @@ def compiled_host(
             source = source.with_name(
                 "finish_counts.lisp" if name == "finish_lispect" else name + ".lisp"
             )
-        tool = shutil.which(os.getenv("LISPECT") or "lispect")
-        if (kernels or not tool) and not os.getenv("LISPECT") and sys.prefix != sys.base_prefix:
-            tool = shutil.which(str(Path(sys.prefix) / "bin" / "lispect")) or tool
+        tool = lispect.compiler(prefer_venv=bool(kernels))
         if not tool:
             raise RuntimeError("Lispect unavailable")
         exe = Path(tool).resolve()
         # The standalone compiler needs its matching runtime. The Cargo CLI embeds it.
-        runtime = runtime_dir(exe)
+        runtime = lispect.runtime_dir(exe)
         header = runtime / "lispect.h" if runtime else None
-        env = os.environ.copy()
+        env = lispect.compiler_env(exe)
         dependencies.append(sha256(exe))
         if header and header.is_file():
-            env["LISPECT_RUNTIME_DIR"] = str(header.parent.resolve())
             dependencies.append(sha256(header))
             # A release wrapper can remain unchanged while its compiler is upgraded.
             compiler = exe.parent / "target" / "arm64" / "lispect"

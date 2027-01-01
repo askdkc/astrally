@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from astrally.direct import review_pixels
 from astrally.movie.project import fingerprint, read_json, sha256
 
 PARTS = (
@@ -53,30 +54,20 @@ def border(mask):
 
 def _hits(src, dst, radius):
     """Locate matching samples in one direction using a Euclidean disk."""
-    try:
-        import cv2
-    except ImportError:
-        found = np.zeros_like(dst)
-        r = int(radius)
-        for dy in range(-r, r + 1):
-            dx = int(math.sqrt(max(0, radius**2 - dy**2)))
-            if dy and abs(dy) >= len(dst):
-                continue
-            row = np.zeros_like(dst)
-            if dy >= 0:
-                row[dy:] = dst[: len(dst) - dy]
-            else:
-                row[:dy] = dst[-dy:]
-            for offset in range(-dx, dx + 1):
-                if abs(offset) >= row.shape[1]:
-                    continue
-                if offset >= 0:
-                    found[:, offset:] |= row[:, : row.shape[1] - offset]
-                else:
-                    found[:, :offset] |= row[:, -offset:]
-        return found & src
-    distance = cv2.distanceTransform((~dst).astype("uint8"), cv2.DIST_L2, cv2.DIST_MASK_PRECISE)
-    return src & (distance <= radius + 1e-6)
+    squared = math.floor((radius + 1e-6) ** 2)
+    exact = review_pixels.edge_hits(src, dst, squared)
+    if exact is not None:
+        return exact
+    h, w = dst.shape
+    found = np.zeros_like(dst)
+    rows = min(h - 1, math.isqrt(squared))
+    for y in range(-rows, rows + 1):
+        reach = min(w - 1, math.isqrt(squared - y * y))
+        src_y, dst_y = slice(max(0, -y), min(h, h - y)), slice(max(0, y), min(h, h + y))
+        for x in range(-reach, reach + 1):
+            src_x, dst_x = slice(max(0, -x), min(w, w - x)), slice(max(0, x), min(w, w + x))
+            found[dst_y, dst_x] |= dst[src_y, src_x]
+    return src & found
 
 
 def _edge_samples(a, b, line, scale):

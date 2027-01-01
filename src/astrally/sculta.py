@@ -10,6 +10,8 @@ from functools import lru_cache
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from astrally.movie.project import fingerprint, sha256
+
 
 def executable() -> str | None:
     override = os.getenv("ASTRALLY_SCULTA")
@@ -21,8 +23,36 @@ def executable() -> str | None:
     return shutil.which("sculta") or shutil.which(str(Path.home() / ".local/bin/sculta"))
 
 
+def select(source: bytes) -> str | None:
+    from . import sculta_boxes
+
+    if (
+        not os.getenv("ASTRALLY_SCULTA")
+        and sculta_boxes.parse(source)
+        and sculta_boxes.executable()
+    ):
+        return sculta_boxes.ENGINE
+    return executable()
+
+
+def engine_digest(program: str) -> str:
+    from . import sculta_boxes
+
+    if program == sculta_boxes.ENGINE:
+        binary = sculta_boxes.executable()
+        if not binary:
+            raise ValueError("The bundled Lispect box engine is unavailable")
+        sources = (Path(binary), sculta_boxes.PROGRAM, Path(sculta_boxes.__file__))
+        return fingerprint([sha256(path) for path in sources])
+    return sha256(Path(program))
+
+
 def evaluate(program: str, source: bytes, output: Path, timeout: int = 120) -> dict:
     """Use an isolated directory and a fixed filename (Sculta splits commas in --out)."""
+    from . import sculta_boxes
+
+    if program == sculta_boxes.ENGINE:
+        return sculta_boxes.evaluate(source, output, timeout)
     with TemporaryDirectory() as work:
         name = "scene" + output.suffix
         try:
@@ -76,6 +106,11 @@ def _primitive(program: str, version: tuple[int, int], kind: str) -> dict:
 
 
 def primitive(kind: str) -> dict | None:
+    from . import sculta_boxes
+
+    if kind == "box" and not os.getenv("ASTRALLY_SCULTA") and (binary := sculta_boxes.executable()):
+        vertices, faces = sculta_boxes._box(binary, (2_000_000,)*3, 120)
+        return dict(vertices=vertices.tolist(), faces=faces.tolist())
     program = executable()
     if program is None:
         return None

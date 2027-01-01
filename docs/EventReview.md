@@ -149,7 +149,7 @@ of sampling. Check the `displayed` fields when deciding whether to change the ed
 * `--out` publishes `trace.jsonl`, `timeline.lisp` and `report.json` in a new
   directory after all requested checks succeed. The report pins the inputs
   and generated files by SHA-256. No existing directory is replaced.
-* `--lispect` requires Lispect on PATH or an explicit executable as above,
+* `--lispect` uses the [bundled Lispect runtime](LispectRuntime.md) or an explicit executable as above,
   with Z3 on PATH. It proves interval membership, source bounds, the retime
   floor equation, exposure thresholds and cue rounding over bounded integer
   frames. Missing tools, timeouts and incomplete proofs fail the command.

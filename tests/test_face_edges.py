@@ -234,6 +234,29 @@ def test_cropped_edges_match_exhaustive_distances(monkeypatch, scale, line):
             assert metric["iou"] == (None if line else (a & b).sum() / (a | b).sum())
 
 
+def test_lispect_edge_hits_match_exhaustive_distances(monkeypatch):
+    from astrally.direct import review_pixels
+
+    if review_pixels.library() is None:
+        pytest.skip("requires the compiled Lispect review kernel")
+    shape = (256, 257)
+    source, target = np.zeros((2, *shape), dtype=bool)
+    rng = np.random.default_rng(903)
+    for mask in (source, target):
+        mask.flat[rng.choice(mask.size, 128, replace=False)] = True
+    source[0, 0] = source[-1, -1] = target[0, 2] = target[-1, -2] = True
+    queries, sites = np.argwhere(source), np.argwhere(target)
+    distances = ((queries[:, None] - sites) ** 2).sum(axis=-1).min(axis=1)
+    for radius in (2, np.sqrt(5), 9.5, 16):
+        native = review_pixels.edge_hits(source, target, int((radius + 1e-6) ** 2))
+        assert native is not None
+        assert not native[~source].any()
+        np.testing.assert_equal(native[source], distances <= (radius + 1e-6) ** 2)
+        with monkeypatch.context() as fallback:
+            fallback.setattr(review_pixels, "library", lambda: None)
+            np.testing.assert_equal(fe._hits(source, target, radius), native)
+
+
 def test_review_layer_matches_directional_failures():
     from astrally.production.face_review import _layer
 

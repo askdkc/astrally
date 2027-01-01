@@ -164,10 +164,7 @@ class Builder:
         return result
 
 
-def _solid(builder, spec, source):
-    program = sculta.executable()
-    if not program:
-        raise ValueError("solid.sculta requires Sculta")
+def _solid(builder, spec, source, program):
     with TemporaryDirectory() as work:
         obj = Path(work) / "solid.obj"
         report = sculta.evaluate(program, source, obj)
@@ -445,6 +442,7 @@ def build(path: Path, root: Path | None = None, *, detail=True):
                 node["floor"] = spec.floor_m + spec.size_m[2] / 2
         solid = None
         engine = None
+        program = None
         packet = None
         if isinstance(spec, Shopfront):
             for texture in spec.textures.values():
@@ -464,8 +462,11 @@ def build(path: Path, root: Path | None = None, *, detail=True):
             solid = spec.source.resolve(path.parent).read_bytes()
             if hashlib.sha256(solid).hexdigest() != spec.source.sha256:
                 raise ValueError("changed Sculta input")
-            if root and sculta.executable():
-                engine = sha256(Path(sculta.executable()))
+            if root:
+                program = sculta.select(solid)
+                if not program:
+                    raise ValueError("This Sculta solid needs the external Sculta engine")
+                engine = sculta.engine_digest(program)
         if not root:
             continue
         key = fingerprint(
@@ -475,7 +476,7 @@ def build(path: Path, root: Path | None = None, *, detail=True):
         if item is None:
             builder = Builder(name, node, world.seed, detail)
             if isinstance(spec, Solid):
-                _solid(builder, spec, solid)
+                _solid(builder, spec, solid, program)
             elif isinstance(spec, Body):
                 _body(builder, spec)
             elif isinstance(spec, profiles.Object):

@@ -2,10 +2,12 @@
 
 For mixed assemblies and repeated placements, use the [3D creation workflow](3D-CREATION-WORKFLOW.md).
 
-Astrally discovers the native `sculta` executable on PATH, then in
+On Apple silicon, Astrally handles plain centred `name=box(x,y,z)` definitions
+with [its bundled Lispect compiler](LispectRuntime.md). Dimensions are in
+metres and must be representable in whole micrometres from 0.0001 to 10 m.
+For other Sculta programs, Astrally discovers `sculta` on PATH and then in
 `~/.local/bin`. Set `ASTRALLY_SCULTA` to select a particular executable.
-An invalid override or a failed build is an error. Existing world projects
-can still use Blender primitives on hosts without Sculta.
+An invalid override or a failed build is an error.
 
 ## Model an assembly
 

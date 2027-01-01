@@ -30,10 +30,8 @@ dependencies = [
     "numpy>=1.24",
     "Pillow>=9.0",
     "pyyaml>=6.0",
-    "click>=8.1",
     "pydantic>=2.0",
     "cryptography>=41",
-    "rich>=13.0",
 ]
 
 [project.optional-dependencies]
@@ -77,6 +75,10 @@ documentation = "https://github.com/askdkc/astrally#readme"
 
 [tool.setuptools.package-data]
 "astrally.motion.natupy" = ["data/*.json.gz", "LICENSE"]
+"astrally" = [
+    "_lispect/LICENSE", "_lispect/*.md", "_lispect/compiler/*",
+    "_lispect/bootstrap/*.lisp", "_lispect/runtime/*.lisp", "_lispect/native/*/*",
+]
 "astrally.docs" = ["skills.txt"]
 "astrally.finish" = ["crop.lisp", "crop_bridge.c"]
 "astrally.scripts" = [

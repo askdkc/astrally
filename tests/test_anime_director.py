@@ -6,8 +6,9 @@ import sys
 
 import pytest
 
+from astrally import lispect
 from astrally.docs.production import production_root
-from astrally.production.anime_director import FORMATS
+from astrally.production.anime_director import FORMATS, PROGRAM
 from astrally.production.director_packet import compile_packet
 from astrally.scripts.cel_law import tool_path
 
@@ -21,7 +22,10 @@ def brief():
 
 @pytest.fixture
 def compiler():
-    if not all(shutil.which(tool, path=tool_path()) for tool in ("lispect", "z3")):
+    path = tool_path()
+    if not lispect.native_policy(PROGRAM) and (
+        not shutil.which("z3", path=path) or not lispect.compiler(trusted_path=path)
+    ):
         pytest.skip("Lispect and Z3 required")
 
 
@@ -122,8 +126,20 @@ def test_lispect_stops_conflicting_briefs(brief, compiler, change, error):
 def test_missing_compiler_fails_only_when_video_prompt_requested(brief, monkeypatch):
     from astrally.production import anime_director
 
-    monkeypatch.setattr(anime_director.shutil, "which", lambda *args, **kwargs: None)
+    monkeypatch.setattr(anime_director.lispect, "native_policy", lambda *args: None)
+    monkeypatch.setattr(anime_director.lispect.shutil, "which", lambda *args, **kwargs: None)
     with pytest.raises(ValueError, match="Lispect and Z3"):
         compile_packet(brief)
     del brief["video_prompt"]
     assert "video_prompt" not in compile_packet(brief)
+
+
+def test_native_director_policy_needs_no_external_tools(brief, monkeypatch, tmp_path):
+    from astrally.production import anime_director
+
+    if not lispect.native_policy(anime_director.PROGRAM):
+        pytest.skip("requires bundled native Lispect artifacts")
+    expected = compile_packet(brief)["video_prompt"]
+    monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.setattr(anime_director, "tool_path", lambda: str(tmp_path))
+    assert compile_packet(brief)["video_prompt"] == expected

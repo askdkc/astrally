@@ -36,7 +36,8 @@ WanとHunyuanVideoの枚数は4の倍数に1を加えた値。MiniMax-H3は17の
 ## MiniMax H3 の事前検査
 
 ショットを JSON で渡すと、Lispect が推論前に入力の矛盾を判定し、
-症状ごとに確認箇所を返す。Lispect と Z3 が必要。モデルの重みは検査時に読み込まない。
+症状ごとに確認箇所を返す。Apple silicon では事前に証明済みの同梱 Lispect を使用する。
+非分割 AVC の動画参照も同梱実装で寸法と平均 fps を読める。モデルの重みは検査時に読み込まない。
 [Galuoro の制作ガイド](https://github.com/Galuoro/AI-Filmmaking-Notes/blob/main/MiniMax-H3-Filmmaking-Guide.md)
 の経験則をもとにしている。同じ作品や機材でも効果はショットと条件によって変わる。
 

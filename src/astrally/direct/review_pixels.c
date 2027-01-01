@@ -123,6 +123,35 @@ int review_distances(int w, int h, const uint8_t *mask, int n, const int64_t *in
     return 0;
 }
 
+int review_edge_hits(int w, int h, const uint8_t *source, const uint8_t *target,
+                     int limit, uint8_t *out) {
+    if (w < 1 || h < 1 || w > 32767 || h > 32767 || limit < 0 || limit > 256) return 1;
+    uint16_t *dx = NULL;
+    for (int p = 0; p < w*h; ++p) {
+        out[p] = 0;
+        if (!source[p]) continue;
+        if (target[p]) {
+            out[p] = 1;
+            continue;
+        }
+        if (!dx && !(dx = row_distances(w,h,target))) return 1;
+        int y = p/w;
+        int64_t within = 0;
+        if (lispect_call_within_edge(dx[p], 0, limit, &within)) goto failed;
+        for (int r = 1; !within && r*r <= limit && (r <= y || y+r < h); ++r) {
+            if (r <= y && lispect_call_within_edge(dx[p-r*w], r, limit, &within)) goto failed;
+            if (!within && y+r < h &&
+                lispect_call_within_edge(dx[p+r*w], r, limit, &within)) goto failed;
+        }
+        out[p] = within;
+    }
+    free(dx);
+    return 0;
+failed:
+    free(dx);
+    return 1;
+}
+
 // Display RGB only. Alpha integrity for lossless exports is checked separately.
 // 3 * 2^27 * 131070^2 fits in uint64_t, even for the worst temporal residual.
 int review_rgb16(size_t n, const uint16_t master[][4], const uint16_t decoded[][4],

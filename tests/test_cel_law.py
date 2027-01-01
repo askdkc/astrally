@@ -53,9 +53,28 @@ def test_proof_is_independent_of_project_tool_overrides(monkeypatch, tmp_path):
 
 def test_guard_never_treats_partial_proof_as_success(monkeypatch):
     mock = SimpleNamespace(returncode=0, stdout='{"ok":true,"theorems":4,"obligations":7}')
+    monkeypatch.setattr(cel_law.lispect, "compiler", lambda **kw: "/usr/bin/lispect")
     monkeypatch.setattr(cel_law.subprocess, "run", lambda *a, **kw: mock)
     with pytest.raises(ValueError, match="Incomplete"):
         cel_law.prove_cels(valid(), 4)
+
+
+def test_native_proof_checks_closed_domain_without_z3(tmp_path, monkeypatch):
+    if not cel_law.lispect.native_binary():
+        pytest.skip("requires bundled native Lispect")
+    program = "(defthm square ((n i64)) (requires (= n -3)) (= (* n n) 9))"
+    expected = cel_law.verify_program(program, 1)
+    monkeypatch.setattr(cel_law, "tool_path", lambda: str(tmp_path))
+    assert cel_law.verify_program(program, 1) == expected
+    with pytest.raises(ValueError, match="square is false"):
+        cel_law.verify_program(program.replace(") 9)", ") 8)"), 1)
+    for unsupported in (
+        program.replace("(= n -3)", "(> n -3)"),
+        program.replace("(* n n)", "(/ n n)"),
+        program + "\n" + program,
+    ):
+        with pytest.raises(ValueError, match="Lispect and Z3"):
+            cel_law.verify_program(unsupported, 2 if unsupported.count("defthm") == 2 else 1)
 
 
 def test_standrig_blocks_coexposed_mask_before_blender():

@@ -1,7 +1,6 @@
 """Compile once per process, without loading binaries from the panel directory."""
 
 import ctypes as ct
-import os
 import shutil
 import subprocess
 from functools import cache
@@ -10,19 +9,17 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
-from astrally.lispect import runtime_dir
+from astrally import lispect
 
 
 @cache
 def library():
-    exe = shutil.which(os.environ.get("LISPECT") or "lispect")
+    exe = lispect.compiler()
     cc = shutil.which("clang") or shutil.which("cc")
     if not exe or not cc:
         raise RuntimeError("Lispect, Z3 and a C compiler are required for --backend lispect")
     source = Path(__file__).resolve().with_name("fiber_damage.lisp")
-    env = os.environ.copy()
-    if runtime := runtime_dir(exe):
-        env["LISPECT_RUNTIME_DIR"] = str(runtime)
+    env = lispect.compiler_env(exe)
     include = ["-I", env["LISPECT_RUNTIME_DIR"]] if env.get("LISPECT_RUNTIME_DIR") else []
     with TemporaryDirectory(prefix="astrally-fabric-") as tmp:
 

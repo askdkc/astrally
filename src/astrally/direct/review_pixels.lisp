@@ -31,6 +31,16 @@
                  (<= best (* dy dy))))
   (= (nearer best dx dy) best))
 
+; A bounded Euclidean search can stop as soon as one row contains a hit.
+(defun within-edge ((dx i64) (dy i64) (radius-squared i64)) bool
+  (<= (+ (* dx dx) (* dy dy)) radius-squared))
+
+(defthm bounded-edge-search ((dx i64) (dy i64) (limit i64))
+  (requires (and (<= 0 dx) (<= dx 65535) (<= 0 dy) (<= dy 65535)
+                 (<= 0 limit) (<= limit 256)))
+  (and (= (within-edge dx dy limit) (< (nearer (+ limit 1) dx dy) (+ limit 1)))
+       (or (<= (* dy dy) limit) (not (within-edge dx dy limit)))))
+
 ; Compare RGB16 to the master, then compare consecutive signed residuals.
 (defun residual ((decoded i64) (expected i64)) i64 (- decoded expected))
 

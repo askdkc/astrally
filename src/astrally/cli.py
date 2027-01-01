@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -358,7 +359,7 @@ def cmd_verify_rig(args: argparse.Namespace) -> int:
 
 def cmd_check_env(args: argparse.Namespace) -> int:
     """Check the build environment for readiness."""
-    from astrally import sculta
+    from astrally import lispect, sculta
     from astrally.core.pipeline import BuildPipeline
 
     opts = _a11y_from_args(args)
@@ -370,6 +371,12 @@ def cmd_check_env(args: argparse.Namespace) -> int:
         env["sculta"] = None
         env["sculta_error"] = str(exc)
     env["rife_metal"] = shutil.which("rife-metal")
+    try:
+        env["lispect"] = lispect.compiler()
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
+        env["lispect"] = None
+        env["lispect_error"] = str(exc)
+    env["z3"] = shutil.which("z3")
 
     blender_ok = env.get("blender_available", False)
     ready = blender_ok
@@ -606,7 +613,7 @@ def main() -> int:
     verify.add_argument("--review", type=Path, help="Also check a saved review-events report.json")
     verify.add_argument("--out", type=Path, help="New directory for evidence and Lispect source")
     verify.add_argument("--lispect", nargs="?", const="lispect", metavar="EXE",
-                        help="Require a Lispect proof using EXE or lispect on PATH")
+                        help="Require a Lispect proof using the bundled compiler or EXE")
     verify.set_defaults(func=cmd_verify)
 
     # verify-rig

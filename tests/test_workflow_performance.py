@@ -32,6 +32,7 @@ def test_batch_coverage_and_partial_failure(monkeypatch):
             argv, 0, stdout=json.dumps(dict(ok=True, theorems=count, obligations=obligations))
         )
 
+    monkeypatch.setattr(cel_law.lispect, "compiler", lambda **kw: "/usr/bin/lispect")
     monkeypatch.setattr(cel_law.subprocess, "run", run)
     with pytest.raises(ValueError, match="Incomplete"):
         cel_law.verify_program(source, 7)
@@ -46,7 +47,8 @@ def test_duplicate_names_across_batches_fail():
 
 
 def test_repeated_transition_reuses_only_the_identical_proof(tmp_path, monkeypatch):
-    if not all(shutil.which(name, path=cel_law.tool_path()) for name in ("lispect", "z3")):
+    path = cel_law.tool_path()
+    if not shutil.which("z3", path=path) or not cel_law.lispect.compiler(trusted_path=path):
         pytest.skip("Requires Lispect and Z3")
     args = ("advance", 0, 1, 1, 0, 0, 1)
     policy = tmp_path / "workflow.lisp"

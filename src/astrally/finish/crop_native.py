@@ -1,7 +1,6 @@
 """Batch bridge for the Lispect crop kernels. No silent backend substitution."""
 
 import ctypes as ct
-import os
 import shutil
 import subprocess
 from functools import cache
@@ -10,7 +9,7 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
-from astrally.lispect import runtime_dir
+from astrally import lispect
 from astrally.movie.project import sha256
 
 KERNEL = Path(__file__).with_name("crop.lisp")
@@ -20,7 +19,7 @@ ONE = 1 << 20
 
 @cache
 def library():
-    exe = shutil.which(os.environ.get("LISPECT") or "lispect")
+    exe = lispect.compiler()
     if not exe:
         raise RuntimeError("Install Lispect with shared support and Z3, or set LISPECT")
     exe = str(Path(exe).resolve())
@@ -28,9 +27,7 @@ def library():
     if not cc:
         raise RuntimeError("A C compiler is needed to link the Lispect crop kernel")
     with TemporaryDirectory(prefix="astrally-crop-") as work:
-        env = os.environ.copy()
-        if runtime := runtime_dir(exe):
-            env["LISPECT_RUNTIME_DIR"] = str(runtime)
+        env = lispect.compiler_env(exe)
         include = []
         if env.get("LISPECT_RUNTIME_DIR"):
             include = ["-I", str(Path(env["LISPECT_RUNTIME_DIR"]).resolve())]

@@ -113,7 +113,7 @@ astrally validate examples/minimal.yaml
 ```
 
 The last command should print `Spec is valid`. Pip installs NumPy, Pillow,
-PyYAML, Click, Pydantic and Rich from [pyproject.toml](../pyproject.toml).
+PyYAML, Pydantic and cryptography from [pyproject.toml](../pyproject.toml).
 Use `source .venv/bin/activate` again in each new terminal. The commands
 below assume that environment is active and you are in the checkout root.
 

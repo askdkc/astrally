@@ -2,7 +2,8 @@
 
 監督のカット指示から、Kling 4.5 Preview 向けのプロンプト案をローカルで作る。
 既存の `astrally.director-brief/1` に `video_prompt` を指定すると、分担票に `video_prompt` の結果が加わる。
-Lispect と Z3 が必要。CLI と MCP は同じコンパイラを使う。
+CLI と MCP は同じ Lispect の演出ルールを使う。Apple silicon では事前に証明済みの
+同梱実行ファイルを使い、ほかの環境では Lispect と Z3 でコンパイルする。
 
 ```sh
 astrally --json docs japanimation --director-brief BRIEF.json

@@ -1,4 +1,5 @@
 include pyproject.toml
+recursive-include src/astrally/_lispect LICENSE *.md *.lisp *.h *.gz *.json
 include src/astrally/motion/natupy/LICENSE src/astrally/motion/natupy/data/*.json.gz
 recursive-include src/astrally *.py *.pyi
 recursive-include src/astrally/direct *.html *.mm *.metal *.cpp *.c *.lisp

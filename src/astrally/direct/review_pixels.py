@@ -25,6 +25,7 @@ def library():
         plane = np.ctypeslib.ndpointer(np.uint8, ndim=2, flags=writable)
         blocks = np.ctypeslib.ndpointer(np.uint32, ndim=3, flags=writable)
         mask = np.ctypeslib.ndpointer(np.bool_, ndim=2, flags=flags)
+        written_mask = np.ctypeslib.ndpointer(np.bool_, ndim=2, flags=writable)
         indices = np.ctypeslib.ndpointer(np.int64, ndim=1, flags=flags)
         distances = np.ctypeslib.ndpointer(np.int64, ndim=1, flags=writable)
         images = [ct.c_int, ct.c_int, ct.c_char_p, ct.c_char_p]
@@ -32,6 +33,7 @@ def library():
         lib.review_lines.argtypes = [*images, plane, plane, plane]
         lib.review_moments.argtypes = [*images, blocks]
         lib.review_distances.argtypes = [ct.c_int, ct.c_int, mask, ct.c_int, indices, distances]
+        lib.review_edge_hits.argtypes = [ct.c_int, ct.c_int, mask, mask, ct.c_int, written_mask]
         lib.review_rgb16.argtypes = [
             ct.c_size_t,
             ct.c_char_p,
@@ -59,6 +61,26 @@ def difference(a, b):
     result = Image.fromarray(mask)
     result.info = a.info.copy()  # Preserve ImageChops metadata in difference.png.
     return result, count
+
+
+def rgba_stats(a, b):
+    """Count exact RGBA differences and return the half-open changed bounds."""
+    if a.mode != "RGBA" or b.mode != "RGBA" or a.size != b.size:
+        raise ValueError("Expected registered RGBA images")
+    if not 0 < a.width * a.height <= 25_000_000:
+        raise ValueError("Invalid RGBA comparison size")
+    result = difference(a, b)
+    if result is not None:
+        mask, count = result
+        bounds = mask.getbbox()
+        return count, list(bounds) if bounds else None, "lispect-cpu"
+    mask = (np.asarray(a) != np.asarray(b)).any(axis=2)
+    count = int(np.count_nonzero(mask))
+    if not count:
+        return 0, None, "numpy"
+    xs = np.flatnonzero(mask.any(axis=0))
+    ys = np.flatnonzero(mask.any(axis=1))
+    return count, [int(xs[0]), int(ys[0]), int(xs[-1]) + 1, int(ys[-1]) + 1], "numpy"
 
 
 class DeliveryQuality:
@@ -165,4 +187,26 @@ def distances(target, indices):
     out = np.empty(len(points), np.int64)
     if lib.review_distances(w, h, mask, len(points), points, out):
         return None
+    return out
+
+
+def edge_hits(source, target, radius_squared):
+    """Mark source samples within the squared pixel radius of a target sample."""
+    if (
+        source.ndim != 2
+        or source.shape != target.shape
+        or source.dtype != np.bool_
+        or target.dtype != np.bool_
+        or source.size < MIN_PIXELS
+        or max(source.shape) > 32767
+        or not 0 <= radius_squared <= 256
+        or (lib := library()) is None
+    ):
+        return None
+    h, w = source.shape
+    out = np.empty((h, w), dtype=bool)
+    if lib.review_edge_hits(
+        w, h, np.ascontiguousarray(source), np.ascontiguousarray(target), radius_squared, out
+    ):
+        raise RuntimeError("Lispect contour search failed")
     return out

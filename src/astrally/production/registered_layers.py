@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-import numpy as np
 from PIL import Image, ImageChops
 
-from . import line_detail, opencv_accel, overlay
+from astrally.direct import review_pixels
+
+from . import line_detail, overlay
 
 SCALE = 1_000_000
 MAX_LAYERS = 64
@@ -92,7 +93,7 @@ def measure(ideal, candidate):
         raise ValueError("Registration requires equal pixel dimensions")
     a, b = (im if im.mode == "RGBA" else im.convert("RGBA") for im in (ideal, candidate))
     pixels = a.width * a.height
-    changed, box, backend = opencv_accel.rgba_diff(np.asarray(a), np.asarray(b))
+    changed, box, backend = review_pixels.rgba_stats(a, b)
     lines = _line_check(a, b, box)
     antialias = _antialias_deltas(a, b, box)
     antialias_ppm = (255 - max(antialias.values())) * SCALE // 255
