@@ -33,6 +33,85 @@ MiniMax-H3には `modular_model_index.json`、ほかのモデルには `model_in
 WanとHunyuanVideoの枚数は4の倍数に1を加えた値。MiniMax-H3は17の倍数に5を加えた値で
 5〜15秒の範囲。縦横はMiniMax-H3で32の倍数、ほかは16の倍数。バッチは1。
 
+## MiniMax H3 の事前検査
+
+ショットを JSON で渡すと、Lispect が推論前に入力の矛盾を判定し、
+症状ごとに確認箇所を返す。Lispect と Z3 が必要。モデルの重みは検査時に読み込まない。
+[Galuoro の制作ガイド](https://github.com/Galuoro/AI-Filmmaking-Notes/blob/main/MiniMax-H3-Filmmaking-Guide.md)
+の経験則をもとにしている。同じ作品や機材でも効果はショットと条件によって変わる。
+
+```json
+{
+  "version": "astrally.h3-shot/1",
+  "backend": "liteca",
+  "seed": 123,
+  "prompt": "A small bird on a shaded riverbank. Fixed camera.",
+  "motion": [
+    {"subject": "The bird", "mode": "still", "action": "facing the river"}
+  ]
+}
+```
+
+```sh
+astrally --json liteca preflight shot.json > shot.preflight.json
+astrally --json liteca generate --model minimax_h3 --shot shot.json -o previews/shot-01.mp4
+astrally --json liteca preflight retry.json --baseline shot.preflight.json
+```
+
+`generate --shot` は推論の直前にも検査し、レシピのシードと組み立てたプロンプトを使う。
+複数ショットは `{"shots":[...]}` でまとめて検査できる。1回の Lispect 起動で判定し、
+同じローカル参照の読み取りとハッシュ計算を再利用する。CLI の終了コードは
+準備済みが 0、検査で停止が 1、入力・ツールのエラーが 2。
+
+- `motion` では `still`、`rigid`、`direction`、`arrival`、`action` を指定できる。
+  `direction` は `heading` と `pace` を要求し、`destination` は `arrival` で指定する。
+  全員が静止する指定では、分類済みの `motion_negatives` を外す。
+  自由記述の `prompt` や `negative_prompt` は制作者が確認する。複数の被写体が
+  異なる動きをする場合は、それぞれの状態を文章に残して共通の禁止語を確認する。
+- `backend: "comfyui"` では `references` を実際の接続順で登録する。各項目に
+  レシピを基準とする `path` と `role` を置く。役割は `first-frame`、`face`、
+  `costume`、`environment`、`prop`、`last-frame`、`motion`。
+  顔・衣装・動作には対象を識別する `subject` を入れる。固定が必要な特徴は
+  `features` に記す。レポートは画像と動画に別々の1始まりの番号を割り当てる。
+  実際のノードの順序とラベル構文は ComfyUI 側で合わせる。
+- 各参照は端と隠れやすい箇所まで目視し、確認したファイルの SHA-256 を
+  `reviewed_sha256` に記録する。意図しない物が写っていれば `contaminated: true`。
+  未確認、ハッシュの不一致、混入の報告は停止になる。レポートで対象ファイルを確認し、
+  元画像のコピーを修正してから確認し直す。
+- `--baseline` は準備済みの単一ショットのレポートと比較する。プロンプト、
+  ハッシュ付き参照、生成設定のうち複数を変えた試行は停止する。
+  `runtime-anomaly` で再起動を試す場合は、同じ入力を使う。ComfyUI のモデル、
+  グラフの版、LoRA、実行設定は `settings` に記録して比較対象に加えられる。
+- 動作参照で `limited_vram: true` を指定すると、高さ480以下・最大8 fpsの試験案が出る。
+  指や接点、厳密な時刻を評価するショットは `critical_motion: true` で元の動作参照を使う。
+  次のコマンドでプロキシを書き出し、復号して表示アスペクト比と尺を確認する。動作の要所が
+  残っているかは元映像と並べて確認する。
+
+```sh
+astrally --json liteca motion-proxy references/motion.mp4 -o references/motion-proxy.mp4
+```
+
+`observations` に既知の症状を入れると、該当する確認手順だけが返る。
+
+| 症状 | 指定値 |
+| --- | --- |
+| 顔・衣装の変化、鏡像化 | `identity-drift`, `mirrored-detail` |
+| 時間内の動作が多すぎる、急加速、複数動作の一部が失敗 | `temporal-overload`, `unexpected-speed`, `simultaneous-dynamics` |
+| 背景の改変、不要な物、過去の指示が残る | `background-redesign`, `unexpected-object`, `stale-prompt` |
+| 光が逆、形や位置が不安定、経路や水の向きを誤る | `wrong-light`, `unstable-visual-fact`, `conflicting-scene-cues` |
+| カメラが指示から外れる、垂直ショットで上下が反転 | `camera-drift`, `vertical-framing` |
+| 人物が浮いて見える、遠景の小物が拡大する | `artificial-character`, `tiny-subject` |
+| 複雑な身ぶりを再現できない、モデル切り替え後に異常 | `subtle-motion`, `runtime-anomaly` |
+
+`audio_only: true` は外部の映像・音声生成に向けて、音が出る動作を順に
+演出し、映像を消して音だけを試聴する手順を返す。LiteCa の H3 ワーカーは
+テキストから無音の映像を復号する。参照入力、音声抽出向けの生成、外部の設定は
+ComfyUI で行う。レポートの `ready` は入力の準備状態を表し、出来映えは生成後に確認する。
+
+Apple silicon 上で、参照ファイルなしの1,024ショットを個別に検査すると112.58秒、
+一括検査では0.110秒（5回の中央値）だった。全ショットのレポートが一致した。
+計測範囲は JSON の読み込みから Lispect の判定結果の組み立てまで。
+
 ## キャッシュと計測
 
 [公式LiteCa](https://github.com/samynhn/LiteCa/tree/b123ec141e023b89f1a28c8f408c64fd35113e9e)
@@ -58,6 +137,9 @@ WanとMiniMax-H3は9以上、HunyuanVideoとQwenは6以上、FLUXは4以上が�
 このチェックアウトのMCPサーバーで `astrally_liteca_status()` と
 `astrally_guide(name="liteca")` を利用できる。`astrally_liteca` の出力先は
 プロジェクト相対パスで指定する。通常推論には `"cache": false` を指定する。
+`astrally_liteca_h3_preflight(source, baseline)` と
+`astrally_liteca_h3_motion_proxy(source, out)` もプロジェクト相対パスを使う。
+H3 レシピで生成する場合は `prompt` の代わりに `shot` を渡す。
 
 ```json
 {"model":"wan","prompt":"Rain ripples on a pond","negative_prompt":"neon, oversaturated colors","out":"previews/rain-02.mp4","width":640,"height":384,"frames":17,"steps":30,"device":"mps"}

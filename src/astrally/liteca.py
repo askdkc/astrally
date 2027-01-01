@@ -100,20 +100,39 @@ def generate(
     out: Path,
     *,
     model: str,
-    prompt: str,
+    prompt: str | None = None,
     negative_prompt: str | None = None,
     device: str = "auto",
     steps: int = 50,
-    seed: int = 123,
+    seed: int | None = None,
     width: int | None = None,
     height: int | None = None,
     frames: int | None = None,
     rank: int | None = None,
     cache: bool = True,
+    shot: Path | None = None,
 ) -> dict:
     if model not in MODELS or device not in DEVICES:
         raise ValueError("Unsupported LiteCa model or device")
-    if not prompt.strip() or len(prompt) > 2000:
+    preflight_report = None
+    if shot is not None:
+        from astrally.production.h3_preflight import preflight
+
+        if model != "minimax_h3" or prompt is not None or negative_prompt is not None:
+            raise ValueError("Use an H3 shot recipe with MiniMax-H3 and omit raw prompts")
+        preflight_report = preflight(shot, force_backend="liteca")
+        if preflight_report["status"] != "ready":
+            problems = [
+                item["action"] for item in preflight_report["findings"] if item["level"] == "block"
+            ]
+            raise ValueError("MiniMax H3 preflight blocked: " + " ".join(problems))
+        if seed is not None and seed != preflight_report["seed"]:
+            raise ValueError("The requested seed differs from the H3 shot seed")
+        seed = preflight_report["seed"]
+        prompt = preflight_report["prompt"]
+    elif seed is None:
+        seed = 123
+    if not prompt or not prompt.strip() or len(prompt) > 2000:
         raise ValueError("Supply a prompt of 1–2000 characters")
     if negative_prompt is not None and (
         model not in ("wan", "qwen_image") or len(negative_prompt) > 2000
@@ -164,13 +183,24 @@ def generate(
         preview = Path(folder).resolve() / ("preview" + suffix)
         report = _run(dict(**job, weights=str(index.parent.resolve()), out=str(preview)))
         os.link(preview, out)
-    return {**job, **report, "out": str(out), "visual_review": "pending"}
+    result = {**job, **report, "out": str(out), "visual_review": "pending"}
+    if preflight_report is not None:
+        result["preflight"] = preflight_report
+    return result
 
 
 def command(args: argparse.Namespace) -> int:
     try:
         if args.action == "status":
             report = status()
+        elif args.action == "preflight":
+            from astrally.production.h3_preflight import preflight
+
+            report = preflight(args.source, baseline=args.baseline)
+        elif args.action == "motion-proxy":
+            from astrally.production.h3_preflight import motion_proxy
+
+            report = motion_proxy(args.source, args.out)
         else:
             report = generate(
                 args.out,
@@ -185,13 +215,14 @@ def command(args: argparse.Namespace) -> int:
                 seed=args.seed,
                 rank=args.rank,
                 cache=args.cache,
+                shot=args.shot,
             )
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
         print(json.dumps({"error": str(exc)}) if args.json else str(exc), file=sys.stderr)
         return 2
     if args.json or not args.quiet:
         print(json.dumps(report, indent=None if args.json else 2, ensure_ascii=False))
-    return 0
+    return 1 if args.action == "preflight" and report["status"] == "blocked" else 0
 
 
 def register(commands: argparse._SubParsersAction) -> None:
@@ -199,9 +230,17 @@ def register(commands: argparse._SubParsersAction) -> None:
     parser.set_defaults(func=command)
     actions = parser.add_subparsers(dest="action", required=True)
     actions.add_parser("status", help="Check the isolated runtime, devices and model weights")
+    check = actions.add_parser("preflight", help="Check MiniMax H3 shot recipes with Lispect")
+    check.add_argument("source", type=Path)
+    check.add_argument("--baseline", type=Path, help="Compare with a previous single-shot report")
+    proxy = actions.add_parser("motion-proxy", help="Prepare a low-detail H3 motion reference")
+    proxy.add_argument("source", type=Path)
+    proxy.add_argument("-o", "--out", required=True, type=Path)
     run = actions.add_parser("generate", help="Generate a new silent MP4 or PNG offline")
     run.add_argument("--model", choices=MODELS, required=True)
-    run.add_argument("--prompt", required=True)
+    brief = run.add_mutually_exclusive_group(required=True)
+    brief.add_argument("--prompt")
+    brief.add_argument("--shot", type=Path, help="Preflight and use a MiniMax H3 shot JSON recipe")
     run.add_argument("--negative-prompt", help="Features to avoid (Wan and Qwen-Image)")
     run.add_argument("-o", "--out", required=True, type=Path)
     run.add_argument("--device", choices=DEVICES, default="auto")
@@ -209,6 +248,6 @@ def register(commands: argparse._SubParsersAction) -> None:
     run.add_argument("--height", type=int)
     run.add_argument("--frames", type=int)
     run.add_argument("--steps", type=int, default=50)
-    run.add_argument("--seed", type=int, default=123)
+    run.add_argument("--seed", type=int, help="Seed (default 123 or the H3 shot seed)")
     run.add_argument("--rank", type=int, choices=range(4), help="Override the LiteCa preset")
     run.add_argument("--no-cache", dest="cache", action="store_false", help="Full-step baseline")

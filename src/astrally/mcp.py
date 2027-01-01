@@ -1187,14 +1187,31 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
 
         return compact(await asyncio.to_thread(status))
 
+    @server.tool(annotations=readonly, structured_output=False)
+    async def astrally_liteca_h3_preflight(source: str, baseline: str | None = None) -> str:
+        """Check project H3 shot recipes and a prior report with Lispect before inference."""
+        from astrally.production.h3_preflight import preflight
+
+        return compact(await asyncio.to_thread(
+            preflight, local(root, source), baseline=local(root, baseline) if baseline else None,
+        ))
+
+    @server.tool(annotations=evidence, structured_output=False)
+    async def astrally_liteca_h3_motion_proxy(source: str, out: str) -> str:
+        """Prepare and verify a silent low-detail motion reference for external H3 workflows."""
+        from astrally.production.h3_preflight import motion_proxy
+
+        report = await asyncio.to_thread(motion_proxy, local(root, source), project_path(root, out))
+        return compact({**report, "out": out})
+
     @server.tool(annotations=evidence, structured_output=False)
     async def astrally_liteca(
         model: Literal["wan", "hunyuan_video", "minimax_h3", "flux", "qwen_image"],
-        prompt: str, out: str, device: Literal["auto", "mps", "cuda", "cpu"] = "auto",
-        steps: int = 50, seed: int = 123, width: int | None = None,
+        out: str, prompt: str | None = None, device: Literal["auto", "mps", "cuda", "cpu"] = "auto",
+        steps: int = 50, seed: int | None = None, width: int | None = None,
         height: int | None = None, frames: int | None = None,
         rank: int | None = None, cache: bool = True,
-        negative_prompt: str | None = None,
+        negative_prompt: str | None = None, shot: str | None = None,
     ) -> str:
         """Generate an offline silent MP4 or PNG preview. See astrally_guide(name="liteca")."""
         from astrally.liteca import generate
@@ -1203,6 +1220,7 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
             generate, project_path(root, out), model=model, prompt=prompt, device=device,
             steps=steps, seed=seed, width=width, height=height, frames=frames,
             rank=rank, cache=cache, negative_prompt=negative_prompt,
+            shot=local(root, shot) if shot else None,
         )
         return compact({**report, "out": out})
 
