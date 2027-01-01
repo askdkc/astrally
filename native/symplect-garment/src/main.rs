@@ -49,6 +49,7 @@ impl Input<'_> {
         let edges = contact::edges_of(&faces);
         let mut pins = Vec::new();
         let mut f = Fabric::COTTON;
+        let mut thickness_m = 0.0_f64;
         if !body {
             let k: usize = self.num()?;
             for _ in 0..k {
@@ -67,7 +68,10 @@ impl Input<'_> {
                 damping: self.num()?,
                 friction: self.num()?,
                 drag: self.num()?,
-                thickness: self.num()?,
+                thickness: {
+                    thickness_m = self.num()?;
+                    thickness_m as f32
+                },
             };
             if !f.thickness.is_finite() || f.thickness <= 0. {
                 return Err("invalid cloth thickness");
@@ -78,6 +82,7 @@ impl Input<'_> {
             faces,
             edges,
             pins,
+            thickness_m,
             f,
         })
     }
@@ -88,6 +93,7 @@ struct Mesh {
     faces: Vec<[u32; 3]>,
     edges: Vec<[u32; 2]>,
     pins: Vec<usize>,
+    thickness_m: f64,
     f: Fabric,
 }
 
@@ -108,6 +114,22 @@ fn run(input: &mut Input) -> Result<()> {
     let cols: usize = input.num()?;
     let pin_limit: f64 = input.num()?;
     let strain_limit: f64 = input.num()?;
+    let clearance: f64 = input.num()?;
+    let body_clearance: f64 = input.num()?;
+    let config = LayeredClothConfig {
+        gravity: Vec3::NEG_Z * 9.81,
+        substeps,
+        iterations,
+        clearance: clearance as f32,
+        body_clearance: body_clearance as f32,
+        ..Default::default()
+    };
+    if [config.clearance, config.body_clearance]
+        .iter()
+        .any(|&x| !x.is_finite() || x < 0.)
+    {
+        return Err("invalid contact clearance");
+    }
     if !(1..=64).contains(&layers) || body > 1 || steps == 0 || substeps == 0 {
         return Err("invalid header");
     }
@@ -136,7 +158,6 @@ fn run(input: &mut Input) -> Result<()> {
     } else {
         None
     };
-    let gravity = Vec3::NEG_Z * 9.81;
     let cpu = CpuRayonBackend::new();
     let mut solver = if audit == 1 {
         Solver::Audit
@@ -164,16 +185,12 @@ fn run(input: &mut Input) -> Result<()> {
         }
         Solver::Grid(c)
     } else {
-        let config = LayeredClothConfig {
-            gravity,
-            substeps,
-            iterations,
-            ..Default::default()
-        };
+        // new() solves contact at rest before frame zero, with no gravity
+        // step or time advance. Infeasible placements fail before output.
         Solver::World(LayeredClothWorld::new(config, cloth, collider)?)
     };
     let init_us = init.elapsed().as_micros();
-    let mut inspector = inspect::Inspector::new(&meshes, layers);
+    let mut inspector = inspect::Inspector::new(&meshes, layers, clearance, body_clearance);
     let mut prev: Option<Vec<Vec<Vec3>>> = None;
     let mut failed = false;
     for frame in 0..steps {
@@ -193,6 +210,15 @@ fn run(input: &mut Input) -> Result<()> {
         } else {
             None
         };
+        if frame == 0
+            && audit == 0
+            && (pins
+                .iter()
+                .any(|p| p.position != initial[p.layer][p.vertex])
+                || target.as_ref().is_some_and(|v| v != &initial[layers]))
+        {
+            return Err("first pin or body target differs from the fixed initial placement");
+        }
         let start = Instant::now();
         let mut pairs = 0;
         let mut searches = 0;
@@ -217,7 +243,7 @@ fn run(input: &mut Input) -> Result<()> {
                             ClothStep {
                                 dt: dt / substeps as f32,
                                 substeps: 1,
-                                gravity,
+                                gravity: config.gravity,
                                 ..Default::default()
                             },
                             |_| Vec3::ZERO,
@@ -266,6 +292,8 @@ fn run(input: &mut Input) -> Result<()> {
             strain,
             thickness,
             thickness_swept,
+            below_target,
+            below_target_swept,
             minimum,
             gap,
         } = inspector.inspect(&pos, frame != 0)?;
@@ -282,7 +310,7 @@ fn run(input: &mut Input) -> Result<()> {
             .map(|p| p.iter().map(|v| v.to_array()).collect::<Vec<_>>())
             .collect();
         println!(
-            r#"{{"index":{frame},"hits":{hits:?},"swept":{swept:?},"thickness":{thickness:?},"thickness_swept":{thickness_swept:?},"minimum_m":[{minimum_m}],"gap_m":[{gap_m}],"pin":{pin},"strain":{strain},"pairs":{pairs},"searches":{searches},"solve_us":{solve_us},"inspect_us":{inspect_us},"xyz":{xyz:?}}}"#
+            r#"{{"index":{frame},"hits":{hits:?},"swept":{swept:?},"thickness":{thickness:?},"thickness_swept":{thickness_swept:?},"below_target":{below_target:?},"below_target_swept":{below_target_swept:?},"minimum_m":[{minimum_m}],"gap_m":[{gap_m}],"pin":{pin},"strain":{strain},"pairs":{pairs},"searches":{searches},"solve_us":{solve_us},"inspect_us":{inspect_us},"xyz":{xyz:?}}}"#
         );
         if hits != [0; 3]
             || swept != [0; 3]

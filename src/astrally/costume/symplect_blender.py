@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import runpy
 import struct
 import sys
 from pathlib import Path
@@ -105,14 +106,27 @@ def capture(config):
     return shot
 
 
+def playback_engine():
+    # Locate the companion of this adapter, never an executable named by a cache.
+    script = Path(__file__).resolve()
+    if script.parents[2].name == "src":
+        root = script.parents[3]
+    else:
+        root = script.parents[5] / "share/astrally"
+    return root / "native/symplect-garment/target/release/symplect-garment"
+
+
 def apply(args):
     scene = bpy.context.scene
     source = json.loads(args.shot.read_bytes())
     summary, rows = json.loads((args.cache / "cache.json").read_bytes())
     report = json.loads((args.cache / "report.json").read_bytes())
+    engine = playback_engine()
     if (
         sha(args.shot) != summary["input_sha256"]
         or sha(Path(bpy.data.filepath)) != source["source_sha256"]
+        or sha(engine) != summary["engine_sha256"]
+        or report.get("playback_contact") != summary["contact"]
         or not summary["technical_pass"]
         or summary["solver"] == "audit"
         or summary.get("contact", {}).get("intervals") != len(rows) - 1
@@ -170,13 +184,16 @@ def apply(args):
     bpy.ops.wm.open_mainfile(filepath=str(path), load_ui=False, use_scripts=False)
     scene = bpy.context.scene
     worst = 0.0
+    playback = []
     for i, row in enumerate(rows):
+        playback.append([])
         scene.frame_set(source["first"] + i // rate, subframe=(i % rate) / rate)
         for k, m in enumerate(meshes):
             obj = scene.objects[m["name"]]
             if i == 0 and binding(obj) != m["binding_sha256"]:
                 raise ValueError("binding changed on reload")
             xyz, _ = evaluated(obj, scale)
+            playback[-1].append(xyz)
             expected = row["xyz"][k] if k < len(layers) else m["samples"][i]
             worst = max(
                 worst,
@@ -184,6 +201,16 @@ def apply(args):
             )
     if worst > 1e-6:
         raise ValueError(f"cache playback differs by {worst} m")
+    # Even a sub-micron cache difference can put a contact below its floor.
+    protocol = runpy.run_path(str(Path(__file__).with_name("garment_protocol.py")))
+    contact = protocol["replay"](
+        engine,
+        summary["settings"],
+        layers,
+        source.get("body"),
+        playback,
+        expected=rows if worst == 0 else None,
+    )
     with (args.out / "reopened.json").open("xb") as f:
         f.write(
             encoded(
@@ -192,6 +219,7 @@ def apply(args):
                     cache_sha256=report["cache_sha256"],
                     frames=len(rows),
                     max_error_m=worst,
+                    playback_contact=contact,
                     art_review="pending",
                 )
             )

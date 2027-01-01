@@ -222,6 +222,7 @@ def test_mio_pre_fix_contact():
     assert rows[0]["gap_m"][1] < 0 and not rows[0]["sample_ok"]
     assert rows[1]["minimum_m"][1] == pytest.approx(0.0007, abs=1e-9)
     assert rows[1]["frame"] == 1.25 and rows[1]["sample_ok"]
+    assert rows[1]["sample_contact"] == "pass"
     assert not rows[1]["interval_ok"]  # starts in penetration
     assert rows[4]["sample_ok"] and rows[5]["sample_ok"]
     assert rows[5]["frame"] == 2.25 and not rows[5]["interval_ok"]
@@ -257,8 +258,11 @@ def test_vertex_inside_face(height, valid):
     assert not any(rows[0]["hits"])
 
 
-@pytest.mark.parametrize("height,valid", [(0.0004, False), (0.0006, True)])
-def test_edge_interior_ccd_without_crossing(height, valid):
+@pytest.mark.parametrize(
+    "height,status", [(0.0003, "penetration"), (0.0006, "below_target"), (0.0008, "pass")]
+)
+def test_edge_interior_ccd_without_crossing(height, status, tmp_path):
+    valid = status != "penetration"
     # At y=0 the moving edge has z=height+q**2. Only its interior
     # approaches the fixed edge, off the midpoint, near t=0.317.
     a = [[-1, 0, 0], [1, 0, 0], [0, 0, -1]]
@@ -268,27 +272,59 @@ def test_edge_interior_ccd_without_crossing(height, valid):
 
     d = triangles(a, [edge(-0.317), edge(0.683)])
     d["max_strain"] = 1
-    _, report, rows, _ = garment.measure(garment.encode(d), True)
-    assert all(r["sample_ok"] for r in rows)
+    out = tmp_path / "edge"
+    report = garment.run(save(tmp_path, d), out, audit=True)
+    rows = json.loads((out / "cache.json").read_bytes())[1]
+    assert all(r["sample_contact"] == "pass" and r["sample_ok"] for r in rows)
+    assert all(r["minimum_m"][1] > 0.0007 for r in rows)
+    assert rows[1]["interval_contact"] == report["contact"]["status"] == status
+    assert rows[1]["below_target_swept"][1] == int(status != "pass")
+    if valid:
+        assert report["playback_contact"] == report["contact"]
     assert not any(rows[1]["swept"])
     assert rows[1]["thickness_swept"][1] == int(not valid)
     assert report["technical_pass"] == valid
     _, _, rows, _ = garment.measure(garment.encode(triangles(a, [edge(0)])), True)
     assert rows[0]["minimum_m"][1] == pytest.approx(height)
+    assert rows[0]["sample_contact"] == status
     assert rows[0]["thickness"][1] == int(not valid)
 
 
-def test_off_center_vertex_face_ccd():
+@pytest.mark.parametrize(
+    "height,status", [(0.0003, "penetration"), (0.0006, "below_target"), (0.0008, "pass")]
+)
+def test_off_center_vertex_face_ccd(height, status):
     # A fast point passes over a very small triangle, staying above its plane.
     a = [[-0.001, -0.001, 0], [0.001, -0.001, 0], [0, 0.001, 0]]
 
     def tip(x):
-        return [[x, 0, 0.0004], [x, 1, 1], [x, -1, 1]]
+        return [[x, 0, height], [x, 1, 1], [x, -1, 1]]
 
     d = triangles(a, [tip(-2.713), tip(7.287)])
     _, report, rows, _ = garment.measure(garment.encode(d), True)
-    assert all(r["sample_ok"] for r in rows) and not report["technical_pass"]
-    assert not any(rows[1]["swept"]) and rows[1]["thickness_swept"][1] > 0
+    assert all(r["sample_contact"] == "pass" and r["sample_ok"] for r in rows)
+    assert rows[1]["interval_contact"] == report["contact"]["status"] == status
+    assert report["technical_pass"] == (status != "penetration")
+    assert not any(rows[1]["swept"])
+    assert (rows[1]["thickness_swept"][1] > 0) == (status == "penetration")
+    assert (rows[1]["below_target_swept"][1] > 0) == (status != "pass")
+
+
+def test_playback_rechecks_submicron_drift():
+    a = [[-1, -1, 0], [1, -1, 0], [0, 1, 0]]
+    b = [[0, 0, 0.0007], [0.01, 0, 1], [0, 0.01, 1]]
+    s, report, rows, _ = garment.measure(garment.encode(triangles(a, [b, b])), True)
+    assert report["contact"]["status"] == "pass"
+    playback = [r["xyz"] for r in rows]
+    playback[1][1][0][2] = 0.0005002
+    contact = garment.protocol.replay(
+        garment.ENGINE, report["settings"], *garment.mesh_data(s), playback
+    )
+    assert contact["status"] == "below_target"
+    # 0.4 microns is inside Blender's coordinate tolerance but crosses the floor.
+    playback[1][1][0][2] -= 0.0000004
+    with pytest.raises(ValueError, match="playback failed"):
+        garment.protocol.replay(garment.ENGINE, report["settings"], *garment.mesh_data(s), playback)
 
 
 def test_grid_restarts_with_self_contact():
@@ -322,6 +358,57 @@ def test_project_free_sheet_but_never_pins():
     b["samples"] = [panel("lining", y)["samples"][0] for y in [0.0007, 0.00049]]
     _, report, rows, _ = garment.measure(garment.encode(d), False)
     assert len(rows) == 1 and not report["technical_pass"]
+
+
+def test_first_sample_keeps_body_and_pins(tmp_path):
+    d = shot()
+    d["first"] = 0
+    a = d["layers"][0]
+    a["samples"] = a["samples"][:1]
+    d["body"] = body(0.00025)
+    d["body"]["samples"] = d["body"]["samples"][:1]
+    d["clearance_m"] = 0.0001
+    d["body_clearance_m"] = 0.0004
+    _, report, rows, _ = garment.measure(garment.encode(d), False)
+    assert report["technical_pass"] and len(rows) == 1
+    first = rows[0]
+    assert first["pin"] == 0 and first["xyz"][0][:2] == a["samples"][0][:2]
+    assert first["minimum_m"][0] >= 0.0005
+    assert first["minimum_m"][0] - first["gap_m"][0] == pytest.approx(0.0005)
+    assert first["xyz"][0] != a["samples"][0]
+    a["pins"] = list(range(4))
+    result = garment.run(save(tmp_path, d), tmp_path / "fixed")
+    assert not result["technical_pass"] and result["failed_frame"] == 0
+    assert result["checked"] == 0 and "thickness" in result["error"]
+
+
+def test_body_clearance_is_independent():
+    d = shot()
+    d["layers"][0]["pins"] = []
+    d["body"] = body(0.0006)
+    d["clearance_m"] = 0.00001
+    for margin, status in [(0.0002, "below_target"), (0.00005, "pass")]:
+        d["body_clearance_m"] = margin
+        _, report, rows, _ = garment.measure(garment.encode(d), True)
+        assert report["technical_pass"] and report["contact"]["status"] == status
+        assert rows[0]["gap_m"][0] == pytest.approx(0.0001)
+        assert rows[1]["interval_contact"] == status
+    del d["body"]
+    d["layers"].append(panel("lining", 0.0011))
+    d["layers"][1]["pins"] = []
+    d["body_clearance_m"] = 0.005
+    _, report, rows, _ = garment.measure(garment.encode(d), True)
+    assert report["contact"]["status"] == "pass"
+    assert rows[0]["gap_m"][1] == pytest.approx(0.0001)
+
+
+def test_first_pin_target_must_match_even_inside_tolerance():
+    d = shot()
+    a = d["layers"][0]
+    a["targets"] = [deepcopy(v[:2]) for v in a["samples"]]
+    a["targets"][0][0][0] += 0.000001
+    _, report, rows, _ = garment.measure(garment.encode(d), False)
+    assert not report["technical_pass"] and not rows and "initial placement" in report["error"]
 
 
 def test_body_and_self_offsets():
@@ -386,9 +473,12 @@ def test_blender_garment_roundtrip(tmp_path):
     assert contact["minimum_m"][1] >= 0.0005
     rows = json.loads((out / "cache.json").read_bytes())[1]
     assert rows[0]["minimum_m"][1] == pytest.approx(0.0007, abs=1e-8)
+    assert rows[0]["sample_contact"] == "pass"
     assert all(r["pin"] == 0 for r in rows)
     background([source], bridge, "apply", shot_file, out, work / "review")
     receipt = json.loads((work / "review/reopened.json").read_bytes())
     assert receipt["cache_sha256"] == report["cache_sha256"]
     assert receipt["max_error_m"] <= 1e-6
+    assert receipt["playback_contact"] == report["playback_contact"] == contact
+    assert contact["status"] == "below_target"
     assert original == garment.digest(source.read_bytes())

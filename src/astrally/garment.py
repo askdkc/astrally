@@ -12,6 +12,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, NonNegativeFloat, PositiveFloat, model_validator
 
+from astrally.costume import garment_protocol as protocol
 from astrally.production.host_policy import enforce
 from astrally.scripts.cel_law import verify_program
 from astrally.symplect3d import UPSTREAM
@@ -94,6 +95,8 @@ class Shot(Record):
     samples_per_frame: Literal[1, 2, 4, 8, 16] = 1
     substeps: int = Field(default=8, ge=1, le=128)
     iterations: int = Field(default=12, ge=1, le=400)
+    clearance_m: NonNegativeFloat = 0.0002
+    body_clearance_m: NonNegativeFloat = 0.0002
     max_pin_m: float = Field(default=0.0001, ge=0, le=1)
     max_strain: float = Field(default=0.10, ge=0, le=1)
     layers: list[Layer] = Field(min_length=1, max_length=64)
@@ -163,44 +166,26 @@ class Shot(Record):
         return 0
 
 
-def packet(s, audit, cols):
-    def numbers(values):
-        return " ".join(map(str, values))
-
-    def vectors(rows):
-        return " ".join(numbers(row) for row in rows)
-
-    yield numbers(
-        [
-            int(audit),
-            s.count,
-            s.fps * s.samples_per_frame,
-            s.substeps,
-            s.iterations,
-            len(s.layers),
-            int(bool(s.body)),
-            cols,
-            s.max_pin_m,
-            s.max_strain,
-        ]
+def settings(s):
+    return dict(
+        rate=s.fps * s.samples_per_frame,
+        substeps=s.substeps,
+        iterations=s.iterations,
+        max_pin_m=s.max_pin_m,
+        max_strain=s.max_strain,
+        clearance_m=s.clearance_m,
+        body_clearance_m=s.body_clearance_m,
+        fabrics=[list(layer.fabric.model_dump().values()) for layer in s.layers],
     )
-    for m in s.meshes:
-        yield numbers([len(m.samples[0]), len(m.triangles)])
-        yield vectors((m.rest if isinstance(m, Layer) else None) or m.samples[0])
-        yield vectors(m.triangles)
-        if isinstance(m, Layer):
-            yield numbers([len(m.pins), *m.pins])
-            yield numbers(m.fabric.model_dump().values())
-    for m in s.meshes:
-        yield vectors(m.samples[0])
-    for i in range(s.count):
-        for m in s.layers:
-            yield vectors(m.goals(i))
-        if s.body:
-            yield vectors(s.body.samples[i])
-        if audit:
-            for m in s.layers:
-                yield vectors(m.samples[i])
+
+
+def mesh_data(s):
+    # Shallow views keep large vertex buffers shared.
+    return [vars(layer) for layer in s.layers], vars(s.body) if s.body else None
+
+
+def packet(s, audit, cols):
+    return protocol.packet(settings(s), *mesh_data(s), audit, cols)
 
 
 def digest(data):
@@ -219,22 +204,6 @@ def read(path):
 
 def contact_counts(row):
     return row["hits"] + row["swept"] + row["thickness"] + row["thickness_swept"]
-
-
-def contact_summary(rows):
-    def minima(key):
-        return [
-            min((r[key][i] for r in rows if r[key][i] is not None), default=None) for i in range(3)
-        ]
-
-    return dict(
-        order=["body", "layers", "self"],
-        intervals=max(0, len(rows) - 1),
-        minimum_m=minima("minimum_m"),
-        gap_m=minima("gap_m"),
-        thickness=[sum(r["thickness"][i] for r in rows) for i in range(3)],
-        thickness_swept=[sum(r["thickness_swept"][i] for r in rows) for i in range(3)],
-    )
 
 
 def measure(raw, audit):
@@ -273,12 +242,14 @@ def _measure_native(raw, s, audit, cols):
             raise ValueError("unordered native frames")
         for key in timings:
             timings[key] += row.pop(key)
-        if "gap_m" not in row or "thickness_swept" not in row:
+        if "gap_m" not in row or "below_target_swept" not in row:
             raise ValueError("outdated garment engine, run astrally symplect3d build")
         row["frame"] = s.frame(i)
         row["mesh_sha256"] = digest(
             encode([s.frame(i), row["xyz"], s.body.samples[i] if s.body else None])
         )
+        row["sample_contact"] = protocol.contact_status(row)
+        row["interval_contact"] = protocol.contact_status(row, swept=True) if i else None
         row["sample_ok"] = (
             not any(row["hits"] + row["thickness"])
             and all(g is None or g >= 0 for g in row["gap_m"])
@@ -297,7 +268,8 @@ def _measure_native(raw, s, audit, cols):
         solver="audit" if audit else "Cloth" if cols else "LayeredClothWorld",
         expected=s.count,
         checked=len(rows),
-        contact=contact_summary(rows),
+        settings=settings(s),
+        contact=protocol.contact_summary(rows),
         last_good=rows[good_count - 1]["frame"] if good_count else None,
         technical_pass=ok,
         art_review="pending",
@@ -345,7 +317,17 @@ def verify(source, out, *, audit=False):
     proof = verify_program(proof_program(s, recorded, [summary, rows]), 1, subject="garment cache")
     if encode(recorded) != encode([summary, rows]):
         raise ValueError("garment replay mismatch")
-    result = dict(**summary, lispect=proof, cache_sha256=digest(encode(recorded)))
+    # Re-read the recorded positions as an audit. A deterministic second solve
+    # alone cannot detect disagreement between serialization and playback.
+    playback = [
+        r["xyz"] + ([s.body.samples[i]] if s.body else []) for i, r in enumerate(recorded[1])
+    ]
+    contact = protocol.replay(ENGINE, settings(s), *mesh_data(s), playback, expected=rows)
+    if contact != summary["contact"]:
+        raise ValueError("garment playback contact summary differs")
+    result = dict(
+        **summary, lispect=proof, cache_sha256=digest(encode(recorded)), playback_contact=contact
+    )
     report_path = out / "report.json"
     if report_path.exists() or report_path.is_symlink():
         report = json.loads(read(report_path))

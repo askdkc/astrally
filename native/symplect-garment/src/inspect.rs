@@ -1,6 +1,6 @@
 // Audit the actual f32 cache, independently of the solver's iteration paths.
 use crate::contact::{
-    breaches, gap, inside_hits, meet, mesh_hits, self_hits, thickness_floor, Bounds, Tree,
+    breaches, contact_distances, gap, inside_hits, meet, mesh_hits, self_hits, Bounds, Tree,
 };
 use crate::Mesh;
 use glam::{DVec3, Vec3};
@@ -67,8 +67,8 @@ impl<'a> Motion<'a> {
                     .flat_map(|&k| [self.old[k as usize], self.new[k as usize]]),
             );
             // The current best is an upper bound for the nearest distance.
-            // Keep at least the physical offset even after finding a violation.
-            tree.within(&bounds, test.minimum.max(test.floor), &mut hits);
+            // Keep the larger target radius even after finding a violation.
+            tree.within(&bounds, test.minimum.max(test.target), &mut hits);
             for &j in &hits {
                 let b: &[u32] = if edges {
                     if same && j as usize <= i {
@@ -95,6 +95,7 @@ impl<'a> Motion<'a> {
                 let distance = gap(end, split).distance;
                 test.minimum = test.minimum.min(distance);
                 test.penetrations += usize::from(distance < test.floor);
+                test.below_target += usize::from(distance < test.target);
                 if test.swept {
                     let start = corners(&self.old, &other.old);
                     let rhs = Bounds::of(
@@ -104,10 +105,19 @@ impl<'a> Motion<'a> {
                     if bounds.meets(&rhs) && meet(&start, &end, split) {
                         test.crossings += 1;
                     }
-                    if bounds.grown(test.floor).meets(&rhs)
-                        && (distance < test.floor || breaches(start, end, split, test.floor))
-                    {
-                        test.breaches += 1;
+                    // One partition serves both offsets. A physical breach
+                    // also misses the target. A target miss alone is advisory.
+                    if bounds.grown(test.target).meets(&rhs) {
+                        let penetrates = distance < test.floor
+                            || (bounds.grown(test.floor).meets(&rhs)
+                                && breaches(start, end, split, test.floor));
+                        test.breaches += usize::from(penetrates);
+                        test.below_target_swept += usize::from(
+                            penetrates
+                                || distance < test.target
+                                || (test.target > test.floor
+                                    && breaches(start, end, split, test.target)),
+                        );
                     }
                 }
             }
@@ -117,6 +127,9 @@ impl<'a> Motion<'a> {
 
 struct Test {
     floor: f64,
+    target: f64,
+    below_target: usize,
+    below_target_swept: usize,
     swept: bool,
     minimum: f64,
     penetrations: usize,
@@ -131,6 +144,8 @@ pub struct Report {
     pub swept: [usize; 3],
     pub thickness: [usize; 3],
     pub thickness_swept: [usize; 3],
+    pub below_target: [usize; 3],
+    pub below_target_swept: [usize; 3],
     pub minimum: [Option<f64>; 3],
     pub gap: [Option<f64>; 3],
     pub strain: f64,
@@ -139,13 +154,17 @@ pub struct Report {
 pub struct Inspector<'a> {
     paths: Vec<Motion<'a>>,
     layers: usize,
+    clearance: f64,
+    body_clearance: f64,
 }
 
 impl<'a> Inspector<'a> {
-    pub fn new(meshes: &'a [Mesh], layers: usize) -> Self {
+    pub fn new(meshes: &'a [Mesh], layers: usize, clearance: f64, body_clearance: f64) -> Self {
         Self {
             paths: meshes.iter().map(Motion::new).collect(),
             layers,
+            clearance,
+            body_clearance,
         }
     }
 
@@ -181,14 +200,22 @@ impl<'a> Inspector<'a> {
                 if body {
                     report.hits[0] += inside_hits(&a.new, &b.new, &b.mesh.faces, &b.faces);
                 }
-                let floor = thickness_floor(
-                    a.mesh.f.thickness,
-                    if body { 0. } else { b.mesh.f.thickness },
+                let (floor, target) = contact_distances(
+                    a.mesh.thickness_m,
+                    (!body).then_some(b.mesh.thickness_m),
+                    self.clearance,
+                    self.body_clearance,
                 );
+                // Round the authored target once to cache precision. Adding
+                // 0.5 and 0.2 mm after separate f32 conversions overstates it.
+                let target = floor.max(f64::from(target as f32));
                 // For disjoint triangles the minimum is attained by a VF or EE
                 // pair. An edge piercing a face interior instead gives zero.
                 let mut test = Test {
                     floor,
+                    target,
+                    below_target: 0,
+                    below_target_swept: 0,
                     swept,
                     minimum: if crossed > 0 { 0. } else { f64::INFINITY },
                     penetrations: 0,
@@ -203,6 +230,8 @@ impl<'a> Inspector<'a> {
                 report.swept[kind] += test.crossings;
                 report.thickness[kind] += test.penetrations;
                 report.thickness_swept[kind] += test.breaches;
+                report.below_target[kind] += test.below_target;
+                report.below_target_swept[kind] += test.below_target_swept;
                 if test.minimum.is_finite() {
                     for (slot, value) in [
                         (&mut report.minimum[kind], test.minimum),

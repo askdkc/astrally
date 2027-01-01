@@ -35,9 +35,24 @@ where
     runs.into_iter().flatten().collect()
 }
 
-/// Physical mid-surface separation in metres. A solid has zero cloth thickness.
-pub(super) fn thickness_floor(a: f32, b: f32) -> f64 {
-    0.5 * (f64::from(a) + f64::from(b))
+/// Physical offset and desired separation in metres. A body contributes no
+/// cloth thickness and has its own allowance. Only the allowance can compress.
+pub(super) fn contact_distances(
+    sheet: f64,
+    other: Option<f64>,
+    clearance: f64,
+    body_clearance: f64,
+) -> (f64, f64) {
+    // The hard offset always uses the actual Fabric (f32) values. Keep
+    // authored precision for the soft target until both offsets are added.
+    let fabric = |v: f64| f64::from(v as f32);
+    let floor = 0.5 * (fabric(sheet) + fabric(other.unwrap_or(0.0)));
+    let extra = if other.is_some() {
+        clearance
+    } else {
+        body_clearance
+    };
+    (floor, 0.5 * (sheet + other.unwrap_or(0.0)) + extra)
 }
 
 /// A vertex and a triangle, or two edges. Side A is the first one or two vertices.

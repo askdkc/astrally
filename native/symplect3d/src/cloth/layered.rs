@@ -95,8 +95,10 @@ pub struct LayeredClothConfig {
     pub air_density: f32,
     /// Velocity of the air in m/s, the same everywhere.
     pub air_velocity: Vec3,
-    /// Room in m that surfaces keep in addition to the thickness of the fabrics.
+    /// Additional room in m between sheets, including self contact.
     pub clearance: f32,
+    /// Additional room in m between a sheet and the solid body.
+    pub body_clearance: f32,
 }
 
 impl Default for LayeredClothConfig {
@@ -109,6 +111,7 @@ impl Default for LayeredClothConfig {
             air_density: 1.2,
             air_velocity: Vec3::ZERO,
             clearance: 0.2e-3,
+            body_clearance: 0.2e-3,
         }
     }
 }
@@ -118,7 +121,7 @@ impl LayeredClothConfig {
         if self.substeps == 0 || self.iterations == 0 || self.max_iterations < self.iterations {
             return Err("layered cloth needs substeps and iterations, and max_iterations no lower");
         }
-        let numbers = [self.air_density, self.clearance];
+        let numbers = [self.air_density, self.clearance, self.body_clearance];
         let finite = self.gravity.is_finite() && self.air_velocity.is_finite();
         if !(finite && numbers.iter().all(|v| v.is_finite() && *v >= 0.0)) {
             return Err("gravity and air must be finite, air density and clearance nonnegative");
@@ -668,14 +671,11 @@ impl LayeredClothWorld {
         let mut contacts = Vec::new();
         let sides = sheets.len() + usize::from(body.is_some());
         for (a, b) in (0..sides).flat_map(|a| (0..sides).map(move |b| (a, b))) {
-            let thickness = |i: usize| sheets.get(i).map_or(0.0, |s| s.layer.fabric.thickness);
             let friction = |i: usize| {
                 let of_body = body.as_ref().map_or(f32::INFINITY, |b| b.friction);
                 let of_sheet = sheets.get(i).map(|s| s.layer.fabric.friction);
                 f64::from(of_sheet.unwrap_or(of_body))
             };
-            let floor = contact::thickness_floor(thickness(a), thickness(b));
-            let distance = floor + f64::from(config.clearance);
             if a == b {
                 let Some(sheet) = sheets.get(a).filter(|s| s.layer.self_contact) else {
                     contacts.push(None);
@@ -685,6 +685,15 @@ impl LayeredClothWorld {
                     return Err("triangles are too small for self contact");
                 }
             }
+            // The body is always the final owner. Body/body was skipped above.
+            let (floor, distance) = contact::contact_distances(
+                f64::from(sheets[a.min(b)].layer.fabric.thickness),
+                sheets
+                    .get(a.max(b))
+                    .map(|s| f64::from(s.layer.fabric.thickness)),
+                f64::from(config.clearance),
+                f64::from(config.body_clearance),
+            );
             if distance < MIN_CONTACT {
                 return Err("thickness, clearance or triangles are too small to keep 0.2 mm");
             }
@@ -773,6 +782,17 @@ impl LayeredClothWorld {
             // to CLEARING_SWEEPS passes to recover the extra clearance.
             if !penetrates && (pass == 0 || pass >= clearing || gaps.iter().all(Option::is_none)) {
                 if pass != 0 {
+                    // No motion is prescribed during initialization. Check
+                    // every zero-mass vertex, including all body vertices.
+                    if run
+                        .shape
+                        .iter()
+                        .zip(self.positions.iter().chain(body))
+                        .zip(&self.inverse_mass)
+                        .any(|((p, original), &mass)| mass == 0.0 && p != original)
+                    {
+                        return Err("initial separation moved a pin or body vertex");
+                    }
                     run.shape.truncate(self.positions.len());
                     if !run.shape.iter().all(|&p| usable(p)) {
                         return Err("invalid thickness projection");
