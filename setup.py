@@ -79,6 +79,7 @@ GUIDES = [
     "SurfaceHairBSDF",
     "SurfaceProduction",
     "Symplect3D",
+    "TawawaEngine",
     "ThreadFitContact",
     "ToonCrafter",
     "ConceptualSmoothRigging",

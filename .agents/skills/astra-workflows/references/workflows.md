@@ -162,6 +162,22 @@ Cues · text-to-motion text-to-animation skeletal-motion rig_preprocess UniML3D 
 
 - [UniMate](https://github.com/Friedrich-M/UniMate) · [Custom rigs](https://github.com/Friedrich-M/UniMate/tree/main/data_process/rig_preprocess) · [Model card](https://huggingface.co/Linzhan/UniMate)
 
+## tawawa
+
+**Compare torso secondary motion for an approved adult anime CG character**
+
+Cues · tawawa-engine Tawawa_Engine タワワエンジン
+
+**Use** Try a Tawawa motion reference after rig approval when the shot calls for torso secondary motion on a confirmed adult character.
+
+**Build** Read astrally_guide(name="tawawa") or `astrally docs prompts tawawa`. Bake a short reference from the pinned upstream checkout in a standalone installation.
+
+**Check** Verify the cache with Lispect. On the reopened Blender rig copy, compare timing, clearance, silhouettes and settling against the existing action.
+
+**Repair** Check axes, edit time and rig mapping before adjusting the candidate action. Recheck both sides and every shot frame on the saved revision.
+
+- [Tawawa Engine](https://github.com/Cartelet0423/Tawawa_Engine)
+
 ## candid
 
 **Direct a candid moment and check what makes a shot feel staged**

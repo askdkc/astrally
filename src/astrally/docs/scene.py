@@ -180,6 +180,7 @@ def scene_skills(shots: dict[str, str], genres: list[str] | None = None) -> dict
     rig_shots = []
     anyhair_shots = []
     unimate_shots = []
+    tawawa_shots = []
     unreal_shots = []
     candid_shots = []
     vfx = {}
@@ -194,6 +195,9 @@ def scene_skills(shots: dict[str, str], genres: list[str] | None = None) -> dict
         unimate = matches_cue("unimate", text)
         if unimate:
             unimate_shots.append(shot)
+        tawawa = text.replace("_", "-")
+        if any(matches_cue(cue, tawawa) for cue in ("tawawa", "tawawa-engine", "タワワエンジン")):
+            tawawa_shots.append(shot)
         if unimate or any(matches_cue(cue, text) for cue in RIG_CUES):
             rig_shots.append(shot)
         if any(matches_cue(cue, text) for cue in UNREAL_CUES) and any(
@@ -236,6 +240,12 @@ def scene_skills(shots: dict[str, str], genres: list[str] | None = None) -> dict
             "shots": unimate_shots,
             "guide": _read_guide(production_root() / "docs" / PROMPTS["unimate"]),
         }
+    if tawawa_shots:
+        result["tawawa"] = {
+            "skill": "astrally-3d-engine-routing",
+            "shots": tawawa_shots,
+            "guide": _read_guide(production_root() / "docs" / PROMPTS["tawawa"]),
+        }
     if candid_shots:
         result["candid"] = {
             "skill": "astrally-cinematic-review",
@@ -261,7 +271,7 @@ def show(args: argparse.Namespace) -> int:
             candidates = result["vfx"]["shots"]["task"]["candidates"]
             output += "\n\nVFX候補　" + (" / ".join(candidates) or "絵から確認")
             output += "\n\n" + result["vfx"]["guide"]
-            for section in ("rigging", "anyhair", "unimate", "unreal_background", "candid"):
+            for section in ("rigging", "anyhair", "unimate", "tawawa", "unreal_background", "candid"):
                 if section in result:
                     output += "\n\n" + result[section]["guide"]
                     if section == "rigging":

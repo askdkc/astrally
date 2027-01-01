@@ -48,6 +48,7 @@ two-image diagnostic and optional studio certification separate.
 | Polygon hair shell | [AnyHair → Blender](../../../docs/AnyHair.md) via `"authoring": "anyhair"` on `hair` | Compare Alembic strands or beta GLB cards with the approved shell, scalp attachment and motion on a copy |
 | Hands authored in Humanoit | [Humanoit GLB → editable Blender](../../../docs/HumanoitHands.md) | Reopened finger deformation, opposite-hand isolation, art and grip review |
 | Optional motion on an approved character or rig | [UniMate → Blender action](../../../docs/UniMateMotion.md) via `"performance": "unimate"` | Check rights (released weights are CC BY-NC 4.0), canonical pose, joint order, timing and contacts on a copy |
+| Optional torso secondary motion for confirmed adult characters | [Tawawa reference bake](../../../docs/TawawaEngine.md) | Compare timing, settling, silhouette and clothing clearance on an approved rig copy |
 | Rig, fluids, volumes, FX, camera, lights and motion | Blender | Playback, occlusion, contacts and temporal stability |
 
 For each part in `surface_plan`, [assign detail at the closest framing](../../../docs/3D-CREATION-WORKFLOW.md#形状と質感を分けて設計する).

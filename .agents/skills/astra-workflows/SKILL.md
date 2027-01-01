@@ -27,6 +27,7 @@ Choose a method by the hardest observable requirement in the brief. A similar su
 | Convert a polygon hair shell to a groom or hair cards | [anyhair](references/workflows.md#anyhair) |
 | Joint deformation and moving contacts | [conceptual-smooth-rigging](references/workflows.md#conceptual-smooth-rigging) |
 | Text-driven motion on an approved skeleton | [unimate](references/workflows.md#unimate) |
+| Secondary motion reference for an approved adult anime CG character | [tawawa](references/workflows.md#tawawa) |
 | Realistic backgrounds with autonomous activity | [unreal-background](references/workflows.md#unreal-background) |
 | Place, perspective and history | [archive](references/workflows.md#archive), [phases](references/workflows.md#phases), [route](references/workflows.md#route), [painting](references/workflows.md#painting) |
 | Lighting and perception | [light](references/workflows.md#light), [volume](references/workflows.md#volume), [illusion](references/workflows.md#illusion) |

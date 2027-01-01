@@ -128,6 +128,14 @@ Use the approved pose as the target. On a rigged copy test deep flexion,
 heel lift and toe roll for collapse, sliding, penetration and volume loss
 before increasing mesh density.
 
+## Adult secondary motion · 成人キャラクターの二次動作
+
+For a confirmed adult character with an approved rig, use the optional
+[Tawawa reference bake](TawawaEngine.md) to compare the timing and amplitude
+of torso secondary motion. Compare the reopened Blender action against the
+existing animation at the same cadence. Inspect profile silhouette, settling
+and clothing clearance throughout the clip.
+
 ## Local corrections · 部分修正
 
 [YKO's tool report](https://x.com/YKO_japan/status/2135562470181970179)

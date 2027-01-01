@@ -696,6 +696,7 @@ def main() -> int:
     from astrally.smooth_rigging import register as register_smooth_rigging
     from astrally.surface.cli import register as register_surface
     from astrally.symplect3d import register as register_symplect3d
+    from astrally.tawawa import register as register_tawawa
     from astrally.tooncrafter import register as register_tooncrafter
     from astrally.unimate import register as register_unimate
 
@@ -712,6 +713,7 @@ def main() -> int:
     register_liteca(subparsers)
     register_smooth_rigging(subparsers)
     register_unimate(subparsers)
+    register_tawawa(subparsers)
     register_anyhair(subparsers)
     register_hand(subparsers)
     register_catalog(subparsers)

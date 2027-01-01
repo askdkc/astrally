@@ -587,6 +587,9 @@ Blender の複製で生え際、分け目、背面の輪郭、首を振ったと
 `character` または `rig` に `"performance": "unimate"` を指定すると、計画に検査と引き継ぎ手順が加わる。
 生成は別環境で行い、Blender 正本のコピーに動作だけを移して比較する。
 
+成人キャラクターの胴体の二次動作には [Tawawa の参照ベイク](TawawaEngine.md)を検討する。
+承認済みリグのコピーで収束、輪郭、衣装との間隔を比較する。
+
 ## リアルタイム短編の制作と比較（shorts）
 
 [Yoshi / よっしぃの SHORTS](https://github.com/yoshi-visuals/shorts/tree/5aecc58d52b4f208f0320755148ec869d3ac9458)
