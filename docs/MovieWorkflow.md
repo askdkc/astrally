@@ -246,6 +246,16 @@ python -m astrally.movie verify "$P"
 
 Both commands return a path, file SHA-256, ordered candidate tokens and a decoded proof. Assembly uses lossless intra H.264 in MOV with the original 16-bit PCM audio. Verification checks all presentation timestamps and durations, decoded frame hashes in order, channels, sample count and PCM hash. Export is refused on missing, changed, pending, rejected or failed takes. A verified cached cut is reused. An older export stays in history, so always get the current path from `verify`.
 
+On Apple silicon, a single approved AVC shot in a regular MP4 or MOV can be
+muxed with its mono or stereo PCM16 master by the bundled Lispect compiler.
+Lispect validates and rebases the video chunk offsets, preserves the video
+timing tables and writes the PCM track. Both media payloads are copied
+unchanged. The verifier can hash the PCM bytes directly from that layout
+and still checks the decoded video and presentation clocks with FFmpeg and
+ffprobe. Multiple shots and unsupported container layouts use the existing
+FFmpeg assembly path. The stream-copy design was compared with
+[smear's range-copy implementation](https://github.com/alecharmon/smear/blob/main/libs/mp4/copy.blood).
+
 For players that lack the lossless High 4:4:4 Intra profile, set `CUT` to that path and make a separate viewing copy. This compresses picture and copies the audio stream intact.
 
 ```sh

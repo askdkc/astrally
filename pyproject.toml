@@ -93,6 +93,7 @@ documentation = "https://github.com/askdkc/astrally#readme"
     "data/gait.json.gz", "data/gait-LICENSE",
 ]
 "astrally.production" = ["*.lisp", "*.html", "*.cpp", "CMakeLists.txt", "data/eye-catalog-v1.json", "data/eye-traces-v1.json"]
+"astrally.movie" = ["*.lisp"]
 "astrally.eyes" = ["data/*.json"]
 "astrally.face" = ["avatar.html", "head_depth.c", "head_review.html", "landmarks.m", "splat.cpp", "splat.html", "performance.js", "data/*.npz", "*.metal", "humanoit.mjs"]
 "astrally.hair" = [

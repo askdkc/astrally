@@ -13,6 +13,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
+from . import mov_pcm
 from .audio import wav_layout
 
 _FFMPEG = ["ffmpeg", "-v", "error", "-nostdin", "-xerror", "-n"]
@@ -307,6 +308,8 @@ def _encode(clips: list[Path], master: Path, destination: Path, fps: int, fmt: s
     if len(clips) == 1:
         # The input is already frame-accurate H.264. Remux, then verify every decoded
         # frame, timestamp and PCM sample through the same checks as a multi-shot edit.
+        if mov_pcm.remux(clips[0], master, destination):
+            return
         _run(
             [
                 *_FFMPEG,
@@ -390,9 +393,17 @@ def _movie(
         raise ValueError("Movie audio format differs from the master WAV")
     decoded = [f for f in data["frames"] if f["media_type"] == "audio"]
     _check_clock(stream, decoded, audio["samples"], audio["sample_rate"], "audio")
-    pcm = ["-map", "0:a:0", "-c:a", "pcm_s16le"]
-    checksum = _run([*_FFMPEG, *_input(destination), *pcm, "-f", "hash", "-hash", "sha256", "-"])
-    if checksum.strip() != "SHA256=" + audio["pcm_sha256"]:
+    checksum = mov_pcm.pcm_digest(
+        destination, channels=audio["channels"], rate=audio["sample_rate"], samples=audio["samples"]
+    )
+    if checksum is None:
+        pcm = ["-map", "0:a:0", "-c:a", "pcm_s16le"]
+        checksum = _run(
+            [*_FFMPEG, *_input(destination), *pcm, "-f", "hash", "-hash", "sha256", "-"]
+        ).strip()
+    else:
+        checksum = "SHA256=" + checksum
+    if checksum != "SHA256=" + audio["pcm_sha256"]:
         raise ValueError("Decoded PCM differs from the master WAV")
     return {**_report(data, hashes, fps), **audio}
 

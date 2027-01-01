@@ -2,6 +2,7 @@
 
 import hashlib
 import shutil
+import struct
 import subprocess
 import wave
 from fractions import Fraction
@@ -9,6 +10,8 @@ from pathlib import Path
 
 import pytest
 
+from astrally import lispect
+from astrally.movie import isobmff, media, mov_pcm
 from astrally.movie.media import assemble, inspect_clip, verify
 
 pytestmark = pytest.mark.skipif(
@@ -87,6 +90,87 @@ def test_export_is_repeatable_and_matches_decoded_sources(tmp_path: Path, channe
     with pytest.raises(ValueError, match="ffmpeg"):
         assemble(clips, master, first, counts=counts, **VIDEO)
     assert first.read_bytes() == second.read_bytes()
+
+
+@pytest.mark.parametrize(("suffix", "channels", "faststart"), [
+    (".mov", 1, True),
+    (".mp4", 2, False),
+])
+def test_lispect_single_shot_mux_matches_decoded_legacy(
+    tmp_path: Path, monkeypatch, suffix: str, channels: int, faststart: bool
+) -> None:
+    if not lispect.native_binary():
+        pytest.skip("requires the bundled native Lispect")
+    flags = ["-g", "12", "-bf", "2", "-qp", "16", "-movie_timescale", "3000",
+             "-metadata", "title=Test source title", "-metadata", "creation_time=2026-01-01"]
+    if faststart:
+        flags += ["-movflags", "+faststart"]
+    clip = _clip(tmp_path / f"shot{suffix}", *flags, source="testsrc2")
+    master = tmp_path / "master.wav"
+    pcm = _wav(master, 10_000, channels=channels, rate=48_000)
+    legacy, output, repeated = (tmp_path / f"{name}.mov" for name in ("legacy", "new", "repeated"))
+    with monkeypatch.context() as original:
+        original.setattr(mov_pcm, "remux", lambda *args: False)
+        expected = assemble([clip], master, legacy, counts=[5], **VIDEO)
+    empty = tmp_path / "empty-path"
+    empty.mkdir()
+    with monkeypatch.context() as standalone:
+        standalone.setenv("PATH", str(empty))
+
+        def external(*args, **kwargs):
+            pytest.fail("the one-shot mux tried to use an external media tool")
+
+        standalone.setattr(media, "_run", external)
+        media._encode([clip], master, output, 24, "yuv420p")
+        media._encode([clip], master, repeated, 24, "yuv420p")
+        assert mov_pcm.pcm_digest(output, channels=channels, rate=48_000, samples=10_000) == (
+            hashlib.sha256(pcm).hexdigest()
+        )
+    assert output.read_bytes() == repeated.read_bytes()
+    assert verify([clip], master, output, counts=[5], **VIDEO) == expected
+
+    def media_bytes(data, track):
+        return subprocess.check_output(
+            ["ffmpeg", "-v", "error", "-i", str(data), "-map", track,
+             "-c", "copy", "-f", "h264", "-"],
+            timeout=15,
+        )
+
+    assert media_bytes(output, "0:v:0") == media_bytes(clip, "0:v:0")
+    metadata = subprocess.check_output(
+        ["ffprobe", "-v", "error", "-show_entries", "format_tags=title,creation_time:"
+         "stream_tags=creation_time", "-of", "json", str(output)],
+        timeout=15,
+    )
+    assert b"Test source title" not in metadata and b"2026-01-01" not in metadata
+    with output.open("r+b") as stream:
+        atoms = isobmff.read_atoms(stream, output.stat().st_size)
+        assert atoms is not None and len(atoms.data) == 2
+        _, last = atoms.data[-1]
+        stream.seek(last - 1)
+        old = stream.read(1)
+        stream.seek(last - 1)
+        stream.write(bytes([old[0] ^ 1]))
+    with pytest.raises(ValueError, match="PCM differs"):
+        verify([clip], master, output, counts=[5], **VIDEO)
+
+
+def test_lispect_mux_refuses_chunks_outside_the_original_media(tmp_path: Path) -> None:
+    if not lispect.native_binary():
+        pytest.skip("requires the bundled native Lispect")
+    clip = _clip(tmp_path / "shot.mov")
+    master = tmp_path / "master.wav"
+    _wav(master, 10_000, rate=48_000)
+    data = bytearray(clip.read_bytes())
+    offsets = data.index(b"stco") + 12
+    with clip.open("rb") as stream:
+        atoms = isobmff.read_atoms(stream, len(data))
+        assert atoms is not None
+    struct.pack_into(">I", data, offsets, atoms.data[0][1])
+    clip.write_bytes(data)
+    output = tmp_path / "output.mov"
+    assert not mov_pcm.remux(clip, master, output)
+    assert not output.exists()
 
 
 def test_decode_checks_each_timestamp_not_just_average_rate(tmp_path: Path) -> None:

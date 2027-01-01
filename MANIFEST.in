@@ -5,6 +5,7 @@ recursive-include src/astrally *.py *.pyi
 recursive-include src/astrally/direct *.html *.mm *.metal *.cpp *.c *.lisp
 include src/astrally/direct/data/gait.json.gz src/astrally/direct/data/gait-LICENSE
 recursive-include src/astrally/production *.lisp *.html *.cpp CMakeLists.txt
+recursive-include src/astrally/movie *.lisp
 recursive-include src/astrally/scripts *.py *.m *.metal *.mjs
 recursive-include tests *.py *.smt2
 include tests/sdf_webgpu.cjs
