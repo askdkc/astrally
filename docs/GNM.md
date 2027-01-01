@@ -8,10 +8,14 @@ It skips only zero coefficients and zero weights. The prepared API reuses the
 bind geometry and joint centers when identity stays fixed across frames.
 
 The CLI selects Metal by default on macOS. Lispect compiles the model's
-parent, deformation-route and UDIM rules for every device choice. The native
-CPU path uses a C++ toolchain and accumulates the affine skinning terms in
-FP64 before returning FP32 vertices. The Metal path uses the skinning shader
-generated and checked by Lispect and supports up to eight nonzero skinning
+parent, deformation-route and UDIM rules for every device choice. The
+native GNM source in `gnm_cpu.lisp` evaluates shape and corrective bases,
+axis-angle rotations, forward kinematics, twist helpers and CPU skinning.
+Astrally's Lispect emitter lowers that source to C for Clang. The CPU
+library accumulates basis and skinning terms in FP64 and returns FP32
+vertices. Python reads archives and passes arrays to that library.
+The Metal path uses the same Lispect pose library and the skinning shader
+generated and checked by Lispect. The shader supports up to eight nonzero skinning
 weights per vertex. The released Head and Body use at most two and six,
 respectively.
 
@@ -75,7 +79,7 @@ lispect --json verify src/astrally/direct/gnm_skin.lisp
 lispect --json verify src/astrally/direct/gnm_model.lisp
 ```
 
-The benchmark times Astrally's dense NumPy evaluator and optimized backend on
+The benchmark times Astrally's independent dense NumPy evaluator and native backend on
 the same parameters, weight archive and machine. It uses a fixed identity, a
 changing eight-frame pose sequence by default, and unposed, pose-only, sparse
 and dense expression workloads. It reports median warmed frame time and
@@ -84,8 +88,10 @@ limit is 10 µm per vertex. The 500× speed target is tracked separately.
 The FP64 dense pass provides a separate numerical reference for both FP32 paths.
 One-time model setup is reported outside the frame timings. The benchmark
 does not measure perception, visual identity, rendering or artistic quality.
-Lispect verifies kernel index and dispatch bounds, parent order and helper
-joint routing. The matched geometry tests measure floating-point agreement.
+Lispect verifies the Metal kernel index and dispatch bounds, parent order
+and helper joint routing. The matched geometry tests measure CPU and GPU
+floating-point agreement. The explicit NumPy device keeps the diagnostic
+skinning implementation available for comparisons.
 The independent parity check uses the
 [pinned upstream source](https://github.com/google/GNM/tree/aa3c1150a8b0ab75304cd8784a840accb5a47f0c)
 in a separate test environment and compares all vertices and per-corner UVs.

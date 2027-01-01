@@ -8,14 +8,7 @@ import numpy as np
 
 from astrally.direct.host_cache import compiled_host
 
-
-@cache
-def _cpu_function():
-    with compiled_host("gnm_cpu") as binary:
-        skin = ct.CDLL(str(binary)).gnm_skin_cpu
-    skin.argtypes = [ct.c_int, *([ct.c_void_p] * 6)]
-    skin.restype = None
-    return skin
+from . import native
 
 
 @cache
@@ -35,6 +28,7 @@ class Skinning:
         if not joints or not vertices or not np.isfinite(weights).all():
             raise ValueError("Expected nonempty finite GNM skinning weights")
         self.device = device
+        self.shape = weights.shape
         if device == "numpy":
             self._groups = []
             for joint, row in enumerate(weights):
@@ -48,13 +42,12 @@ class Skinning:
         if device == "cpu":
             if len(vertex) > np.iinfo(np.int32).max or max(weights.shape) > np.iinfo(np.int32).max:
                 raise ValueError("GNM CPU skinning exceeds supported buffer sizes")
-            self._cpu = _cpu_function()
-            self.mass = weights.sum(axis=0, dtype=np.float64)[:, None]
             self._buffers = (
                 np.r_[0, counts.cumsum()].astype(np.int32),
                 joint.astype(np.int32),
                 np.ascontiguousarray(weights[joint, vertex], dtype=np.float32),
             )
+            self.mass = native.weight_mass(self._buffers[0], self._buffers[2])
             return
         if counts.max() > 8 or joints > min(vertices, 1024) or vertices > 1_000_000:
             raise ValueError(
@@ -69,8 +62,11 @@ class Skinning:
         self._buffers = (*indices, *packed)
 
     def apply(self, vertices, affine):
-        linear, offset = affine[:, :, :3], affine[:, :, 3]
+        joints, count = self.shape
+        if vertices.shape != (count, 3) or affine.shape != (joints, 3, 4):
+            raise ValueError("GNM skinning inputs must match the vertex and joint buffers")
         if self.device == "numpy":
+            linear, offset = affine[:, :, :3], affine[:, :, 3]
             result = np.zeros_like(vertices)
             for joint, indices, weights in self._groups:
                 result[indices] += weights * (vertices[indices] @ linear[joint].T + offset[joint])
@@ -79,16 +75,14 @@ class Skinning:
         n = len(vertices)
         result = np.empty(vertices.shape, dtype=np.float32)
         if self.device == "cpu":
-            buffers = (
+            native.skin(
                 np.ascontiguousarray(vertices, dtype=np.float32),
                 np.ascontiguousarray(affine, dtype=np.float64),
                 *self._buffers,
                 result,
             )
-            self._cpu(n, *(item.ctypes.data for item in buffers))
             return result
 
-        joints = len(affine)
         points = np.ones((n, 4), np.float32)
         points[:, :3] = vertices
         # The generated runtime uses grid-sized buffers. Metal matrices are column-major.

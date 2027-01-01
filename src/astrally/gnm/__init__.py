@@ -6,8 +6,8 @@ from pathlib import Path
 
 import numpy as np
 
+from . import native
 from .model import Model, deformation_routes
-from .pose import correctives, solve
 from .skinning import Skinning
 
 PARAMETERS = ("identity", "expression", "rotations", "translation")
@@ -25,16 +25,6 @@ def _parameter(value, shape, name):
     if array.shape[-len(shape):] != shape or not np.isfinite(array).all():
         raise ValueError(f"{name} must be finite with trailing shape {shape}")
     return array
-
-
-def _blend(coefficients, basis):
-    active = np.flatnonzero(coefficients)
-    if len(active) == 0:
-        return 0.0
-    # A few active sliders should read only their own rows. Use BLAS for dense input.
-    if len(active) <= 8:
-        return sum(coefficients[index] * basis[index] for index in active)
-    return (coefficients @ basis.reshape(len(basis), -1)).reshape(basis.shape[1:])
 
 
 class _ExpressionBasis:
@@ -67,12 +57,14 @@ class _ExpressionBasis:
         if not expression.any():
             return vertices
         if self._dense is not None:
-            vertices += _blend(expression, self._dense)
+            native.add_basis(vertices, expression, self._dense)
             return vertices
         for coefficients, indices, basis in self._blocks:
             active = expression[coefficients]
             if active.any():
-                vertices[indices] += _blend(active, basis)
+                block = vertices[indices]
+                native.add_basis(block, active, basis)
+                vertices[indices] = block
         return vertices
 
 
@@ -97,6 +89,7 @@ class Shape:
             )
         weights = model.skinning_weights if self.rig is None else self.rig.skinning_weights
         self.skin = Skinning(weights, device)
+        self._pose = native.Pose(model, self._routes)
         self._expressions = _ExpressionBasis(model.expression_basis)
 
     @classmethod
@@ -108,8 +101,11 @@ class Shape:
         if identity.ndim != 1:
             raise ValueError("Prepare expects one shared identity vector")
         model = self.model
-        base = model.template_vertex_positions + _blend(identity, model.vertex_identity_basis)
-        joints = model.template_joint_positions + _blend(identity, model.joint_identity_basis)
+        base = np.array(model.template_vertex_positions, dtype=np.float32, copy=True, order="C")
+        joints = np.array(model.template_joint_positions, dtype=np.float32, copy=True, order="C")
+        if identity.any():
+            native.add_basis(base, identity, model.vertex_identity_basis)
+            native.add_basis(joints, identity, model.joint_identity_basis)
         return PreparedShape(self, base, joints)
 
     def evaluate(self, identity=None, expression=None, rotations=None, translation=None):
@@ -175,19 +171,12 @@ class PreparedShape:
         model = shape.model
         vertices = shape._expressions.apply(self._base, expression)
         if shape.device == "cpu" and not rotations.any():
-            vertices += translation
-            vertices *= shape.skin.mass
+            native.translate(vertices, translation, shape.skin.mass)
             result = vertices
         else:
-            world, posed, bind, local = solve(
-                model, self._joints, rotations, translation, shape._routes,
-            )
+            affine, features = shape._pose.affine(self._joints, rotations, translation)
             if model.pose_correctives_regressor is not None:
-                vertices += correctives(model, local)
-            dtype = np.float64 if shape.device == "cpu" else np.float32
-            affine = np.empty((len(world), 3, 4), dtype)
-            affine[:, :, :3] = world
-            affine[:, :, 3] = posed - (affine[:, :, :3] @ bind[..., None])[..., 0]
+                native.add_basis(vertices, features, model.pose_correctives_regressor)
             result = shape.skin.apply(vertices, affine)
         if not np.isfinite(result).all():
             raise ValueError("GNM parameters produced non-finite vertices")

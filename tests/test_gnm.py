@@ -90,6 +90,27 @@ def test_checked_archive_twist_and_udim(tiny_archive):
     np.testing.assert_array_equal(evaluator.model.triangle_uvs_udim[0], [[6, 0]] * 3)
 
 
+def test_lispect_cpu_evaluates_bases_and_pose(tiny_archive, monkeypatch):
+    from astrally.gnm import pose
+
+    path, arrays = tiny_archive
+    arrays["vertex_identity_basis"][0, 0, 0] = 2
+    arrays["expression_basis"][0, 0, 1] = 1
+    np.savez(path, **arrays)
+
+    def fail(*args, **kwargs):
+        pytest.fail("CPU evaluation called the independent NumPy pose reference")
+
+    monkeypatch.setattr(pose, "solve", fail)
+    actor = Shape.load(path, device="cpu").prepare([1])
+    posed = actor.evaluate(
+        expression=[1], rotations=[[0, 0, 0], [0, 0, np.pi / 2]], translation=[0, 0, 1],
+    )
+    np.testing.assert_allclose(posed[0], [np.sqrt(2), 2 * np.sqrt(2), 1], atol=1e-6)
+    neutral = actor.evaluate(expression=[1], translation=[0, 0, 1])
+    np.testing.assert_array_equal(neutral[0], [3, 1, 1])
+
+
 @pytest.mark.parametrize(("field", "value", "error"), [
     ("joint_parent_indices", [-1, 1], "joint parents"),
     ("deformation_rig/twist_driver_indices", [-1, -1, 2], "deformation joint indices"),

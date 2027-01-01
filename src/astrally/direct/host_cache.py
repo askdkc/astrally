@@ -137,7 +137,7 @@ def compiled_host(
         flags.extend(["-framework", "MetalPerformanceShaders"])
     if name in ("sakuga_flow", "fields_gpu", "school"):
         flags.append("-dynamiclib")
-    if name in ("contact", "sakuga", "fields", "finish_counts", "reference_kernel", "gnm_cpu"):
+    if name in ("contact", "sakuga", "fields", "finish_counts", "reference_kernel"):
         source = source.with_suffix(".cpp")
         compiler = shutil.which("c++")
         if compiler is None:
@@ -153,6 +153,7 @@ def compiled_host(
     env = None
     dependencies = []
     bridge = None
+    emit = None
     bridges = (
         "temporal_parts",
         "muse_rgb",
@@ -186,7 +187,8 @@ def compiled_host(
         kernels = (source.with_name("edge_min.lisp"),)
     elif name == "gnm_metal":
         kernels = (source.with_name("gnm_skin.lisp"),)
-    if name in ("finish_lispect", "hybrid_guard", "gnm_model") or name in bridges or kernels:
+    lispect_units = ("finish_lispect", "hybrid_guard", "gnm_model", "gnm_cpu")
+    if name in lispect_units or name in bridges or kernels:
         if not kernels:
             source = source.with_name(
                 "finish_counts.lisp" if name == "finish_lispect" else name + ".lisp"
@@ -222,6 +224,13 @@ def compiled_host(
             dependencies.extend([sha256(metal), *(sha256(k) for k in kernels)])
         elif name in ("hybrid_guard", "gnm_model"):
             flags = [str(exe), "build", "--shared", "--verified"]
+        elif name == "gnm_cpu":
+            if not clang:
+                raise RuntimeError("GNM requires Clang for the native Lispect target")
+            emitter = source.with_name("gnm_emit.lisp")
+            emit = [str(exe), "run", str(emitter), str(source)]
+            flags = [clang, "-O3", "-ffp-contract=off", "-std=c11", "-shared", "-fPIC", "-lm"]
+            dependencies.extend([emit, sha256(emitter)])
         elif name in bridges:
             if not clang:
                 raise RuntimeError(f"{name} requires Clang")
@@ -302,12 +311,12 @@ def compiled_host(
             (Path(tmp) / (kernel.stem + ".inc")).write_bytes(code.stdout)
         if kernels:
             flags.extend(["-I", tmp])
-        if bridge is not None:
+        if emit is not None:
             code = subprocess.run(emit, capture_output=True, timeout=60, env=env, cwd=stage)
             if code.returncode:
                 raise RuntimeError(code.stderr.decode(errors="replace")[-2000:] or "Lispect failed")
             source = Path(tmp) / "verified.c"
-            source.write_bytes(code.stdout + b"\n" + bridge.read_bytes())
+            source.write_bytes(code.stdout + (b"\n" + bridge.read_bytes() if bridge else b""))
         result = subprocess.run(
             [*flags, str(source), "-o", str(binary)],
             capture_output=True,
