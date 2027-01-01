@@ -71,6 +71,8 @@ td:first-child,th:first-child{text-align:left} .miss{color:#ad341e;font-weight:b
 </style><h1>Reference score</h1>
 <p>Green regions reach 95 in both measures. Red regions need work.
 Select a number to see its measurements.
+Fringe deltas are the largest RGB channel differences on black and white at
+partially transparent pixels.
 Offsets in pixels are positive to the right and down. Technical comparison only.</p>"""
     for row, (pictures, details) in zip(results["rounds"], images, strict=True):
         verdict = "Pass" if row["passed"] else "Revise"
@@ -81,13 +83,16 @@ Offsets in pixels are positive to the right and down. Technical comparison only.
             f"{'Exact RGBA required' if row['exact_required'] else '95% threshold'} · "
             f"{row['registration']['backend']}</p>"
         )
-        yield """<table><tr><th>Layer</th><th>Line score</th><th>RGBA identical</th>
+        yield """<table><tr><th>Layer</th><th>Line score</th><th>Fringe ΔRGB (black / white)</th>
+<th>RGBA identical</th>
 <th>Pixels changed</th><th>Difference bounds</th></tr>"""
         for layer in [*row.get("layers", []), row["registration"]]:
             name = escape(layer.get("name", "Composite" if "layers" in row else "Image"))
             style = ' class="miss"' if not layer["exact"] else ""
+            fringe = layer["antialias_max_rgb_delta"]
             yield (
                 f"<tr><td>{name}</td><td>{layer['line_ppm'] / 10000:.4f}</td>"
+                f"<td>{fringe['black']} / {fringe['white']}</td>"
                 f"<td{style}>{layer['same_ppm'] / 10000:.4f}%</td>"
                 f"<td>{layer['changed_pixels']:,}</td>"
                 f"<td>{layer['difference_box'] or '–'}</td></tr>"

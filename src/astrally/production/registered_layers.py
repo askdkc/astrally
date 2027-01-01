@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageChops
 
 from . import line_detail, opencv_accel, overlay
 
 SCALE = 1_000_000
 MAX_LAYERS = 64
+_FRACTIONAL = [0, *([255] * 254), 0]
+_MATTES = ("black", "white")
 
 
 def layer(path, size=None):
@@ -62,6 +64,28 @@ def _line_check(a, b, box):
     return line_detail.measure_lines(a, b, device="cpu")
 
 
+def _antialias_deltas(a, b, box):
+    deltas = dict.fromkeys(_MATTES, 0)
+    if box is None:
+        return deltas
+    x, top, right, bottom = box
+    for y in range(top, bottom, 256):
+        bounds = x, y, right, min(y + 256, bottom)
+        pair = [image.crop(bounds) for image in (a, b)]
+        alpha = [image.getchannel("A").point(_FRACTIONAL) for image in pair]
+        fractional = ImageChops.lighter(*alpha)
+        if fractional.getbbox() is None:
+            continue
+        for color in _MATTES:
+            matte = Image.new("RGBA", pair[0].size, color)
+            diff = ImageChops.difference(*(Image.alpha_composite(matte, image) for image in pair))
+            red, green, blue, _ = diff.split()
+            largest = ImageChops.lighter(ImageChops.lighter(red, green), blue)
+            _, peak = ImageChops.darker(largest, fractional).getextrema()
+            deltas[color] = max(deltas[color], peak)
+    return deltas
+
+
 def measure(ideal, candidate):
     """Compare unassociated channels first. A matte would hide transparent RGB errors."""
     if candidate.size != ideal.size:
@@ -70,6 +94,8 @@ def measure(ideal, candidate):
     pixels = a.width * a.height
     changed, box, backend = opencv_accel.rgba_diff(np.asarray(a), np.asarray(b))
     lines = _line_check(a, b, box)
+    antialias = _antialias_deltas(a, b, box)
+    antialias_ppm = (255 - max(antialias.values())) * SCALE // 255
     return dict(
         backend=backend,
         pixels=pixels,
@@ -77,8 +103,9 @@ def measure(ideal, candidate):
         difference_box=box,
         same_ppm=(pixels - changed) * SCALE // pixels,
         exact=changed == 0,
-        line_ppm=int(lines["score"] * SCALE),
+        line_ppm=min(int(lines["score"] * SCALE), antialias_ppm),
         line_detail=lines,
+        antialias_max_rgb_delta=antialias,
     )
 
 
@@ -86,6 +113,8 @@ def claims(row, threshold, exact):
     """Return only closed arithmetic over bounded host observations for Lispect."""
     pixels, changed = row["pixels"], row["changed_pixels"]
     same, line = row["same_ppm"], row["line_ppm"]
+    stroke = int(row["line_detail"]["score"] * SCALE)
+    antialias = row.get("antialias_max_rgb_delta")
     if (
         any(type(v) is not int for v in (pixels, changed, same, line, threshold))
         or type(exact) is not bool
@@ -93,7 +122,10 @@ def claims(row, threshold, exact):
         or not 0 < pixels <= 25_000_000
         or not 0 <= changed <= pixels
         or not 0 <= min(same, line) <= max(same, line) <= SCALE
-        or line != int(row["line_detail"]["score"] * SCALE)
+        or not 0 <= stroke <= SCALE
+        or not isinstance(antialias, dict)
+        or antialias.keys() != set(_MATTES)
+        or any(type(v) is not int or not 0 <= v <= 255 for v in antialias.values())
         or not 900000 <= threshold <= SCALE
     ):
         raise ValueError("Invalid registered layer evidence")
@@ -101,9 +133,15 @@ def claims(row, threshold, exact):
     # Bracket integer division exactly, never round a near match to 100 percent.
     numerator = f"(* (- {pixels} {changed}) {SCALE})"
     bound = SCALE if exact else threshold
+    # All three line components share denominator 255. The weakest determines the floor.
+    line_numerators = [f"(* {stroke} 255)"]
+    line_numerators.extend(f"(* (- 255 {antialias[color]}) {SCALE})" for color in _MATTES)
+    line_lower = " ".join(f"(<= (* {line} 255) {value})" for value in line_numerators)
+    line_upper = " ".join(f"(< {value} (* (+ {line} 1) 255))" for value in line_numerators)
     facts = f"""(and (<= (* {same} {pixels}) {numerator})
                  (< {numerator} (* (+ {same} 1) {pixels}))
                  (= (= {changed} 0) (= {same} {SCALE}))
-                 (= (= {changed} 0) (= {int(row["exact"])} 1)))"""
+                 (= (= {changed} 0) (= {int(row["exact"])} 1))
+                 {line_lower} (or {line_upper}))"""
     check = f"(and (>= {line} {threshold}) (>= {same} {bound}))"
     return facts, check

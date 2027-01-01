@@ -90,10 +90,10 @@ Use the original installed version to replay a history that pins earlier code.
 The host measures the reopened capture against the ideal at matching dimensions.
 It keeps the original `view.NAME` fit and adds three independent measurements.
 `region.NAME` is the weakest shape or color score across all detected regions,
-including plain backgrounds. `line.NAME` measures stroke width, ink mass and
-contour distances. `rgba.NAME` measures the fraction of identical RGBA8 pixels
-on the original canvas. An alpha change or a change to RGB under zero alpha
-counts as a different pixel. Each score must meet its threshold independently
+including plain backgrounds. `line.NAME` measures stroke width, ink mass,
+contour distances and antialiasing differences. `rgba.NAME` measures the fraction
+of identical RGBA8 pixels on the original canvas. An alpha change or a change
+to RGB under zero alpha counts as a different pixel. Each score must meet its threshold independently
 on the same revision. The maker receives the full-resolution mismatch bounds,
 the five weakest regions per view, edge offsets, Lab differences and
 changes from the previous comparison. After three consecutive failed repairs
@@ -103,9 +103,9 @@ the run early. An exhausted budget cannot grant approval.
 Read `reference_scores` in the returned state for progress and
 `history/rNNNNNN/result.json` → `captures.NAME.reference_score` for the complete
 measurements and Lispect receipt. The host checks the layer inventory and computes
-the image measurements. Lispect verifies the minimum, the integer pixel score,
-the equivalence of exact equality and zero changed pixels, and the combined
-threshold decision. A proved decision may be a rejection. Replaying the
+the image measurements. Lispect verifies the regional minimum, the integer
+pixel and line scores, the equivalence of exact equality and zero changed pixels,
+and the combined threshold decision. A proved decision may be a rejection. Replaying the
 history recomputes the scores from the saved captures. Human approval remains
 separate.
 
@@ -194,6 +194,52 @@ and line scores against the full line scan. It times ten decoded comparisons per
 It reports warm scoring separately from preparing the ideal and verifying all
 ten decisions. AI generation, rendering, file decoding and review are outside
 the timing.
+
+#### Source restoration and visual review
+
+The registered line score includes an original-resolution comparison on black
+and white. It measures the largest RGB channel difference at pixels with
+fractional alpha in either image. The line score takes the lower of the existing
+stroke and contour score and `100 × (255 − max difference) / 255`, rounded down
+to the score's integer precision. At 95/100 this permits up to 12 levels on
+either matte. JSON reports both maxima as `registration.antialias_max_rgb_delta`.
+The HTML shows them per layer and for the composite. The measurement also
+covers diffuse partial transparency.
+
+For source restoration, pin the reference files, canvas, layer names, order and
+placement. Require zero differing pixels in decoded straight RGBA8 for every
+layer and the independently recomposed image. This includes RGB under zero
+alpha, fractional alpha at edges, a one-code-value color change and pixels
+covered by another layer. Use `--exact` for a flat RGBA8 source. Confirm the
+source bit depth and color profile separately when the restoration contract
+includes them. Keep the gateway thresholds and Lispect proof of the measured
+decision in force.
+
+For visual review, use the same color-managed display transform and delivery
+size for both images. Compare the delivery background and white and black
+mattes. Inspect alpha coverage, edge position and stroke width at native
+resolution, including the full antialiased fringe. Measure perceptual color
+difference on the displayed composites per protected region, for example with
+the 95th percentile and maximum of ΔE00. Pin tolerances against approved
+examples under the intended viewing conditions. Inspect contiguous defects,
+palette drift and fringes even when the regional score passes. For editable
+delivery or shots that reveal covered art, also inspect the revealed layers in
+the intended states. A visual finding can call for repair even after a
+technical pass. Source-restoration approval still requires a proved pass.
+
+The [regression tests](../tests/test_reference_score.py) exercise decoded PNGs
+and real Lispect proofs. The white/black deltas below are maximum RGB channel
+differences in the 8-bit synthetic composites.
+
+| Change | `reference-score` at 95 | Exact verdict | White / black delta |
+| --- | --- | --- | --- |
+| RGB beneath zero alpha on 12% of the canvas | Fail at 88% identical | Fail | 0 / 0 |
+| Alpha 48 → 49 along a white antialiased edge | Pass at 99.4% identical | Fail | 0 / 1 |
+| Alpha 48 → 112 at the same edge | Fail at 74.90 on lines, 99.4% identical | Fail | 0 / 64 |
+| White → black at the same edge with alpha fixed at 48 | Fail at 81.17 on lines, 99.4% identical | Fail | 48 / 48 |
+| Red +1 on 4% of an opaque gray canvas | Pass at 96% identical | Fail | 1 / 1 |
+| Red +1 on the full gray canvas | Fail at 0% identical | Fail | 1 / 1 |
+| One RGB or alpha change behind an opaque layer | Flattened image passes | Stack fails | 0 / 0 |
 
 ### Studio adapters
 

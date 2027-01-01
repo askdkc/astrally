@@ -5,7 +5,7 @@ import sys
 
 import numpy as np
 import pytest
-from PIL import Image
+from PIL import Image, ImageChops
 
 from astrally import cli
 from astrally.direct import reference_kernel
@@ -159,8 +159,147 @@ def test_same_white_matte_but_alpha_is_wrong():
     a = Image.new("RGBA", (80, 80), "white")
     b = Image.new("RGBA", a.size, (255, 255, 255, 230))
     report = score.grade(score.compare(a, b), 950000)
-    assert report["registration"]["line_ppm"] == report["minimum"] == 1000000
+    assert report["minimum"] == 1_000_000
+    assert report["registration"]["antialias_max_rgb_delta"] == {"black": 25, "white": 0}
+    assert report["registration"]["line_ppm"] < score.MINIMUM
     assert report["registration"]["same_ppm"] == 0 and not report["passed"]
+
+
+@pytest.fixture
+def white_plate():
+    image = Image.new("RGBA", (100, 100), (255, 255, 255, 0))
+    image.paste((255, 255, 255, 255), (25, 20, 75, 80))
+    image.paste((255, 255, 255, 48), (24, 20, 25, 80))
+    return image
+
+
+def _matte_delta(ideal, candidate, color):
+    matte = Image.new("RGBA", ideal.size, color)
+    a = Image.alpha_composite(matte, ideal).convert("RGB")
+    b = Image.alpha_composite(matte, candidate).convert("RGB")
+    return max(hi for _, hi in ImageChops.difference(a, b).getextrema())
+
+
+def _flat_scores(tmp_path, ideal, candidate):
+    reference, revision = tmp_path / "ideal.png", tmp_path / "revision.png"
+    ideal.save(reference)
+    candidate.save(revision)
+    threshold, exact = (
+        reference_report.diagnose(reference, [revision], exact=required)[0]["rounds"][0]
+        for required in (False, True)
+    )
+    assert threshold["lispect"]["status"] == exact["lispect"]["status"] == "proved"
+    assert not threshold["exact_required"] and exact["exact_required"]
+    assert not exact["exact"] and not exact["passed"]
+    assert threshold["registration"] == exact["registration"]
+    return threshold
+
+
+def test_transparent_rgb_can_fail_95_with_identical_mattes(tmp_path, white_plate):
+    candidate = white_plate.copy()
+    box = (1, 1, 21, 61)
+    candidate.paste((245, 0, 12, 0), box)
+    report = _flat_scores(tmp_path, white_plate, candidate)
+    registration = report["registration"]
+    assert report["minimum"] == registration["line_ppm"] == 1_000_000
+    assert registration["changed_pixels"] == 1200 and registration["same_ppm"] == 880000
+    assert registration["difference_box"] == list(box)
+    assert all(_matte_delta(white_plate, candidate, matte) == 0 for matte in ("white", "black"))
+    assert not report["passed"]
+
+
+@pytest.mark.parametrize(
+    ("foreground", "pixel", "white_delta", "black_delta", "passes"),
+    [
+        ("white", (255, 255, 255, 49), 0, 1, True),
+        ("white", (255, 255, 255, 60), 0, 12, True),
+        ("white", (255, 255, 255, 61), 0, 13, False),
+        ("white", (255, 255, 255, 112), 0, 64, False),
+        ("black", (0, 0, 0, 112), 64, 0, False),
+        ("white", (0, 0, 0, 48), 48, 48, False),
+    ],
+    ids=["rounding", "within-95", "below-95", "dark-matte-halo", "light-matte-halo", "rgb-halo"],
+)
+def test_antialias_fringe_is_checked_on_both_mattes(
+    tmp_path, white_plate, foreground, pixel, white_delta, black_delta, passes
+):
+    ideal = Image.new("RGBA", white_plate.size, foreground)
+    ideal.putalpha(white_plate.getchannel("A"))
+    candidate = ideal.copy()
+    edge = (24, 20, 25, 80)
+    candidate.paste(pixel, edge)
+    report = _flat_scores(tmp_path, ideal, candidate)
+    registration = report["registration"]
+    assert report["minimum"] >= score.MINIMUM
+    assert registration["line_detail"]["silhouette_chamfer_px"] == 0
+    assert registration["antialias_max_rgb_delta"] == {"black": black_delta, "white": white_delta}
+    assert registration["changed_pixels"] == 60 and registration["same_ppm"] == 994000
+    assert registration["difference_box"] == list(edge) and report["passed"] is passes
+    assert _matte_delta(ideal, candidate, "white") == white_delta
+    assert _matte_delta(ideal, candidate, "black") == black_delta
+
+
+def test_lispect_rejects_line_score_omitting_antialias(tmp_path, white_plate, monkeypatch, capsys):
+    candidate = white_plate.copy()
+    candidate.paste((255, 255, 255, 112), (24, 20, 25, 80))
+    report = _flat_scores(tmp_path, white_plate, candidate)
+    assert not report["passed"] and report["registration"]["line_ppm"] == 749019
+    with pytest.raises(ValueError, match="Lispect"):
+        score.prove(dict(report, passed=True), score.MINIMUM)
+    # Even a self-consistent verdict and joint score cannot omit a matte measurement.
+    report["registration"]["line_ppm"] = 1_000_000
+    with pytest.raises(ValueError, match="Lispect"):
+        score.grade(report, score.MINIMUM)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "astrally",
+            "reference-score",
+            str(tmp_path / "ideal.png"),
+            str(tmp_path / "revision.png"),
+            "--html",
+        ],
+    )
+    assert cli.main() == 1
+    html = capsys.readouterr().out
+    assert "Fringe ΔRGB (black / white)" in html and "<td>64 / 0</td>" in html
+
+
+def test_gateway_line_gate_rejects_antialias_halo(tmp_path, white_plate):
+    art = tmp_path / "board" / "work"
+    art.mkdir(parents=True)
+    folder = tmp_path / "revision"
+    captures = folder / "captures"
+    captures.mkdir(parents=True)
+    white_plate.save(art / "front.png")
+    candidate = white_plate.copy()
+    candidate.paste((255, 255, 255, 112), (24, 20, 25, 80))
+    candidate.save(captures / "front.png")
+    view = gateway.View(reference="front.png", regional_minimum=score.MINIMUM)
+    result = gateway.measure(folder, {"front.png": view.model_dump()})
+    scores = gateway.measurements(result)
+    assert all(scores[f"{kind}.front.png"] >= score.MINIMUM for kind in ("view", "region", "rgba"))
+    assert scores["line.front.png"] == 749019
+    report = result["front.png"]["reference_score"]
+    assert not report["passed"] and report["lispect"]["status"] == "proved"
+
+
+@pytest.mark.parametrize(
+    ("box", "same_ppm", "passes"),
+    [((25, 25, 45, 45), 960000, True), ((0, 0, 100, 100), 0, False)],
+    ids=["local", "full-frame"],
+)
+def test_one_code_value_color_shift_depends_on_area(tmp_path, box, same_ppm, passes):
+    ideal = Image.new("RGBA", (100, 100), (128, 128, 128, 255))
+    candidate = ideal.copy()
+    candidate.paste((129, 128, 128, 255), box)
+    report = _flat_scores(tmp_path, ideal, candidate)
+    registration = report["registration"]
+    assert score.MINIMUM < report["minimum"] < 1_000_000
+    assert registration["line_ppm"] == 1_000_000 and registration["same_ppm"] == same_ppm
+    assert registration["difference_box"] == list(box) and report["passed"] is passes
+    assert all(_matte_delta(ideal, candidate, matte) == 1 for matte in ("white", "black"))
 
 
 def test_lines_block_even_when_almost_all_pixels_match():
@@ -173,13 +312,18 @@ def test_lines_block_even_when_almost_all_pixels_match():
     assert not report["passed"]
 
 
-def test_ordered_layers_cover_occluded_rgb_and_alpha(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize(
+    "changed_pixel", [(71, 40, 35, 255), (70, 40, 35, 254)], ids=["rgb", "alpha"]
+)
+def test_ordered_layers_cover_occluded_rgb_and_alpha(tmp_path, monkeypatch, capsys, changed_pixel):
+    from astrally.production import registered_layers
+
     ideal, bad, good = (tmp_path / name for name in ("ideal", "bad", "good"))
     for folder in (ideal, bad, good):
         folder.mkdir()
         base = sample().convert("RGBA")
         if folder == bad:
-            base.putpixel((65, 54), (71, 40, 35, 255))
+            base.putpixel((65, 54), changed_pixel)
         base.save(folder / "01-base.png")
         top = Image.new("RGBA", base.size)
         top.paste((0, 120, 240, 255), (55, 40, 90, 70))
@@ -188,8 +332,18 @@ def test_ordered_layers_cover_occluded_rgb_and_alpha(tmp_path, monkeypatch, caps
     first, last = result["rounds"]
     assert first["passed"] and result["strongest_round"] == 1
     assert last["registration"]["exact"] and not last["exact"] and not last["passed"]
+    assert last["exact_required"] and last["score_ppm"] >= score.MINIMUM
+    assert last["layers"][0]["changed_pixels"] == 1
     assert last["layers"][0]["difference_box"] == [65, 54, 66, 55]
     assert last["layers"][1]["exact"] and last["lispect"]["status"] == "proved"
+    for folder in (ideal, bad):
+        registered_layers.composite(sorted(folder.iterdir())).save(folder.with_suffix(".png"))
+    flat, _ = reference_report.diagnose(
+        ideal.with_suffix(".png"), [bad.with_suffix(".png")], exact=True
+    )
+    assert flat["rounds"][0]["passed"] and flat["rounds"][0]["lispect"]["status"] == "proved"
+    with pytest.raises(ValueError, match="Lispect"):
+        score.prove(dict(last, passed=True), score.MINIMUM)
     monkeypatch.setattr(
         sys, "argv", ["astrally", "reference-score", str(ideal), str(bad), "--html"]
     )
@@ -257,17 +411,21 @@ def test_astrally_openraster_crops_and_merged_evidence(tmp_path):
 
     from astrally.production.mouth_layer import _stack
 
-    def archive(name, *, defect=False, stale=False, x=25):
+    def archive(name, *, defect=False, stale=False, hidden=False, x=25):
         path = tmp_path / name
         back = sample()
         tile = Image.new("RGBA", (16, 20), (255, 181, 72, 255))
         if defect:
             back.putpixel((35, 45), (71, 40, 35))
         merged = back.convert("RGBA")
-        merged.alpha_composite(tile, (x, 40))
+        if not hidden:
+            merged.alpha_composite(tile, (x, 40))
         with ZipFile(path, "x") as f:
             f.writestr("mimetype", "image/openraster")
-            f.writestr("stack.xml", _stack(merged, (x, 40, x + 16, 60), ["ink"]))
+            layout = _stack(merged, (x, 40, x + 16, 60), ["ink"])
+            if hidden:
+                layout = layout.replace(b'name="ink"', b'name="ink" visibility="hidden"')
+            f.writestr("stack.xml", layout)
             for key, im in (
                 ("data/base.png", back),
                 ("data/ink.png", tile),
@@ -291,3 +449,5 @@ def test_astrally_openraster_crops_and_merged_evidence(tmp_path):
         reference_report.diagnose(ideal, [archive("stale.ora", stale=True)])
     with pytest.raises(ValueError, match="position"):
         reference_report.diagnose(ideal, [archive("moved.ora", x=24)])
+    with pytest.raises(ValueError, match="Unsupported OpenRaster layer settings"):
+        reference_report.diagnose(ideal, [archive("hidden.ora", hidden=True)])
