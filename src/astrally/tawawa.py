@@ -148,51 +148,63 @@ def write_mesh_cache(stage, report, binding):
     }
 
 
+def bake_reference(output, *, preset="walk", frames=60, checkout=None, binding=None):
+    """Bake the pinned reference into a fresh directory and return its receipt."""
+    node = shutil.which("node")
+    if not node:
+        raise ValueError("Node.js 22 or later is required for Tawawa")
+    if not 1 <= frames <= 600:
+        raise ValueError("Choose 1 to 600 frames")
+    out = output.absolute()
+    if out.exists() or out.is_symlink():
+        raise FileExistsError(f"Choose a new Tawawa output directory: {out}")
+    script = Path(__file__).with_name("scripts") / "tawawa_bake.mjs"
+    with TemporaryDirectory(dir=out.parent) as temp:
+        stage = Path(temp) / "take"
+        stage.mkdir()
+        command = [node, str(script), str(stage), preset, str(frames)]
+        if checkout:
+            command.append(str(checkout.resolve(strict=True)))
+        result = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            timeout=390,
+            check=False,
+        )
+        if result.returncode:
+            detail = next(
+                (line for line in result.stderr.splitlines() if "Error:" in line),
+                result.stderr.strip() or str(result.returncode),
+            )
+            raise ValueError(f"Tawawa solver failed: {detail}")
+        report = json.loads(result.stdout)
+        write_mesh_cache(stage, report, binding)
+        program = verify(report, frames, stage / "displacements.f64le")
+        (stage / "checks.lisp").write_text(program, encoding="utf-8")
+        (stage / "reference.json").write_text(
+            json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8"
+        )
+        # Reserve the destination before replacing it with the complete take.
+        out.mkdir()
+        try:
+            stage.rename(out)
+        except OSError:
+            out.rmdir()
+            raise
+    return report
+
+
 def bake(args):
     try:
-        node = shutil.which("node")
-        if not node:
-            raise ValueError("Node.js 22 or later is required for Tawawa")
-        if not 1 <= args.frames <= 600:
-            raise ValueError("Choose 1 to 600 frames")
-        out = args.output.absolute()
-        if out.exists() or out.is_symlink():
-            raise FileExistsError(f"Choose a new Tawawa output directory: {out}")
-        script = Path(__file__).with_name("scripts") / "tawawa_bake.mjs"
-        with TemporaryDirectory(dir=out.parent) as temp:
-            stage = Path(temp) / "take"
-            stage.mkdir()
-            command = [node, str(script), str(stage), args.preset, str(args.frames)]
-            if args.checkout:
-                command.append(str(args.checkout.resolve(strict=True)))
-            result = subprocess.run(
-                command,
-                capture_output=True,
-                text=True,
-                timeout=390,
-                check=False,
-            )
-            if result.returncode:
-                detail = next(
-                    (line for line in result.stderr.splitlines() if "Error:" in line),
-                    result.stderr.strip() or str(result.returncode),
-                )
-                raise ValueError(f"Tawawa solver failed: {detail}")
-            report = json.loads(result.stdout)
-            write_mesh_cache(stage, report, args.bind)
-            program = verify(report, args.frames, stage / "displacements.f64le")
-            (stage / "checks.lisp").write_text(program, encoding="utf-8")
-            (stage / "reference.json").write_text(
-                json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8"
-            )
-            # Reserve the destination before replacing it with the complete take.
-            out.mkdir()
-            try:
-                stage.rename(out)
-            except OSError:
-                out.rmdir()
-                raise
-        print(json.dumps(report, allow_nan=False) if args.json else out)
+        report = bake_reference(
+            args.output,
+            preset=args.preset,
+            frames=args.frames,
+            checkout=args.checkout,
+            binding=args.bind,
+        )
+        print(json.dumps(report, allow_nan=False) if args.json else args.output.absolute())
         return 0
     except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as exc:
         message = json.dumps({"error": str(exc)}) if args.json else f"astrally tawawa-bake: {exc}"

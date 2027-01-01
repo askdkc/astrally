@@ -10,6 +10,15 @@ stores the two patches' displacements at 60 fps.
 
 ## Bake a reference
 
+MCP clients can pass the underlying motion brief to `astrally_plan`, such as
+“add torso follow-through during an adult character's walk”. The plan surfaces
+Tawawa without requiring its name in the brief. Read the guide with
+`astrally_guide(name="tawawa")` and call
+`astrally_tawawa_bake(out="review/tawawa-walk", adult=true, preset="walk", frames=60)`
+when the character is confirmed adult. Use a fresh output directory whose
+parent exists. The tool returns project-relative paths to the mesh cache and
+Lispect receipt.
+
 Astrally packages the pinned solver and reference mesh. A bake runs offline
 with Node.js 22 or later, Lispect and Z3.
 

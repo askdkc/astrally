@@ -70,6 +70,25 @@ def _cues(key: str, words: str, sources: str) -> tuple[str, ...]:
     return tuple(dict.fromkeys([key, *words.split(), *handles]))
 
 
+def tawawa_cue(text: str) -> str:
+    """Identify requests for torso follow-through in English or Japanese."""
+    text = unicodedata.normalize("NFKC", text).casefold().replace("_", "-")
+    for name in ("tawawa", "tawawa-engine", "タワワエンジン"):
+        if matches_cue(name, text):
+            return name
+    torso = ("torso", "chest", "thorax", "bust", "breast", "breasts", "upper-body", "胸", "胴体")
+    motion = (
+        "secondary-motion", "soft-tissue", "follow-through", "settling", "sway", "bounce",
+        "二次動作", "二次モーション", "軟部組織", "揺れ",
+    )
+    for part in torso:
+        if matches_cue(part, text):
+            for behavior in motion:
+                if matches_cue(behavior, text):
+                    return f"{part} {behavior}"
+    return ""
+
+
 def search(cards: Catalog, query: str | None) -> Catalog:
     """Rank by distinct matching cues, keeping the index order for ties."""
     if query is not None and not query.strip():
@@ -79,6 +98,8 @@ def search(cards: Catalog, query: str | None) -> Catalog:
     for key, card in cards.items():
         cues = _cues(key, card["cues"], card["sources"])
         matches = [cue for cue in cues if text and matches_cue(cue, text)]
+        if key == "tawawa" and not matches and (cue := tawawa_cue(text)):
+            matches.append(cue)
         if matches or query is None:
             hits[key] = {"title": card["title"], "match": " ".join(matches)}
     return dict(sorted(hits.items(), key=lambda item: -len(item[1]["match"].split())))

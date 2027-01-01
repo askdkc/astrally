@@ -170,7 +170,7 @@ Cues · tawawa-engine Tawawa_Engine タワワエンジン
 
 **Use** Try a Tawawa motion reference after rig approval when the shot calls for torso secondary motion on a confirmed adult character.
 
-**Build** Read astrally_guide(name="tawawa") or `astrally docs prompts tawawa`. Bake a short reference from the solver bundled in Astrally. Use the matching mesh and MDD, or supply reviewed target weights in a standalone installation.
+**Build** Read astrally_guide(name="tawawa") or `astrally docs prompts tawawa`. Call astrally_tawawa_bake for a short reference once the character is confirmed adult. Use the matching mesh and MDD, or supply reviewed target weights in a standalone installation.
 
 **Check** Verify the cache with Lispect. On the reopened Blender rig copy, compare timing, clearance, silhouettes and settling against the existing action.
 

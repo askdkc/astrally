@@ -10,7 +10,7 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
-from astrally.docs.astra import matches_cue
+from astrally.docs.astra import matches_cue, tawawa_cue
 from astrally.docs.production import PROMPTS, production_root
 from astrally.production.color_quality import recommendations
 
@@ -195,8 +195,7 @@ def scene_skills(shots: dict[str, str], genres: list[str] | None = None) -> dict
         unimate = matches_cue("unimate", text)
         if unimate:
             unimate_shots.append(shot)
-        tawawa = text.replace("_", "-")
-        if any(matches_cue(cue, tawawa) for cue in ("tawawa", "tawawa-engine", "タワワエンジン")):
+        if tawawa_cue(text):
             tawawa_shots.append(shot)
         if unimate or any(matches_cue(cue, text) for cue in RIG_CUES):
             rig_shots.append(shot)

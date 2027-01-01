@@ -60,7 +60,7 @@ def test_global_install_stdio_and_uninstall(tmp_path, gateway_mode):
             await client.initialize()
             await client.send_ping()
             tools = {t.name for t in (await client.list_tools()).tools}
-            assert {"astrally_plan", "astrally_face_inventory"} <= tools
+            assert {"astrally_plan", "astrally_face_inventory", "astrally_tawawa_bake"} <= tools
             assert ("astrally_gateway" in tools) == gateway_mode
             assert ("astrally_check" in tools) != gateway_mode
             assert "astrally_finish_render" not in tools
@@ -71,6 +71,7 @@ def test_global_install_stdio_and_uninstall(tmp_path, gateway_mode):
             (guard / "guard.json").write_text("{}")
             names = {t.name for t in (await client.list_tools()).tools}
             assert "astrally_plan" in names and "astrally_face_actor" not in names
+            assert "astrally_tawawa_bake" not in names
             assert (await client.call_tool("astrally_check", {"files": ["x"]})).isError
 
     asyncio.run(check())

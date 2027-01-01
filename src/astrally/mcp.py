@@ -641,6 +641,7 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
                     "astrally_fit",
                     "astrally_liteca_status",
                     "astrally_tooncrafter_status",
+                    "astrally_tawawa_bake",
                 }
             return available
         return guidance if limited() else None
@@ -675,6 +676,10 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
             "astrally_japanimation with plan=['model-sheet'] or ['character-modeling']. "
             "For img2threejs, 8方向から3D化 or a textured 360° character GLB, start with "
             "astrally_img2threejs({}) or read astrally_guide(name='img2threejs'). "
+            "For chest or torso secondary motion, identify the relevant method from the brief "
+            "with astrally_plan. If the character is confirmed adult and a motion reference "
+            "fits the brief, use astrally_tawawa_bake without asking the director to name a "
+            "solver. Use the result as reference and preserve the approved rig and job gates. "
             "Atlas, event and cut reviews save evidence only with out. "
             "For per-part timing, reusable motion curves and director controls, read "
             "astrally_guide(name='motion'). Preserve source pins and approval gates."
@@ -1169,6 +1174,43 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
 
         result = await asyncio.to_thread(stage, project_path(root, out), clip, cycles)
         return compact({**result, "out": out})
+
+    @server.tool(annotations=evidence, structured_output=False)
+    async def astrally_tawawa_bake(
+        out: str,
+        adult: Literal[True],
+        preset: Literal["standing", "walk"] = "walk",
+        frames: Annotated[int, Field(ge=1, le=600)] = 60,
+        binding: str | None = None,
+    ) -> str:
+        """Bake torso secondary motion for a confirmed adult into a new project directory.
+
+        Use for chest or soft-tissue follow-through, sway and settling in a standing
+        or walking reference. Choose it from the motion brief even if it omits the
+        engine name. Returns a Lispect-verified 60 fps MDD and its reference mesh.
+        An explicit target binding is available on standalone installations.
+        """
+        from astrally.tawawa import bake_reference
+
+        target = project_path(root, out)
+        if binding is not None and gateway_required():
+            raise ValueError("Character mesh binding requires the registered production workflow")
+        source = local(root, binding) if binding is not None else None
+        enforce([target] if source is None else [target, source])
+        result = await asyncio.to_thread(
+            bake_reference, target, preset=preset, frames=frames, binding=source
+        )
+        files = {key: str(Path(out) / filename) for key, filename in (
+            ("report", "reference.json"),
+            ("cache", "motion.mdd"),
+            ("checks", "checks.lisp"),
+        )}
+        if source is None:
+            files["mesh"] = str(Path(out) / "torso.obj")
+        return compact({
+            "out": out, "frames": result["frames"], "fps": result["fps"],
+            "lispect": result["lispect"], "files": files,
+        })
 
     @server.tool(annotations=evidence, structured_output=False)
     async def astrally_motion_natupy_rig(
