@@ -1,27 +1,25 @@
 # Google GNM Shape in Astrally
 
 Astrally evaluates the public Google GNM v4 Head and Body Preview models from
-local NPZ archives. The evaluator retains the source mesh's vertex and face order,
+local NPZ archives. Astrally owns the archive loader, evaluator, dense comparison
+path and mesh export. The evaluator retains the source mesh's vertex and face order,
 UDIM coordinates, Head pose correctives and Body swing-twist helper joints.
 It skips only zero coefficients and zero weights. The prepared API reuses the
 bind geometry and joint centers when identity stays fixed across frames.
 
-The CLI selects Metal by default on macOS. The NumPy CPU option works without
-a compiler. The native CPU path uses a C++
-toolchain and accumulates the affine skinning terms in FP64 before returning FP32
-vertices. The Metal path requires macOS and Lispect. It uses the Metal shader
+The CLI selects Metal by default on macOS. Lispect compiles the model's
+parent, deformation-route and UDIM rules for every device choice. The native
+CPU path uses a C++ toolchain and accumulates the affine skinning terms in
+FP64 before returning FP32 vertices. The Metal path uses the skinning shader
 generated and checked by Lispect and supports up to eight nonzero skinning
 weights per vertex. The released Head and Body use at most two and six,
 respectively.
 
 ## Installation
 
-Install the upstream package in the Python 3.12+ environment that runs
-Astrally. This is the upstream revision used for the parity check.
-
-```sh
-python -m pip install 'google-gnm @ git+https://github.com/google/GNM.git@aa3c1150a8b0ab75304cd8784a840accb5a47f0c'
-```
+Use Astrally's standard NumPy environment with Lispect, Z3 and Clang.
+The Shape commands load the model archives directly and have no
+`google-gnm`, TensorFlow or notebook runtime dependency.
 
 Download the archives you need from [Google's v4 model repository](https://huggingface.co/google/gnm-v4/tree/main/v4_0).
 Astrally reads an explicit local file and performs no network transfer during
@@ -63,9 +61,10 @@ actor = shape.prepare(identity)
 vertices = actor.evaluate(expression, rotations, translation)
 ```
 
-Google's [GNM Head Prediction](https://github.com/google/GNM/blob/main/gnm/prediction/README.md)
-can supply these same four fields. Run the image or video predictor upstream
-and pass its v4 Head parameters to the evaluator.
+The four inputs can also come from
+[GNM Head Prediction](https://github.com/google/GNM/blob/main/gnm/prediction/README.md)
+or another fitter that exports compatible v4 Head parameters. These commands
+evaluate the parameters and mesh data in the supplied archives.
 
 ## Benchmark
 
@@ -73,17 +72,24 @@ and pass its v4 Head parameters to the evaluator.
 astrally --json gnm benchmark gnm_head.npz --device cpu
 astrally --json gnm benchmark gnm_body.npz --device metal
 lispect --json verify src/astrally/direct/gnm_skin.lisp
+lispect --json verify src/astrally/direct/gnm_model.lisp
 ```
 
-The benchmark times the official GNM NumPy forward pass and Astrally on the
-same parameters, weight archive and machine. It uses a fixed identity, a
+The benchmark times Astrally's dense NumPy evaluator and optimized backend on
+the same parameters, weight archive and machine. It uses a fixed identity, a
 changing eight-frame pose sequence by default, and unposed, pose-only, sparse
 and dense expression workloads. It reports median warmed frame time and
 the largest and RMS Euclidean differences across all vertices. The parity
 limit is 10 µm per vertex. The 500× speed target is tracked separately.
-The FP64 run of the upstream evaluator provides a separate numerical reference
-for the RMS positional error of both FP32 paths.
+The FP64 dense pass provides a separate numerical reference for both FP32 paths.
 One-time model setup is reported outside the frame timings. The benchmark
 does not measure perception, visual identity, rendering or artistic quality.
-Lispect verifies kernel index and dispatch bounds. The matched geometry tests
-measure floating-point agreement.
+Lispect verifies kernel index and dispatch bounds, parent order and helper
+joint routing. The matched geometry tests measure floating-point agreement.
+The independent parity check uses the
+[pinned upstream source](https://github.com/google/GNM/tree/aa3c1150a8b0ab75304cd8784a840accb5a47f0c)
+in a separate test environment and compares all vertices and per-corner UVs.
+On Apple silicon, four frames per v4 archive, including a twist past π,
+matched the upstream FP64 output within 0.11 µm for Head and 0.78 µm
+for Body across CPU and Metal. Triangle and quad indices and per-corner
+UDIM coordinates matched exactly.

@@ -1,4 +1,4 @@
-"""Export evaluated GNM Shape geometry and benchmark against the official forward pass."""
+"""Export evaluated GNM Shape geometry and benchmark against the dense CPU reference."""
 
 import json
 import os
@@ -82,7 +82,9 @@ def register(subparsers):
     evaluate = actions.add_parser("evaluate", help="Write an evaluated mesh as OBJ or NPZ")
     evaluate.add_argument("--params", type=Path, help="NPZ of GNM coefficients and joint poses")
     evaluate.add_argument("-o", "--output", type=Path, required=True, help="New OBJ or NPZ path")
-    benchmark = actions.add_parser("benchmark", help="Compare against official NumPy GNM Shape")
+    benchmark = actions.add_parser(
+        "benchmark", help="Compare against Astrally's dense NumPy reference",
+    )
     benchmark.add_argument("--frames", type=int, default=8)
     benchmark.add_argument("--repeats", type=int, default=7)
     for action in (evaluate, benchmark):

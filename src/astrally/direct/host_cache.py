@@ -69,6 +69,7 @@ def compiled_host(
         "edge_metal",
         "gnm_metal",
         "gnm_cpu",
+        "gnm_model",
         "temporal_parts",
         "muse_rgb",
         "review_pixels",
@@ -109,6 +110,7 @@ def compiled_host(
         "edge_metal",
         "gnm_metal",
         "gnm_cpu",
+        "gnm_model",
         "temporal_parts",
         "muse_rgb",
         "review_pixels",
@@ -184,7 +186,7 @@ def compiled_host(
         kernels = (source.with_name("edge_min.lisp"),)
     elif name == "gnm_metal":
         kernels = (source.with_name("gnm_skin.lisp"),)
-    if name in ("finish_lispect", "hybrid_guard") or name in bridges or kernels:
+    if name in ("finish_lispect", "hybrid_guard", "gnm_model") or name in bridges or kernels:
         if not kernels:
             source = source.with_name(
                 "finish_counts.lisp" if name == "finish_lispect" else name + ".lisp"
@@ -218,7 +220,7 @@ def compiled_host(
                 raise RuntimeError("Set LISPECT_RUNTIME_DIR to the Lispect compiler directory")
             flags.extend(["-dynamiclib", "-I", str(metal.parent)])
             dependencies.extend([sha256(metal), *(sha256(k) for k in kernels)])
-        elif name == "hybrid_guard":
+        elif name in ("hybrid_guard", "gnm_model"):
             flags = [str(exe), "build", "--shared", "--verified"]
         elif name in bridges:
             if not clang:

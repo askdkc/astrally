@@ -6,6 +6,8 @@ from pathlib import Path
 
 import numpy as np
 
+from .model import Model, deformation_routes
+from .pose import correctives, solve
 from .skinning import Skinning
 
 PARAMETERS = ("identity", "expression", "rotations", "translation")
@@ -40,16 +42,21 @@ class _ExpressionBasis:
 
     def __init__(self, basis):
         support = np.any(basis != 0, axis=2)
-        masks, groups = np.unique(np.packbits(support, axis=1), axis=0, return_inverse=True)
-        # Custom models may have many unrelated component supports.
-        if len(masks) > 16 or np.count_nonzero(support) * 2 > support.size:
+        if np.count_nonzero(support) * 2 > support.size:
             self._dense = basis
             self._blocks = ()
             return
+        groups = {}
+        for index, row in enumerate(np.packbits(support, axis=1)):
+            groups.setdefault(row.tobytes(), []).append(index)
+            if len(groups) > 16:
+                self._dense = basis
+                self._blocks = ()
+                return
         self._dense = None
         self._blocks = []
-        for group in range(len(masks)):
-            coefficients = np.flatnonzero(groups == group)
+        for mask in sorted(groups):
+            coefficients = np.asarray(groups[mask])
             vertices = np.flatnonzero(support[coefficients[0]])
             if len(vertices):
                 block = basis[coefficients[:, None], vertices]
@@ -72,7 +79,7 @@ class _ExpressionBasis:
 class Shape:
     """Load once and optionally pin an identity for successive expressions and poses.
 
-    Keep the upstream NumPy model immutable for the lifetime of this evaluator.
+    Keep the model data immutable for the lifetime of this evaluator.
     Leading parameter axes broadcast. Coordinates and angles use the source model's
     space and rotation frame.
     """
@@ -83,19 +90,18 @@ class Shape:
         self.model = model
         self.device = device
         self.rig = model.deformation_rig
+        self._routes = getattr(self.rig, "routes", None)
+        if self.rig is not None and self._routes is None:
+            self._routes = deformation_routes(
+                self.rig.control_joint_indices, self.rig.twist_driver_indices, model.num_joints,
+            )
         weights = model.skinning_weights if self.rig is None else self.rig.skinning_weights
         self.skin = Skinning(weights, device)
         self._expressions = _ExpressionBasis(model.expression_basis)
 
     @classmethod
     def load(cls, path: Path, *, device="cpu"):
-        try:
-            from gnm.shape import gnm_numpy
-        except ImportError as exc:
-            raise RuntimeError(
-                "GNM Shape requires Python 3.12+ and Google GNM (see docs/GNM.md)"
-            ) from exc
-        return cls(gnm_numpy.GNM.from_custom_file(str(path)), device=device)
+        return cls(Model.load(path), device=device)
 
     def prepare(self, identity=None):
         identity = _parameter(identity, (self.model.identity_dim,), "identity")
@@ -139,26 +145,6 @@ class Shape:
             np.broadcast_to(translation, (*batch, 3)),
         )
 
-    def _transforms(self, joints, rotations, translation):
-        model = self.model
-        if self.rig is None:
-            return model.joint_transforms_world(joints, rotations, translation), joints
-
-        from gnm.shape import gnm_common, gnm_deformation_rig
-
-        if model.rotation_frame.name == "BONE_ALIGNED":
-            rotations = model.bone_aligned_to_world_aligned_rotations(rotations)
-        control = gnm_common.joint_transforms_world(
-            joints=joints, rotations=rotations, translation=translation,
-            joint_parent_indices=model.joint_parent_indices,
-        )
-        posed = gnm_deformation_rig.deformation_joint_transforms_world(
-            joint_transforms=control, rotations=rotations, deformation_rig=self.rig,
-            bone_aligned_template_joint_orientations=model.bone_aligned_template_joint_orientations,
-        )
-        centers = joints[self.rig.control_joint_indices] if self.rig.has_helper_joints else joints
-        return posed, centers
-
 
 class PreparedShape:
     """A bind mesh and joint centers for one identity, reused across frames."""
@@ -193,11 +179,15 @@ class PreparedShape:
             vertices *= shape.skin.mass
             result = vertices
         else:
+            world, posed, bind, local = solve(
+                model, self._joints, rotations, translation, shape._routes,
+            )
             if model.pose_correctives_regressor is not None:
-                vertices += model.compute_pose_correctives(rotations)
-            transforms, centers = shape._transforms(self._joints, rotations, translation)
-            affine = transforms[:, :3].astype(np.float64 if shape.device == "cpu" else np.float32)
-            affine[:, :, 3] -= (affine[:, :, :3] @ centers[..., None])[..., 0]
+                vertices += correctives(model, local)
+            dtype = np.float64 if shape.device == "cpu" else np.float32
+            affine = np.empty((len(world), 3, 4), dtype)
+            affine[:, :, :3] = world
+            affine[:, :, 3] = posed - (affine[:, :, :3] @ bind[..., None])[..., 0]
             result = shape.skin.apply(vertices, affine)
         if not np.isfinite(result).all():
             raise ValueError("GNM parameters produced non-finite vertices")

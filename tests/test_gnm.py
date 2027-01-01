@@ -1,6 +1,7 @@
 """GNM skinning parity, including the Body preview's extra joint influences."""
 
 import os
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -49,6 +50,58 @@ def test_expression_compaction_preserves_overlapping_support():
     expected = base + np.einsum("e,evc->vc", values, components)
     np.testing.assert_allclose(evaluator.apply(base, values), expected, atol=2e-6, rtol=1e-6)
     np.testing.assert_array_equal(evaluator.apply(base, np.zeros_like(values)), base)
+
+
+@pytest.fixture
+def tiny_archive(tmp_path):
+    if not shutil.which(os.environ.get("LISPECT", "lispect")):
+        pytest.skip("Requires the Lispect toolchain")
+    points = np.array([[1, 0, 0], [2, 0, 0], [2, 1, 0], [1, 1, 0]], np.float32)
+    arrays = dict(
+        version="4.0", variant="body",
+        template_vertex_positions=points, template_joint_positions=np.zeros((2, 3)),
+        joint_names=("root", "driver"), identity_names=("scale",), expression_names=("raise",),
+        joint_parent_indices=[-1, 0], vertex_identity_basis=np.zeros((1, 4, 3)),
+        joint_identity_basis=np.zeros((1, 2, 3)), expression_basis=np.zeros((1, 4, 3)),
+        skinning_weights=np.array([[1] * 4, [0] * 4]),
+        quads=[[0, 1, 2, 3]], triangles=[[0, 1, 2], [0, 2, 3]],
+        quad_uvs=np.zeros((1, 4, 2)), triangle_uvs=np.zeros((2, 3, 2)),
+        vertex_group_names=["tongue"], vertex_groups=np.ones((1, 4)),
+        bone_aligned_template_joint_orientations=np.stack([np.eye(3)] * 2),
+    )
+    arrays.update({
+        "deformation_rig/joint_names": ("root", "driver", "helper"),
+        "deformation_rig/control_joint_indices": [0, 1, 0],
+        "deformation_rig/twist_driver_indices": [-1, -1, 1],
+        "deformation_rig/twist_fractions": [0, 0, 0.5],
+        "deformation_rig/skinning_weights": np.array([[0] * 4, [0] * 4, [1] * 4]),
+    })
+    path = tmp_path / "compact.npz"
+    return path, arrays
+
+
+def test_checked_archive_twist_and_udim(tiny_archive):
+    path, arrays = tiny_archive
+    np.savez(path, **arrays)
+    evaluator = Shape.load(path, device="numpy")
+    result = evaluator.evaluate(rotations=[[0, 0, 0], [0, 0, np.pi / 2]], translation=[0, 0, 1])
+    np.testing.assert_allclose(result[0], [2**-0.5, 2**-0.5, 1], atol=1e-6)
+    np.testing.assert_array_equal(evaluator.model.quad_uvs_udim[0], [[6, 0]] * 4)
+    np.testing.assert_array_equal(evaluator.model.triangle_uvs_udim[0], [[6, 0]] * 3)
+
+
+@pytest.mark.parametrize(("field", "value", "error"), [
+    ("joint_parent_indices", [-1, 1], "joint parents"),
+    ("deformation_rig/twist_driver_indices", [-1, -1, 2], "deformation joint indices"),
+    ("triangles", [[0, 1, 4], [0, 2, 3]], "out-of-range vertex"),
+    ("vertex_groups", np.zeros((1, 4)), "exactly one UDIM region"),
+])
+def test_bad_archive_cannot_enter_evaluation(tiny_archive, field, value, error):
+    path, arrays = tiny_archive
+    arrays[field] = value
+    np.savez(path, **arrays)
+    with pytest.raises(ValueError, match=error):
+        Shape.load(path, device="numpy")
 
 
 @pytest.mark.parametrize("variant", ["head", "body"])

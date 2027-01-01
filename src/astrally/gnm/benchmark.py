@@ -69,7 +69,7 @@ def compare(path, device, frames, repeats):
             for item in parameters
         ])
         if fp64.dtype != np.float64:
-            raise ValueError("The upstream NumPy evaluator did not preserve float64 inputs")
+            raise ValueError("The dense NumPy evaluator did not preserve float64 inputs")
         baseline_rms = _rms(baseline - fp64)
         candidate_rms = _rms(actual - fp64)
         error = actual - baseline
@@ -77,16 +77,17 @@ def compare(path, device, frames, repeats):
         worst_frame, worst_vertex = np.unravel_index(squared.argmax(), squared.shape)
         baseline_ms, fast_ms = _measure(reference, candidate, repeats)
         cases[label] = dict(
-            google_numpy_ms_per_frame=baseline_ms / frames, astrally_ms_per_frame=fast_ms / frames,
+            dense_numpy_ms_per_frame=baseline_ms / frames, astrally_ms_per_frame=fast_ms / frames,
             speedup=baseline_ms / fast_ms, max_vertex_error_m=float(np.sqrt(squared.max())),
             rms_vertex_error_m=float(np.sqrt(squared.mean())),
-            google_rms_vs_fp64_m=baseline_rms,
+            dense_numpy_rms_vs_fp64_m=baseline_rms,
             astrally_rms_vs_fp64_m=candidate_rms,
             rms_error_reduction=baseline_rms / candidate_rms if candidate_rms else None,
             worst_frame=int(worst_frame), worst_vertex=int(worst_vertex),
         )
     return dict(
         model_sha256=digest, model_version=model.version.value, variant=model.variant.value,
+        baseline="astrally-dense-numpy",
         vertices=model.num_vertices, triangles=len(model.triangles), device=device,
         platform=platform.platform(), numpy=np.__version__, frames=frames, repeats=repeats,
         seed=SEED, setup_ms=setup_ms, max_allowed_vertex_error_m=MAX_VERTEX_ERROR_M,
