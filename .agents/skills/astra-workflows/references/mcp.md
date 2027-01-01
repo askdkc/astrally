@@ -4,8 +4,9 @@ For persistent Codex registration, run `astrally mcp install --global` once.
 Check `astrally mcp status` and start a new session. Remove the entry with
 `astrally mcp uninstall`. Registration uses the current Codex account and
 does not initialize projects. The global server uses its launch directory.
-In a project protected with `astrally init`, it exposes only context, plans,
-guides, JAPANIMATION references and intent preflight. Only the operator should
+In a project protected with `astrally init`, it exposes context, plans, quality
+checklists, guides, JAPANIMATION references and intent preflight, plus the job
+gateway when required by the host. Only the operator should
 initialize a project and pin its plan. Follow the [host setup](../../../../docs/ProductionGates.md#host-setup).
 
 For a single session in an unprotected project, run `astrally` in your project folder. It starts Codex with that folder as
@@ -28,8 +29,9 @@ paths with absolute paths. Choose a trusted project directory for the root.
 ```
 
 Keep one server process per project. All file arguments are relative to its root.
-The server uses local Python checks and never launches Blender, runs a submitted
-command or grants approval. The atlas, event and cut tools save review files
+The server uses purpose-built tools. Some checks reopen Blender, including
+version 2 face evidence replay. Follow the host setup before using them. The
+atlas, event and cut tools save review files
 only with an explicit `out`. Finish rendering requires the server option
 `--allow-finish-render`. Its tools are for the production agent.
 Keep the briefing and working notes out of blind review.
@@ -48,6 +50,15 @@ Keep the briefing and working notes out of blind review.
    with `{"ids":["route","clock"],"full":true}` for full guidance and sources.
    An empty match list means the catalog has no cue for this brief. Send
    `{}` to list all workflow IDs and titles.
+
+   Use `astrally_quality_plan({})` to list quality stages. Select all applicable
+   stages, for example `{"stages":["anime-face","garment","rig-motion"]}`.
+   Anime face checks include the character and hair/eye prerequisites. Include
+   `reference-video` whenever matching footage. Follow the returned guides and
+   collect the named evidence on the saved revision. The `mcp` booleans report
+   tool visibility for this session. CLI entries identify documented commands
+   subject to host policy. For a registered job, use its gateway and keep any
+   missing evidence pending. A checklist does not run tools or grant approval.
 
    For anime production, call `astrally_japanimation` with
    `{"plan":["character-modeling"]}` before building a character. The JSON
@@ -75,10 +86,20 @@ Keep the briefing and working notes out of blind review.
    send `{"query":"board fit"}` for one matching line per guide or include
    `name` for matching lines in one guide. Search ignores case and character
    width. Results include up to eight excerpts, line numbers and the total
-   match count. Narrow the phrase or read a named guide for more detail.
+   match count. Pass `next_offset` as `offset` for more hits. Bundled documents
+   and skill references also accept their canonical relative path as `name`,
+   for example `docs/Symplect3D.md` or `docs/ProductionGates.md`.
+   For a long guide, include `"cursor":""` with `name` and then pass each
+   `next_cursor` until null. Join the returned `text` pages in order.
    For shared CG and cel recommendations read `{"name":"color-quality"}`.
    Use `astrally_color_quality` with `{"swatches":["#E9604D","#A43442"],"frame":"review.png"}`
    for OKLCH and visible RGB endpoints. Both inputs are optional.
+   Use `astrally_reference_score` with
+   `{"ideal":"art/original.ora","candidates":["art/revision.ora"]}` to replay
+   the Lispect reference comparison on unprotected inputs. Check `passed` for
+   the last round and inspect its regions, layers and `antialias_max_rgb_delta`
+   on black and white. Ordered PNG layer folders and Astrally OpenRaster files
+   require exact RGBA. Set `exact: true` for flat sources that require the same.
 4. Call `astrally_check` with
    `{"files":["examples/minimal.yaml","examples/world/terrace.json"]}`.
    Check up to 16 character YAML, character master or sheet reviews, world,

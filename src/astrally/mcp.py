@@ -53,7 +53,7 @@ def context_page(cursor: str, size: int, *, content: str | None = None) -> dict:
     if cursor:
         pin, _, offset = cursor.partition(":")
         if pin != digest or not offset.isdecimal() or not 0 < int(offset) < len(content):
-            raise ValueError("Invalid cursor or changed briefing. Restart astrally_context.")
+            raise ValueError("Invalid cursor or changed briefing. Restart from the first page.")
         start = int(offset)
     end = min(len(content), start + size)
     return {
@@ -65,8 +65,9 @@ def context_page(cursor: str, size: int, *, content: str | None = None) -> dict:
     }
 
 
-def guide_lookup(root: Path, name: str, query: str) -> str:
+def guide_lookup(root: Path, name: str, query: str, offset: int = 0) -> str:
     paths = skill_paths(root)
+    skills = tuple(paths.values())
     paths["event-review"] = root / "docs/EventReview.md"
     paths["gait"] = root / "docs/GaitReferences.md"
     paths["game-model-detail"] = root / "docs/GameModelDetail.md"
@@ -93,7 +94,17 @@ def guide_lookup(root: Path, name: str, query: str) -> str:
     ):
         paths[guide] = root / japanimation.REFERENCES / f"{guide}.md"
     paths.update({key: root / "docs" / file for key, file in PROMPTS.items()})
-    paths.update(instructions=root / "AGENTS.md", soul=root / "SOUL.md")
+    paths.update(
+        instructions=root / "AGENTS.md", soul=root / "SOUL.md", usage=root / "ASTRALLY-AI-USAGE.md"
+    )
+    for folder in (
+        root / "docs", root / "docs/research", *(path.parent / "references" for path in skills)
+    ):
+        if folder.resolve() != folder:
+            continue
+        for path in sorted(folder.glob("*.md")):
+            if path.is_file() and not path.is_symlink():
+                paths[path.relative_to(root).as_posix()] = path
     section = japanimation.SHEET_GUIDES.get(name)
     if section:
         paths = {name: paths["character-modeling"]}
@@ -111,7 +122,11 @@ def guide_lookup(root: Path, name: str, query: str) -> str:
     if query and not needle:
         raise ValueError("Provide a nonempty search phrase or omit query.")
     hits = []
+    seen = set()
     for key, path in paths.items():
+        if path in seen:
+            continue  # Suppress duplicate hits from canonical paths and short aliases.
+        seen.add(path)
         if path.resolve() != path:
             raise ValueError(f"Linked guide: {key}")
         content = (
@@ -130,7 +145,12 @@ def guide_lookup(root: Path, name: str, query: str) -> str:
             if not name:
                 break  # One hit per guide when searching the whole catalog.
     hits.sort(key=lambda hit: needle not in normalize(hit["name"]))
-    return compact({"matches": hits[:8], "total": len(hits)})
+    end = offset + 8
+    return compact({
+        "matches": hits[offset:end],
+        "total": len(hits),
+        "next_offset": end if end < len(hits) else None,
+    })
 
 
 def workflow_lookup(path: Path):
@@ -618,6 +638,7 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
         "astrally_japanimation",
         "astrally_intent_preflight",
         "astrally_guide",
+        "astrally_quality_plan",
     }
 
     def limited():
@@ -639,6 +660,7 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
                     "astrally_face_inventory",
                     "astrally_face_workflow",
                     "astrally_fit",
+                    "astrally_reference_score",
                     "astrally_liteca_status",
                     "astrally_tooncrafter_status",
                     "astrally_tawawa_bake",
@@ -672,6 +694,8 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
             "page through astrally_context or run astrally agent context. Keep it out of blind "
             "review. Inventory cast and artwork first. Use project-relative paths. "
             "Check project_resources and ZIP entries before requesting missing artwork. "
+            "Use astrally_quality_plan before each production step or repair. Select all "
+            "applicable stages, review prerequisites and keep missing checks open. "
             "For anime characters read astrally_guide(name='character-pack') and request "
             "astrally_japanimation with plan=['model-sheet'] or ['character-modeling']. "
             "For img2threejs, 8方向から3D化 or a textured 360° character GLB, start with "
@@ -729,6 +753,7 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
     ) -> str:
         """Search an English/Japanese brief, select 1–2 IDs or list with {}. Full adds sources.
 
+        Use astrally_quality_plan for the verification checklist of each applicable stage.
         Use field_guide alone with an empty string for the offline index, or a task,
         group or repository name for review checks and unverified project references.
         """
@@ -820,9 +845,36 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
         return compact(compile_lighting(json.loads(payload.decode("utf-8"))))
 
     @server.tool(annotations=readonly, structured_output=False)
-    def astrally_guide(name: str = "", query: Annotated[str, Field(max_length=120)] = "") -> str:
-        """List guides, read one by name or find a literal phrase in one or all (up to 8 hits)."""
-        return guide_lookup(guides, name, query)
+    def astrally_guide(
+        name: str = "",
+        query: Annotated[str, Field(max_length=120)] = "",
+        offset: Annotated[int, Field(ge=0)] = 0,
+        cursor: Annotated[str, Field(max_length=96)] | None = None,
+        size: Annotated[int, Field(ge=256, le=32000)] = 12000,
+    ) -> str:
+        """List guides, read a guide by name/path or search. Follow next_offset for more hits.
+
+        For a long named guide use cursor="" to start paging. Read next_cursor until null.
+        """
+        if cursor is not None:
+            if not name or query or offset:
+                raise ValueError("Page a single named guide without query or offset")
+            return compact(context_page(cursor, size, content=guide_lookup(guides, name, "")))
+        return guide_lookup(guides, name, query, offset)
+
+    @server.tool(annotations=readonly, structured_output=False)
+    async def astrally_quality_plan(
+        stages: Annotated[list[PlanId], Field(min_length=1, max_length=16)] | None = None,
+    ) -> str:
+        """List quality stages with {}, or select all applicable IDs for checks and techniques.
+
+        Read before production and after scope changes. Reports available MCP tools, CLI
+        entry points subject to host policy, and evidence to collect on the saved revision.
+        """
+        from astrally.docs.quality_plan import checklist
+
+        visible = {tool.name for tool in await server.list_tools()}
+        return compact(checklist(stages, visible, gateway=gateway_required(), protected=limited()))
 
     @server.tool(annotations=readonly, structured_output=False)
     def astrally_check(files: Annotated[list[str], Field(min_length=1, max_length=16)]) -> str:
@@ -908,6 +960,26 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
                 if costume_reference is not None else None,
             )
         )
+
+    @server.tool(annotations=readonly, structured_output=False)
+    async def astrally_reference_score(
+        ideal: str,
+        candidates: Annotated[list[str], Field(min_length=1, max_length=10)],
+        exact: bool = False,
+    ) -> str:
+        """Compare registered stills, OpenRaster sources or ordered PNG layer folders.
+
+        Reports each revision with Lispect, per-region and per-layer checks, including
+        black and white antialias deltas. Exact RGBA is automatic for layers. Inspect
+        the latest round's passed field. Use reference-score --html for local visuals.
+        """
+        from astrally.production.reference_report import diagnose
+
+        reference = project_path(root, ideal)
+        revisions = [project_path(root, name) for name in candidates]
+        enforce([reference, *revisions], server=True)
+        report, _ = await asyncio.to_thread(diagnose, reference, revisions, exact=exact)
+        return compact(report)
 
     @server.tool(annotations=evidence, structured_output=False)
     async def astrally_review_events(

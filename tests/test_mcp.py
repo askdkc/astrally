@@ -484,7 +484,9 @@ def test_stdio(tmp_path):
                 "astrally_lighting_plan",
                 "astrally_color_quality",
                 "astrally_output_check",
+                "astrally_reference_score",
                 "astrally_guide",
+                "astrally_quality_plan",
                 "astrally_shot",
                 "astrally_fit",
                 "astrally_tooncrafter_status",
@@ -547,6 +549,31 @@ def test_stdio(tmp_path):
             )
             resource = (await client.list_resources()).resources[0]
             assert str(resource.uri) == "astrally://agent/context"
+            async def quality_call(tool, arguments):
+                result = await client.call_tool(tool, arguments)
+                assert not result.isError, result.content
+                return json.loads(result.content[0].text)
+
+            index = await quality_call("astrally_quality_plan", {})
+            quality = await quality_call(
+                "astrally_quality_plan", {"stages": list(index["available_stages"])}
+            )
+            face = await quality_call("astrally_quality_plan", {"stages": ["anime-face"]})
+            assert list(face["stages"]) == ["character", "hair-eyes", "anime-face"]
+            assert quality["stages"]["still"]["mcp"]["astrally_reference_score"]
+            assert not quality["stages"]["delivery"]["mcp"]["astrally_finish_render"]
+            assert (await client.call_tool("astrally_quality_plan", {"stages": ["unknown"]})).isError
+            for name in {guide for stage in quality["stages"].values() for guide in stage["guides"]}:
+                response = await client.call_tool("astrally_guide", {"name": name})
+                assert not response.isError and response.content[0].text.strip(), name
+            name = "docs/ProductionGates.md"
+            cursor, pages = "", []
+            while cursor is not None:
+                page = await quality_call("astrally_guide", {"name": name, "cursor": cursor})
+                pages.append(page["text"])
+                cursor = page["next_cursor"]
+            assert len(pages) > 1
+            assert "".join(pages) == (production_root() / name).read_text(encoding="utf-8")
             unsafe = await client.call_tool("astrally_intent_preflight", {
                 "task": "How do those 4 fingers connect?", "operation": "line-art",
             })
@@ -811,6 +838,10 @@ def test_guide_search():
     hits = json.loads(guide_lookup(root, "", "Blender"))
     assert hits["total"] > 8 and len(hits["matches"]) == 8
     assert len({h["name"] for h in hits["matches"]}) == 8
+    more = json.loads(guide_lookup(root, "", "Blender", hits["next_offset"]))
+    assert more["matches"] and more["total"] == hits["total"]
+    assert {h["name"] for h in more["matches"]}.isdisjoint(h["name"] for h in hits["matches"])
+    assert guide_lookup(root, "docs/FaceEdges.md", "") == guide_lookup(root, "face-to-face", "")
     for hit in hits["matches"]:
         line = guide_lookup(root, hit["name"], "").splitlines()[hit["line"] - 1]
         assert hit["excerpt"] in line and len(hit["excerpt"]) <= 280

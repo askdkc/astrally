@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 
 def cli(home, *args):
@@ -64,14 +65,42 @@ def test_global_install_stdio_and_uninstall(tmp_path, gateway_mode):
             assert ("astrally_gateway" in tools) == gateway_mode
             assert ("astrally_check" in tools) != gateway_mode
             assert "astrally_finish_render" not in tools
+            assert {"astrally_quality_plan", "astrally_reference_score"} <= tools
             assert not (await client.call_tool("astrally_plan", {})).isError
             assert not list(workspace.iterdir())
+            art = Image.new("RGBA", (100, 100), (255, 255, 255, 0))
+            art.paste((255, 255, 255, 255), (25, 20, 75, 80))
+            art.paste((255, 255, 255, 48), (24, 20, 25, 80))
+            art.save(workspace / "ideal.png")
+            art.paste((255, 255, 255, 112), (24, 20, 25, 80))
+            art.save(workspace / "halo.png")
+            result = await client.call_tool("astrally_reference_score", {
+                "ideal": "ideal.png", "candidates": ["ideal.png", "halo.png"],
+            })
+            assert not result.isError, result.content
+            first, last = json.loads(result.content[0].text)["rounds"]
+            assert first["passed"] and not last["passed"]
+            assert last["lispect"]["status"] == "proved"
+            assert last["registration"]["antialias_max_rgb_delta"] == {"black": 64, "white": 0}
+            assert {p.name for p in workspace.iterdir()} == {"ideal.png", "halo.png"}
+            for path in (str(workspace / "ideal.png"), "../outside.png"):
+                assert (await client.call_tool("astrally_reference_score", {
+                    "ideal": "ideal.png", "candidates": [path],
+                })).isError
             guard = workspace / ".astrally"
             guard.mkdir()
             (guard / "guard.json").write_text("{}")
             names = {t.name for t in (await client.list_tools()).tools}
             assert "astrally_plan" in names and "astrally_face_actor" not in names
             assert "astrally_tawawa_bake" not in names
+            plan = await client.call_tool("astrally_quality_plan", {"stages": ["still"]})
+            assert not plan.isError
+            quality = json.loads(plan.content[0].text)
+            assert quality["execution"]["protected"]
+            assert not quality["stages"]["still"]["mcp"]["astrally_reference_score"]
+            assert (await client.call_tool("astrally_reference_score", {
+                "ideal": "x", "candidates": ["y"],
+            })).isError
             assert (await client.call_tool("astrally_check", {"files": ["x"]})).isError
 
     asyncio.run(check())
