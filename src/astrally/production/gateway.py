@@ -14,7 +14,17 @@ from pydantic import Field
 from astrally.movie.project import Name, Record, Text, fingerprint, read_json, sha256
 from astrally.scripts.cel_law import verify_program
 
-from . import ai_team, fit, gate_evidence, live_sessions, overlay, retired, visual
+from . import (
+    ai_team,
+    fit,
+    gate_evidence,
+    live_sessions,
+    overlay,
+    reference_score,
+    registered_layers,
+    retired,
+    visual,
+)
 from .board import write_once
 from .gates import local
 
@@ -28,15 +38,36 @@ LAW = """
 """
 
 
+OWNED = ("view.", "region.", "line.", "rgba.", "stack.")
+
+
 class View(Record):
     reference: Text
     minimum: int = Field(default=950000, ge=950000, le=1000000)
     stage: Name | None = None
+    layer_index: int | None = Field(default=None, ge=0, lt=registered_layers.MAX_LAYERS)
+    regional_minimum: int | None = Field(default=None, ge=900000, le=1000000)
+
+
+def layer_order(plan):
+    layers = {k: v.layer_index for k, v in plan.views.items() if v.layer_index is not None}
+    if not layers:
+        return []
+    if (
+        sorted(layers.values()) != list(range(len(plan.views)))
+        or len(layers) < 2
+        or plan.studio
+        or plan.blender
+        or len(plan.stages) != 1
+        or any(v.regional_minimum is None for v in plan.views.values())
+    ):
+        raise ValueError("Require one complete ordered stack of 2–64 still layers")
+    return sorted(layers, key=layers.get)
 
 
 def requirements(plan, stages):
-    if any(k.startswith("view.") for checks in stages.values() for k in checks):
-        raise ValueError("view.* scores belong to the gateway")
+    if any(k.startswith(OWNED) for checks in stages.values() for k in checks):
+        raise ValueError("View, regional, line and RGBA scores belong to the gateway")
     required = {v.reference for v in plan.views.values()}
     if len(required) != len(plan.views) or (plan.references and required != plan.references.keys()):
         raise ValueError("Map each reference to exactly one view")
@@ -47,27 +78,55 @@ def requirements(plan, stages):
     if "quality_board" in stages:
         raise ValueError("quality_board is reserved for pre-production")
     result = {name: checks.copy() for name, checks in stages.items()}
+    if layer_order(plan):
+        result[next(iter(stages))]["stack.composite"] = 1000000
     for name, view in plan.views.items():
         stage = view.stage or next(iter(stages))
         if stage not in stages:
             raise ValueError("Unknown gateway view stage")
         result[stage]["view." + name] = view.minimum
+        if view.regional_minimum is not None:
+            result[stage]["region." + name] = view.regional_minimum
+            result[stage]["line." + name] = view.regional_minimum
+            result[stage]["rgba." + name] = (
+                1000000 if view.layer_index is not None else view.regional_minimum
+            )
         if plan.studio and plan.studio.kind == "character" and not plan.studio.drafting:
             result[stage]["panel." + name] = 1000000
     return result
 
 
 def sources():
+    from astrally.direct import reference_kernel
     from astrally.harness import comparison
+
+    from . import _reference_regions, contours, line_detail, opencv_accel
 
     return {
         __name__: sha256(Path(__file__)),
-        **{m.__name__: sha256(Path(m.__file__)) for m in (comparison, fit, overlay, gate_evidence)},
+        "opencv_accel.cpp": sha256(Path(opencv_accel.__file__).with_suffix(".cpp")),
+        "reference_kernel.cpp": sha256(Path(reference_kernel.__file__).with_suffix(".cpp")),
+        **{
+            m.__name__: sha256(Path(m.__file__))
+            for m in (
+                comparison,
+                fit,
+                overlay,
+                gate_evidence,
+                reference_score,
+                registered_layers,
+                line_detail,
+                contours,
+                opencv_accel,
+                _reference_regions,
+                reference_kernel,
+            )
+        },
     }
 
 
 def _request(plan, contract, pins):
-    extra = []
+    extra = ["layer_composite"] if layer_order(plan) else []
     if plan.studio and plan.studio.kind == "character":
         extra = [
             "head_projections",
@@ -87,6 +146,8 @@ def _request(plan, contract, pins):
         ["brief", "artistic_quality", "coverage", *extra, *("view." + k for k in plan.views)],
     )
     request.update(task=plan.task, views=views(plan))
+    if order := layer_order(plan):
+        request["layer_order"] = order
     return request
 
 
@@ -99,6 +160,8 @@ def _pins(plan, work):
     ):
         raise ValueError("Incomplete or changed quality board")
     validate_artwork(work, pins)
+    if order := layer_order(plan):
+        registered_layers.composite(local(work, plan.views[k].reference) for k in order)
     return pins
 
 
@@ -280,17 +343,103 @@ def measure(folder, expected, captures=None):
     art = folder.parent / "board/work"
     result = {}
     seen = set()
-    for name, view in expected.items():
+    stack = any(v.get("layer_index") is not None for v in expected.values())
+    order = sorted(expected, key=lambda k: expected[k]["layer_index"]) if stack else list(expected)
+    base = current = None
+    for name in order:
+        view = expected[name]
         path = local(captures, name)
         reference = local(art, view["reference"])
         capture = _image(path, seen)
         image_pin, original = sha256(path), sha256(reference)
         if image_pin == original:
             raise ValueError(f"{name}: supply an independent capture, not the reference file")
-        score = fit._initial_score(overlay._still(reference), capture, device="cpu")
+        if stack:
+            ideal = registered_layers.layer(reference)
+            capture = registered_layers.layer(path, ideal.size)
+            base = registered_layers.over(base, ideal)
+            current = registered_layers.over(current, capture)
+        else:
+            ideal = overlay._still(reference)
+        score = fit._initial_score(ideal, capture, device="cpu")
         result[name] = dict(
             reference=original,
             capture=image_pin,
             score=int(max(0, min(1, score)) * 1_000_000),
         )
+        if (minimum := view.get("regional_minimum")) is not None:
+            report = reference_score.compare(ideal, capture)
+            result[name]["reference_score"] = reference_score.grade(report, minimum, exact=stack)
+    if stack:
+        # Bind the composite once, alongside its bottom layer, without inventing a capture.
+        report = reference_score.compare(base, current)
+        report["layers"] = [
+            dict(name=k, **result[k]["reference_score"]["registration"]) for k in order
+        ]
+        result[order[0]]["stack"] = reference_score.grade(
+            report, reference_score.MINIMUM, layer_order=order
+        )
     return result
+
+
+def measurements(captures):
+    scores = {}
+    for name, capture in captures.items():
+        scores["view." + name] = capture["score"]
+        if "reference_score" in capture:
+            report = capture["reference_score"]
+            scores["region." + name] = report["minimum"]
+            scores["line." + name] = report["registration"]["line_ppm"]
+            scores["rgba." + name] = report["registration"]["same_ppm"]
+        if "stack" in capture:
+            scores["stack.composite"] = capture["stack"]["registration"]["same_ppm"]
+    return scores
+
+
+def feedback(captures, previous=None):
+    """Bound the maker prompt. The signed result retains every region."""
+    result = {}
+    for name, capture in captures.items():
+        data = capture.copy()
+        if stack := data.pop("stack", None):
+            data["composite"] = stack["registration"]
+        if report := data.pop("reference_score", None):
+            data["registration"] = report["registration"]
+            weakest = sorted(report["regions"], key=lambda r: min(r["shape"], r["color"]))
+            data.update(overall=report["overall"], weakest_regions=weakest[:5])
+            prior = (previous or {}).get(name, {}).get("reference_score")
+            if prior:
+                old = {r["id"]: r for r in prior["regions"]}
+                data["overall_change"] = report["overall"] - prior["overall"]
+                data["weakest_regions"] = [
+                    dict(
+                        r,
+                        shape_change=r["shape"] - old[r["id"]]["shape"],
+                        color_change=r["color"] - old[r["id"]]["color"],
+                    )
+                    for r in weakest[:5]
+                ]
+        result[name] = data
+    return result
+
+
+def progress(history):
+    """Show each measured revision independently, including trials that were rejected."""
+    results = []
+    for row in history:
+        views = {}
+        for name, capture in row["captures"].items():
+            if report := capture.get("reference_score"):
+                worst = min(report["regions"], key=lambda r: min(r["shape"], r["color"]))
+                views[name] = dict(
+                    overall=report["overall"],
+                    minimum=report["minimum"],
+                    weakest=worst["name"],
+                    line_ppm=report["registration"]["line_ppm"],
+                    same_ppm=report["registration"]["same_ppm"],
+                    changed_pixels=report["registration"]["changed_pixels"],
+                    passed=report["passed"],
+                )
+        if views:
+            results.append(dict(revision=row["id"], stage=row["stage"], views=views))
+    return results

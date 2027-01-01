@@ -447,7 +447,7 @@ def inspect(folder, plan, row):
     row["captures"] = gateway.save_captures(folder, images, gateway.views(plan))
     scores = result["scores"]
     failed = [k for k, v in thresholds(plan.earring_vertices)["portrait"].items() if scores[k] < v]
-    scores.update({"view." + k: v["score"] for k, v in row["captures"].items()})
+    scores.update(gateway.measurements(row["captures"]))
     return Inspection(
         evidence=row["digest"],
         measurements=scores,

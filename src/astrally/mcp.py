@@ -1493,7 +1493,7 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
             structured_output=False,
         )
         async def astrally_gateway(project: str = ".") -> str:
-            """Resume a registered job. Character modeling runs up to seven measured revisions."""
+            """Resume a registered job. New reference-score jobs run up to ten measured revisions."""
             from astrally.production.automatic import produce
 
             if root in {Path("/"), Path.home().resolve()} or not gateway_required():

@@ -156,7 +156,7 @@ def test_mcp_character_resume_allows_repair_cycle(tmp_path, monkeypatch):
 
     asyncio.run(check())
     automatic.produce(project, budget=1)
-    assert budgets == [7, 1]
+    assert budgets == [10, 1]
 
 
 def complete_session(role, answer, sources):

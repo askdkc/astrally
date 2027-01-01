@@ -59,7 +59,7 @@ def _installed():
     return lib if lib and lib.opencv_device() else None
 
 
-def costume_diff(a: np.ndarray, b: np.ndarray) -> tuple[int, list[int] | None, str]:
+def rgba_diff(a: np.ndarray, b: np.ndarray) -> tuple[int, list[int] | None, str]:
     """Exact RGBA difference count and local half-open bounds, including alpha."""
     if (
         a.shape != b.shape
@@ -85,6 +85,10 @@ def costume_diff(a: np.ndarray, b: np.ndarray) -> tuple[int, list[int] | None, s
     xs = np.flatnonzero(mask.any(axis=0))
     ys = np.flatnonzero(mask.any(axis=1))
     return count, [int(xs[0]), int(ys[0]), int(xs[-1]) + 1, int(ys[-1]) + 1], "numpy"
+
+
+# Preserve the original public API and the ABI of the installed OpenCV bridge.
+costume_diff = rgba_diff
 
 
 def available() -> bool:

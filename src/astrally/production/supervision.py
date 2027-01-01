@@ -600,6 +600,8 @@ def challenge(plan, row):
             checks += ["cel_readability", "surface_flow", "relighting", "costume_fit"]
     if plan.views:
         checks += ["reopened", *("view." + name for name in row["captures"])]
+        if gateway.layer_order(plan):
+            checks.append("layer_composite")
     # Bind the entire chain and independent measurements without revealing scores.
     receipt = fingerprint(
         {k: v for k, v in row.items() if k not in ("review", "sessions", "execution")}
@@ -607,6 +609,8 @@ def challenge(plan, row):
     request = visual.request(row["stage"], receipt, row["digest"], row["files"], checks)
     if plan.views:
         request["views"] = {name: plan.views[name].reference for name in row["captures"]}
+        if order := gateway.layer_order(plan):
+            request["layer_order"] = order
     return request
 
 
@@ -750,7 +754,7 @@ def inspect_revision(plan, references, inspector, folder, row, thresholds, check
         request.update(
             operation="measure",
             views=views,
-            thresholds={k: v for k, v in thresholds.items() if not k.startswith("view.")},
+            thresholds={k: v for k, v in thresholds.items() if not k.startswith(gateway.OWNED)},
         )
     measured = Inspection.model_validate_json(
         inspect(plan, references, inspector, folder, row, request)
@@ -760,8 +764,7 @@ def inspect_revision(plan, references, inspector, folder, row, thresholds, check
         or measured.measurements.keys() != request["thresholds"].keys()
     ):
         raise ValueError("Stale or incomplete inspection, or gateway score override")
-    for key, capture in row.get("captures", {}).items():
-        measured.measurements["view." + key] = capture["score"]
+    measured.measurements.update(gateway.measurements(row.get("captures", {})))
     if plan.studio and plan.studio.kind == "character":
         from .studio_character import prove_panels
 
@@ -822,7 +825,7 @@ def validate_row(plan, folder, row, header, thresholds):
     if plan.views:
         captures = gateway.measure(folder, gateway.views(plan, thresholds))
         if captures != row["captures"] or any(
-            measured.measurements["view." + k] != v["score"] for k, v in captures.items()
+            measured.measurements[k] != v for k, v in gateway.measurements(captures).items()
         ):
             raise ValueError("Changed gateway comparison")
         if plan.studio and plan.studio.kind == "character":
@@ -903,6 +906,8 @@ def drive(
                 ) != fingerprint(item):
                     raise ValueError("Changed saved revision during supervision")
             state["history_sha256"] = prior
+            if baseline and (progress := gateway.progress(history)):
+                state["reference_scores"] = progress
             if state["status"] == "candidate":
                 review = resource_review.inputs(inputs)
                 if review.rejected:
@@ -986,7 +991,10 @@ def drive(
             if baseline:
                 packet["views"] = gateway.views(plan, thresholds)
                 if history and state["next"] != "independent_redesign":
-                    packet["comparisons"] = history[-1]["captures"]
+                    packet["comparisons"] = gateway.feedback(
+                        history[-1]["captures"],
+                        history[-2]["captures"] if len(history) > 1 else None,
+                    )
             if state["next"] != "independent_redesign":
                 packet.update(
                     trial=idx,

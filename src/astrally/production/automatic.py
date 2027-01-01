@@ -22,6 +22,8 @@ from . import (
     host_policy,
     initialization,
     project_resources,
+    reference_score,
+    registered_layers,
     studio_adapter,
     studio_job,
     supervision,
@@ -29,7 +31,7 @@ from . import (
 )
 from .board import write_once
 
-DEFAULT_REVISIONS = 7
+DEFAULT_REVISIONS = reference_score.ROUNDS
 
 
 def _new(
@@ -44,6 +46,7 @@ def _new(
     earring_vertices=None,
     *,
     one_shot=False,
+    layer_stack=False,
 ):
     bundle = {}
     if blender:
@@ -67,7 +70,7 @@ def _new(
         raise ValueError("Repeated gateway view")
     views = {}
     pins = {}
-    for name in names:
+    for index, name in enumerate(names):
         TypeAdapter(Name).validate_python(name)
         if sources:
             src = sources[name]
@@ -79,7 +82,17 @@ def _new(
             pins[key] = sha256(src)
         else:
             key = f"art/{name}.png"
-        views[name] = dict(reference=key, minimum=980000 if bundle else 950000)
+        views[name] = dict(
+            reference=key,
+            minimum=980000 if bundle else 950000,
+            regional_minimum=reference_score.MINIMUM,
+            layer_index=index if layer_stack else None,
+        )
+    if layer_stack:
+        if studio or bundle or not 2 <= len(names) <= registered_layers.MAX_LAYERS:
+            raise ValueError("Layer stacks require 2–64 ordered stills")
+        if sources:
+            registered_layers.composite(sources.values())
     if sources:
         seen = set()
         for source in sources.values():
@@ -142,6 +155,7 @@ def produce(
     views=None,
     budget=None,
     layered_mouth=False,
+    layer_stack=False,
     prepare_only=False,
     blender=None,
     guides=(),
@@ -168,6 +182,7 @@ def produce(
         if (
             sources
             or views
+            or layer_stack
             or prepare_only
             or blender
             or guides
@@ -220,6 +235,8 @@ def produce(
         sources = dict(sources or {})
         views = list(views or [])
         kind = "still" if blender else studio_job.route(task or "", engine, **inputs)
+        if layer_stack and (kind != "still" or blender):
+            raise ValueError("Layer stacks require the still engine")
         if layered_mouth and (kind != "character" or artwork or scene or sources or views):
             raise ValueError("Layered mouths require new original character drawings")
         if kind == "still" and samples is not None:
@@ -257,10 +274,12 @@ def produce(
                 white_background,
                 earring_vertices,
                 one_shot=one_shot,
+                layer_stack=layer_stack,
             )
     elif (
         task is not None
         or layered_mouth
+        or layer_stack
         or sources
         or views
         or blender
@@ -310,9 +329,11 @@ def produce(
         raise ValueError("Edits require registered portrait")
     if plan.blender:
         budget = 1
+    elif budget is None and any(view.regional_minimum for view in plan.views.values()):
+        budget = DEFAULT_REVISIONS
     elif budget is None:
         # One character cycle includes the baseline, three repairs and three alternatives.
-        budget = DEFAULT_REVISIONS if plan.studio and plan.studio.kind == "character" else 1
+        budget = 7 if plan.studio and plan.studio.kind == "character" else 1
     result = supervision.run(
         path,
         job.pin,
@@ -369,6 +390,7 @@ def command(args):
             views=args.view,
             budget=args.budget,
             layered_mouth=args.layered_mouth,
+            layer_stack=args.layer_stack,
             one_shot=args.one_shot,
             through_art=args.through_art,
             prepare_only=args.prepare_only,
@@ -435,6 +457,11 @@ def register(commands):
         action="store_true",
         help="Draw neutral lip layers on fresh original character artwork at registration",
     )
+    parser.add_argument(
+        "--layer-stack",
+        action="store_true",
+        help="Treat --reference or --view entries as RGBA layers, bottom first",
+    )
     parser.add_argument("--frames", type=int)
     parser.add_argument("--fps", type=int)
     parser.add_argument("--original-video", type=Path, help="Pin and compare every original frame")
@@ -458,6 +485,9 @@ def register(commands):
         help="Register the task for the gateway MCP without starting AI sessions",
     )
     parser.add_argument(
-        "--budget", type=int, default=DEFAULT_REVISIONS, help="Maximum new revisions (default 7)"
+        "--budget",
+        type=int,
+        default=DEFAULT_REVISIONS,
+        help="Maximum new measured revisions (default %(default)s)",
     )
     parser.set_defaults(func=command)

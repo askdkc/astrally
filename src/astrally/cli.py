@@ -691,6 +691,7 @@ def main() -> int:
     from astrally.production.gates import register as register_gates
     from astrally.production.initialization import register as register_init
     from astrally.production.output_check import register as register_output_check
+    from astrally.production.reference_report import register as register_reference_score
     from astrally.production.upscale import register as register_upscale
     from astrally.smooth_rigging import register as register_smooth_rigging
     from astrally.surface.cli import register as register_surface
@@ -721,6 +722,7 @@ def main() -> int:
     register_gates(subparsers)
     register_init(subparsers)
     register_output_check(subparsers)
+    register_reference_score(subparsers)
     register_upscale(subparsers)
     register_eye_catalog(subparsers)
     register_costume(subparsers)

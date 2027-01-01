@@ -58,6 +58,7 @@ def compiled_host(
         "fields_gpu",
         "school",
         "finish_counts",
+        "reference_kernel",
         "finish_lispect",
         "finish_metal",
         "plate_metal",
@@ -95,6 +96,7 @@ def compiled_host(
         "fields_gpu",
         "school",
         "finish_counts",
+        "reference_kernel",
         "finish_lispect",
         "finish_metal",
         "plate_metal",
@@ -129,7 +131,7 @@ def compiled_host(
         flags.extend(["-framework", "MetalPerformanceShaders"])
     if name in ("sakuga_flow", "fields_gpu", "school"):
         flags.append("-dynamiclib")
-    if name in ("contact", "sakuga", "fields", "finish_counts"):
+    if name in ("contact", "sakuga", "fields", "finish_counts", "reference_kernel"):
         source = source.with_suffix(".cpp")
         compiler = shutil.which("c++")
         if compiler is None:

@@ -40,9 +40,10 @@ an existing plan. Repeat `--reference VIEW=FILE` for an artboard. Without a supp
 example use one or more `--view VIEW` arguments (default `main`). Omit the task and
 input flags on resume. `--prepare-only` registers the plan without contacting the
 generation model. Use `astrally_gateway({"project":"tile-r01"})` from the parent
-workspace, or pass `{}` inside the registered project. For character modeling
-one call runs up to seven measured revisions, the same default as the CLI.
-Other MCP jobs run one revision. A budget limit leaves open work pending.
+workspace, or pass `{}` inside the registered project. New automatic jobs use
+[reference scoring](#reference-score) and run up to ten new measured revisions
+per call, including the baseline. Registered portrait edits remain one at a time.
+A budget limit leaves open work pending.
 Director decisions still stop the loop.
 MCP cannot create registrations, choose adapters, change the brief or lower thresholds.
 
@@ -61,7 +62,7 @@ reference files, network or signing key. The host rerenders the submitted source
 another fresh sandbox and compares its output bytes with the submitted PNGs before
 measuring against the locked board. The inspector checks editability and the brief.
 Each production attempt gets separate inspection and, if eligible, visual review.
-CLI runs at most seven new measured revisions by default. Use `--budget N` to
+The CLI runs at most ten new measured revisions by default. Use `--budget N` to
 choose a smaller or larger cap. A candidate's `artifact` directory contains
 `scene.py` and the PNGs. Execute the source only under worker isolation.
 Use the [studio adapters](#studio-adapters) for Blender, rigged characters and film.
@@ -76,6 +77,123 @@ read-only checks remain available. This controls Astrally entry points only.
 Do not grant workers alternate shells, other installations or write access to
 the host. Keep historical plans and wheels for audit. Old jobs require a fresh
 gateway plan in a separate directory before continuing under mandatory mode.
+
+### Reference score
+
+For a production, pin the ideal with `--reference` or request original artwork
+with `--view`. The same independently reviewed board stays fixed across repairs.
+Missing or changed supplied files block the job. Each view in a new automatic plan
+has a `regional_minimum` of 950000 (95/100). Custom gateway plans can specify
+900000–1000000 per view. Existing plans without the field retain their own checks.
+Use the original installed version to replay a history that pins earlier code.
+
+The host measures the reopened capture against the ideal at matching dimensions.
+It keeps the original `view.NAME` fit and adds three independent measurements.
+`region.NAME` is the weakest shape or color score across all detected regions,
+including plain backgrounds. `line.NAME` measures stroke width, ink mass and
+contour distances. `rgba.NAME` measures the fraction of identical RGBA8 pixels
+on the original canvas. An alpha change or a change to RGB under zero alpha
+counts as a different pixel. Each score must meet its threshold independently
+on the same revision. The maker receives the full-resolution mismatch bounds,
+the five weakest regions per view, edge offsets, Lab differences and
+changes from the previous comparison. After three consecutive failed repairs
+the independent redesign starts without this history. A passing review may stop
+the run early. An exhausted budget cannot grant approval.
+
+Read `reference_scores` in the returned state for progress and
+`history/rNNNNNN/result.json` → `captures.NAME.reference_score` for the complete
+measurements and Lispect receipt. The host checks the layer inventory and computes
+the image measurements. Lispect verifies the minimum, the integer pixel score,
+the equivalence of exact equality and zero changed pixels, and the combined
+threshold decision. A proved decision may be a rejection. Replaying the
+history recomputes the scores from the saved captures. Human approval remains
+separate.
+
+For read-only diagnostics on files outside protected jobs, supply one ideal
+and one to ten revisions in order. PNG, JPEG and WebP stills must be upright,
+the same size and at most 24 megapixels. No alignment or resizing to fit a
+different camera is applied.
+
+```sh
+astrally reference-score ideal.png before.png after.png > scores.json
+astrally reference-score ideal.png after.png --exact
+astrally reference-score ideal.png before.png after.png --html > comparison.html
+```
+
+The JSON identifies the strongest round by pass status, weakest joint score
+(`score_ppm`), then regional average (`overall`). A flat image needs 95/100 on
+lines, matching pixels and each regional measure. Use `--exact` to require
+zero RGBA differences. The exit status refers to the **last** round. It is 0
+when all checks pass, 1 for a shortfall, and 2 on an input or
+verification error. The HTML embeds the images. Select a number on the map to
+find its row. Positive edge offsets mean right or down in original pixels.
+
+#### Layer stacks
+
+For a new still job use `--layer-stack`. Supply two to 64 named layers in
+bottom-to-top order, or ask the designer for them with repeated `--view`.
+Each layer must be a distinct, nonblank 8-bit RGBA PNG on the same canvas.
+The host pins their order, inspects each reopened layer and composites the
+originals and captures independently with normal source-over blending.
+The reviewer sees both the layers and the composite. Every layer and the
+composite require exact RGBA equality. The bottom layer's capture record
+contains the joint `stack` report. Existing character and film gates still apply
+to those engines separately.
+
+```sh
+astrally produce poster-r1 --engine still --layer-stack --task "$BRIEF" \
+  --reference paint=paint.png --reference ink=ink.png
+astrally produce poster-r2 --engine still --layer-stack --task "$BRIEF" \
+  --view paint --view ink
+astrally reference-score ideal-layers/ take-01/ take-02/ --html > layers.html
+astrally reference-score ideal.ora take-01.ora take-02.ora
+```
+
+For the directory diagnostic use one to 64 files with matching names in
+every directory, for example `01-paint.png` and `02-ink.png`. Lexical filename
+order determines stacking from bottom to top. Export opacity into alpha.
+Hidden layer changes fail even when the resulting composite matches.
+Expand the changed layer in the HTML for its crop, half-opacity overlay and
+binary difference mask. Difference boxes use exclusive right and bottom edges.
+A flattened image alone cannot establish the contents of its hidden layers.
+
+The diagnostic also reads Astrally's OpenRaster files directly, including
+cropped layers from `painting.ora` and `layers.ora`. It requires one flat stack
+of up to 64 visible, normal-blend layers with opacity baked into the pixels.
+Names, order, tile sizes and positions must match. The reader recomposes
+the embedded images and checks each archive's `mergedimage.png` before
+reporting a score. Unsupported settings or stale composites return exit 2.
+
+Astrally uses the [local OpenCV 5 bridge](Metal.md#optional-opencv-metal) for
+exact pixel counts and bounds. `registration.backend` reports `opencv-cpu` or
+the portable `numpy` implementation when the bridge is absent. The OpenCV
+comparison runs on CPU even with a Metal-capable installation.
+
+#### Scoring and timing
+
+The automatic partition and scoring adapt
+[paseriINU/reference-score](https://github.com/paseriINU/reference-score/tree/377e1a7c1068c4adbd468542b9ea42e24543e771)
+under MIT. The ideal defines color regions on a white matte with a longest
+side of up to 800 pixels. Shape measures intersection over union. Color starts
+at 100 and loses four points per unit of mean CIE76 difference. The overall
+score weights the lower score by the square root of area and omits plain
+backgrounds when there are other regions. Small details can merge, and light
+changes can affect shape. Use the original resolution and part checks as well.
+
+The CPU path reuses the ideal partition. A C++ compiler enables optional
+acceleration. A local color edit uses a smaller window only when the median
+drift stays zero and all region assignments match. Other changes use the full
+grid. To compare with a trusted checkout of the revision above, run
+
+```sh
+PYTHONPATH=/path/to/reference-score .venv/bin/python tools/benchmark_reference_score.py /path/to/reference-score/samples
+```
+
+This checks every regional field against upstream, pixel counts against NumPy,
+and line scores against the full line scan. It times ten decoded comparisons per case.
+It reports warm scoring separately from preparing the ideal and verifying all
+ten decisions. AI generation, rendering, file decoding and review are outside
+the timing.
 
 ### Studio adapters
 

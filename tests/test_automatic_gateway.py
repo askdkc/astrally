@@ -67,8 +67,13 @@ def test_gateway_restrictions_cli_and_mcp(tmp_path, monkeypatch, account, capsys
             names = {t.name for t in await server.list_tools()}
             assert {"astrally_gateway", "astrally_plan"} <= names
             for tool in (
-                "astrally_master_register", "astrally_finish_render", "astrally_face_actor",
-                "astrally_hair", "astrally_art_check", "astrally_check", "astrally_world_query",
+                "astrally_master_register",
+                "astrally_finish_render",
+                "astrally_face_actor",
+                "astrally_hair",
+                "astrally_art_check",
+                "astrally_check",
+                "astrally_world_query",
             ):
                 assert tool not in names
                 with pytest.raises(ValueError, match="Host-supervised"):
@@ -193,7 +198,7 @@ def test_pinned_board_prepare_and_mcp_resume(account, monkeypatch):
 
     def run(path, pin, out, programs, budget, *, require_gateway):
         assert path == account / "job.json" and pin == result["pin"]
-        assert programs is None and require_gateway and budget == 1
+        assert programs is None and require_gateway and budget == 10
         return dict(status="pending", accepted_base=None)
 
     monkeypatch.setattr(automatic.supervision, "run", run)
@@ -204,3 +209,154 @@ def test_pinned_board_prepare_and_mcp_resume(account, monkeypatch):
         assert json.loads(report[0].text)["status"] == "pending"
 
     asyncio.run(check())
+
+
+@pytest.mark.parametrize("generated", [True, False])
+def test_ten_regional_comparisons(account, monkeypatch, generated):
+    """Real scoring, replay and Lispect, with deterministic stand-ins for the AI workers."""
+    import io
+    import json
+
+    from PIL import Image
+
+    from astrally.movie.project import read_json
+
+    monkeypatch.setattr(ai_team, "preflight", lambda: None)
+    monkeypatch.setattr(ai_team, "executable", lambda: ai_team.Path(sys.executable))
+    attempts = []
+    reviews = []
+
+    def ask(role, instruction, data, images, schema):
+        if role in ("designer", "maker"):
+            if data["stage"] == "quality_board":
+                return dict(source="ideal", blocker="")
+            if role == "designer":
+                assert "comparisons" not in data
+            elif attempts:
+                weak = data["comparisons"]["main"]["weakest_regions"][0]
+                assert weak["color"] < 95 and weak["light"] > 0
+            attempts.append(data["strategy"])
+            return dict(source=str(len(attempts)), blocker="")
+        if role == "inspector":
+            return dict(
+                editable="pass", brief="pass", diagnosis="Check color", technical_limit=False
+            )
+        assert "comparisons" not in data
+        reviews.append(data["kind"])
+        return dict(
+            checks=dict.fromkeys(data["checks"], "pass"),
+            observations=dict.fromkeys(data["checks"], "Checked the calibration region"),
+        )
+
+    def render(source):
+        chart = Image.new("RGB", (96, 96), "white")
+        level = 60 if source == "ideal" else 60 + 5 * (10 - int(source))
+        chart.paste((level, level, level), (30, 30, 62, 62))
+        stream = io.BytesIO()
+        chart.save(stream, "PNG", compress_level=1 if source == "ideal" else 9)
+        return {"art/main.png" if source == "ideal" else "main.png": stream.getvalue()}
+
+    monkeypatch.setattr(ai_team, "ask", ask)
+    monkeypatch.setattr(ai_team, "render", render)
+    sources = {}
+    if not generated:
+        target = account.parent / "target.png"
+        target.write_bytes(render("ideal")["art/main.png"])
+        sources["main"] = target
+    result = automatic.produce(
+        account, task="Create an editable gray calibration square.", sources=sources
+    )
+    assert len(attempts) == len(result["reference_scores"]) == 10
+    assert result["reference_scores"][-1]["views"]["main"]["minimum"] == 1_000_000
+    assert attempts[4] == "independent_redesign"
+    assert len(reviews) == 2
+    assert result["quality_board"]["origin"] == ("generated" if generated else "pinned")
+    assert result["status"] == "candidate" and not result["art_approved"]
+    assert result["best"] == "r000009"
+    assert result["scores"]["region.main"] == 1_000_000
+    history = sorted((account / "history").glob("r*/result.json"))
+    assert len(history) == 10
+    rows = [read_json(p) for p in history]
+    assert any(row["inspection"]["measurements"]["view.main"] >= 950000 for row in rows[:-1])
+    for row in rows[:-1]:
+        report = row["captures"]["main"]["reference_score"]
+        assert report["lispect"]["status"] == "proved"
+        assert report["minimum"] < 950000 and row["review"] is None
+    assert automatic.produce(account) == result
+    assert len(attempts) == 10
+    rows[0]["captures"]["main"]["reference_score"]["minimum"] = 1_000_000
+    history[0].write_text(json.dumps(rows[0]))
+    with pytest.raises(ValueError, match="Changed gateway comparison"):
+        automatic.produce(account)
+
+
+def test_registered_layer_stack_uses_actual_captures(account, monkeypatch):
+    import io
+
+    from PIL import Image
+
+    from astrally.movie.project import read_json
+
+    monkeypatch.setattr(ai_team, "preflight", lambda: None)
+    monkeypatch.setattr(ai_team, "executable", lambda: ai_team.Path(sys.executable))
+    calls = []
+
+    def ask(role, instruction, data, images, schema):
+        if role in ("maker", "designer"):
+            assert data["bottom_to_top"] == ["paint", "cover"]
+            if role == "designer":
+                return dict(source="ideal", blocker="")
+            if "comparisons" in data:
+                details = data["comparisons"]["paint"]
+                assert details["composite"]["exact"]
+                assert details["registration"]["changed_pixels"] == 1
+                return dict(source="fixed", blocker="")
+            return dict(source="defect", blocker="")
+        if role == "inspector":
+            return dict(
+                editable="pass", brief="pass", diagnosis="Check the layers", technical_limit=False
+            )
+        assert "layer_composite" in data["checks"]
+        assert any("composite" in label for label, _ in images)
+        assert "comparisons" not in data
+        calls.append(data["kind"])
+        return dict(
+            checks=dict.fromkeys(data["checks"], "pass"),
+            observations=dict.fromkeys(data["checks"], "Verified the calibration chart"),
+        )
+
+    def render(source):
+        paint = Image.new("RGBA", (96, 96), "white")
+        paint.paste((88, 90, 93, 255), (20, 20, 70, 70))
+        cover = Image.new("RGBA", paint.size)
+        cover.paste((30, 130, 220, 255), (25, 25, 60, 60))
+        if source == "defect":
+            paint.putpixel((42, 40), (89, 90, 93, 255))
+        outputs = {}
+        for name, im in (("paint", paint), ("cover", cover)):
+            stream = io.BytesIO()
+            im.save(stream, "PNG", compress_level=1 if source == "ideal" else 9)
+            outputs[("art/" if source == "ideal" else "") + name + ".png"] = stream.getvalue()
+        return outputs
+
+    monkeypatch.setattr(ai_team, "ask", ask)
+    monkeypatch.setattr(ai_team, "render", render)
+    first = automatic.produce(
+        account,
+        task="Create an editable calibration chart.",
+        engine="still",
+        views=["paint", "cover"],
+        layer_stack=True,
+        budget=1,
+    )
+    assert first["status"] == "pending"
+    assert first["scores"]["stack.composite"] == 1000000
+    assert first["scores"]["rgba.paint"] < 1000000 and calls == ["quality_board"]
+    final = automatic.produce(account, budget=1)
+    assert final["status"] == "candidate" and not final["art_approved"]
+    assert final["scores"]["rgba.paint"] == 1000000
+    assert calls == ["quality_board", "artwork"]
+    assert automatic.produce(account) == final
+    report = read_json(account / "history/r000000/result.json")["captures"]["paint"]["stack"]
+    assert not report["passed"] and report["registration"]["exact"]
+    assert [r["name"] for r in report["layers"]] == ["paint", "cover"]

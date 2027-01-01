@@ -133,6 +133,10 @@ def enforce(paths, *, job=None, server=False):
 def dispatch(args, argv):
     if args.command=="faces" and args.face_command in {"list","verify"}:
         return
+    if args.command == "reference-score":
+        # Diagnostic only. Protected work is scored exclusively through its pinned job.
+        enforce([Path.cwd(), args.ideal, *args.candidates])
+        return
     if args.command == "produce":
         # The host checks the target, inputs and exact registration before dispatch.
         return

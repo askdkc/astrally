@@ -266,6 +266,13 @@ def _make(role, folder, packet):
         "If the task requires an unsupported engine, character, rig, film, or mandatory approval, "
         "return an empty source and explain the blocker. Never substitute a diagram or mockup. "
     )
+    if any(view.get("layer_index") is not None for view in views.values()):
+        context["bottom_to_top"] = sorted(views, key=lambda k: views[k]["layer_index"])
+        instruction += (
+            "Each output is a separate registered RGBA PNG layer on the same canvas. "
+            "Keep occluded detail editable. Compose in bottom_to_top order using source over. "
+            "Match all four channels exactly, including hidden pixels. "
+        )
     if board:
         instruction += (
             "Create original ideal artwork for the brief. Respect the specified color mode. "
@@ -276,6 +283,11 @@ def _make(role, folder, packet):
             "Reconstruct every target exactly at the given pixel dimensions, without reading "
             "reference files. Work from first principles. Preserve the composition and colors. "
             "Apply previous findings. Keep the requested mode and transparency. "
+            "Inspect registration for exact RGBA changed_pixels and difference_box, "
+            "with right and bottom exclusive. line_ppm and same_ppm target 1000000. "
+            "Inspect weakest_regions. Shape and color target 100. Edge offsets are candidate "
+            "minus ideal in pixels (right/down positive), light/red/yellow are Lab deltas. "
+            "Repair the editable components and preserve every passing region and view. "
             "Save final production PNGs with optimize=True unless the brief specifies otherwise."
         )
     answer = ask(role, instruction, context, images, _object(dict(source=TEXT, blocker=TEXT)))
@@ -355,6 +367,21 @@ def _review(folder, request, task, public, *, studio=None, track=None, character
         if board
         else _pairs(folder, request["views"])
     )
+    if order := request.get("layer_order"):
+        from .registered_layers import composite
+
+        paths = (
+            (folder / "work" / request["views"][k]["reference"] for k in order)
+            if board
+            else (folder / "references" / request["views"][k] for k in order)
+        )
+        target = folder / "ideal-composite.png"
+        composite(paths).save(target)
+        images.append(("Target composite", target))
+        if not board:
+            capture = folder / "reopened-composite.png"
+            composite(folder / "captures" / k for k in order).save(capture)
+            images.append(("Reopened composite", capture))
     if studio == "film" and not board:
         from .studio_adapter import motion_images
 
