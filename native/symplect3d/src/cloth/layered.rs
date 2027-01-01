@@ -55,8 +55,6 @@ const MAX_COORDINATE: f64 = 64.0;
 const MAX_VERTICES: usize = 1 << 22;
 /// Smallest distance in m that two surfaces may be told to keep.
 const MIN_CONTACT: f64 = 2e-4;
-/// The part of the contact distance that no move may use up.
-const FLOOR: f64 = 0.1;
 /// Speed in m/s at which surfaces that are too close are pushed apart.
 const RECOVERY: f64 = 0.25;
 /// Passes over all contacts for each move while the sheets make room for the body.
@@ -64,7 +62,7 @@ const CLEARING_SWEEPS: usize = 8;
 /// Most rounds of corrections that bend one move around the planes in its way.
 const PASSES: usize = 32;
 /// Rounding in m allowed at a plane, far below the smallest gap.
-const SLACK: f64 = 1e-9 * FLOOR * MIN_CONTACT;
+const SLACK: f64 = 1e-10 * MIN_CONTACT;
 
 /// A heavy denim. Representative values, not measurements.
 pub const DENIM: Fabric = Fabric {
@@ -513,7 +511,7 @@ pub struct LayeredClothReport {
     /// Moves of vertices that were bent or shortened to keep surfaces apart.
     pub truncated_moves: usize,
     /// The largest distance in m between a pin and its target at the end. More than rounding
-    /// means that a surface is in the way. The pin tries again in the next step.
+    /// means that a surface is in the way and the step fails.
     pub pin_error: f32,
 }
 
@@ -557,7 +555,7 @@ struct Contact {
 /// sheet or, unless [ClothLayer::with_self_contact] turns it off, itself, at any time
 /// within a step. The order of the layers does not matter: the outer one is the one that
 /// starts outside. The distance kept is half the thickness of both fabrics plus
-/// [LayeredClothConfig::clearance], and hard contact can use up nine tenths of it.
+/// [LayeredClothConfig::clearance]. Only the clearance can be compressed.
 ///
 /// The state is held in `f64`. Rounding it to `f32` for drawing keeps the surfaces apart
 /// within the 64 m around the origin that the world accepts. The bits of a step depend
@@ -626,9 +624,8 @@ struct Surfaces {
 impl LayeredClothWorld {
     /// Puts the sheets and the body together, at rest.
     ///
-    /// Fails if surfaces cross or almost touch, if the distance to keep is below 0.2 mm, or
-    /// if the triangles are too small for it: a sheet keeps folds of itself apart by a
-    /// quarter of the smallest height of its triangles at most.
+    /// Reject crossings and infeasible thickness constraints. Separate close
+    /// surfaces at rest, without changing pin positions or rest lengths.
     pub fn new(
         config: LayeredClothConfig,
         layers: Vec<ClothLayer>,
@@ -671,30 +668,29 @@ impl LayeredClothWorld {
         let mut contacts = Vec::new();
         let sides = sheets.len() + usize::from(body.is_some());
         for (a, b) in (0..sides).flat_map(|a| (0..sides).map(move |b| (a, b))) {
-            let half = |i: usize| {
-                sheets
-                    .get(i)
-                    .map_or(0.0, |s| 0.5 * f64::from(s.layer.fabric.thickness))
-            };
+            let thickness = |i: usize| sheets.get(i).map_or(0.0, |s| s.layer.fabric.thickness);
             let friction = |i: usize| {
                 let of_body = body.as_ref().map_or(f32::INFINITY, |b| b.friction);
                 let of_sheet = sheets.get(i).map(|s| s.layer.fabric.friction);
                 f64::from(of_sheet.unwrap_or(of_body))
             };
-            let mut distance = half(a) + half(b) + f64::from(config.clearance);
+            let floor = contact::thickness_floor(thickness(a), thickness(b));
+            let distance = floor + f64::from(config.clearance);
             if a == b {
                 let Some(sheet) = sheets.get(a).filter(|s| s.layer.self_contact) else {
                     contacts.push(None);
                     continue;
                 };
-                distance = distance.min(0.25 * sheet.layer.finest);
+                if 0.25 * sheet.layer.finest < MIN_CONTACT {
+                    return Err("triangles are too small for self contact");
+                }
             }
             if distance < MIN_CONTACT {
                 return Err("thickness, clearance or triangles are too small to keep 0.2 mm");
             }
             contacts.push(Some(Contact {
                 distance,
-                floor: FLOOR * distance,
+                floor,
                 friction: friction(a).min(friction(b)),
             }));
         }
@@ -704,7 +700,7 @@ impl LayeredClothWorld {
         let mean = cloth_edges.iter().map(length).sum::<f64>() / cloth_edges.len() as f64;
         let widest = contacts.iter().flatten().map(|c| c.distance);
         let reach = widest.fold(0.0, f64::max) + 0.25 * mean;
-        let world = Self {
+        let mut world = Self {
             velocities: vec![DVec3::ZERO; cloth_vertices],
             surfaces: Surfaces {
                 cloth_vertices,
@@ -725,6 +721,7 @@ impl LayeredClothWorld {
             inverse_mass,
         };
         world.check_start()?;
+        world.separate_at_rest()?;
         Ok(world)
     }
 
@@ -741,17 +738,63 @@ impl LayeredClothWorld {
         if crossed {
             return Err("cloth layers and body must not cross each other at the start");
         }
-        let at = self.with_body(self.body_positions());
-        // Half of the least gap, so that every state that a step can leave is accepted.
-        let widest = 0.5 * self.surfaces.widest_floor();
-        let near = self
-            .surfaces
-            .pairs(&crate::backend::CpuRayonBackend, &at, widest);
-        let too_close = |(p, d): &(Pair, f64)| *d < 0.5 * self.surfaces.contact(p).floor;
-        if near.iter().any(too_close) {
-            return Err("cloth layers and body must not touch at the start");
-        }
         Ok(())
+    }
+
+    /// Apply the existing mass-weighted contact solver before the first
+    /// sample, without gravity, velocity or elapsed time. Slabs and the search
+    /// leash protect other pairs while the active ones move apart.
+    fn separate_at_rest(&mut self) -> Result<(), &'static str> {
+        let body = self.body_positions();
+        let input = LayeredClothStep {
+            dt: 0.0,
+            body: None,
+            pins: &[],
+        };
+        let mut run = Run::new(self, &crate::backend::CpuRayonBackend, &input, body);
+        let clearing = (CLEARING_SWEEPS as u32).min(self.config.max_iterations);
+        for pass in 0..=self.config.max_iterations {
+            if run.stale {
+                run.search(&run.shape.clone());
+            }
+            let mut penetrates = false;
+            let gaps: Vec<_> = run
+                .pairs
+                .iter()
+                .map(|p| {
+                    let gap = p.gap(&run.shape);
+                    let contact = self.surfaces.contact(p);
+                    penetrates |= gap.distance < contact.floor;
+                    (gap.distance < contact.distance).then_some(gap)
+                })
+                .collect();
+            // Clearance is a target, not a reason to reject a valid tight fit.
+            // Leave already valid placements alone. After a repair, allow up
+            // to CLEARING_SWEEPS passes to recover the extra clearance.
+            if !penetrates && (pass == 0 || pass >= clearing || gaps.iter().all(Option::is_none)) {
+                if pass != 0 {
+                    run.shape.truncate(self.positions.len());
+                    if !run.shape.iter().all(|&p| usable(p)) {
+                        return Err("invalid thickness projection");
+                    }
+                    self.positions = run.shape;
+                    self.check_start()?;
+                }
+                return Ok(());
+            }
+            if pass == self.config.max_iterations {
+                break;
+            }
+            let mut goal = run.shape.clone();
+            run.impulses.fill(DVec3::ZERO);
+            run.touch(&gaps, &mut goal, None);
+            if penetrates && goal == run.shape {
+                break;
+            }
+            let mut progress = 1.0;
+            run.follow(&gaps, &goal, (body, body), &mut progress);
+        }
+        Err("cannot resolve initial cloth thickness with fixed pins and body")
     }
 
     fn body_positions(&self) -> &[DVec3] {
@@ -962,9 +1005,7 @@ impl LayeredClothWorld {
     /// it moves too far for the substeps. It also fails if the iterations end while vertices
     /// are still on their way and a pin is not in its place, and if pins and the body, or
     /// pins and other pins, would meet when all of them move straight and evenly from their
-    /// start to where they end. A pin that a surface holds off after all motion has ended is
-    /// no failure but a [LayeredClothReport::pin_error], unless it has slid so far around the
-    /// surface that the straight way cuts through it.
+    /// start to where they end. Pins must reach their targets at every substep.
     pub fn step<B: ComputeBackend + ?Sized>(
         &mut self,
         backend: &B,
@@ -1469,6 +1510,9 @@ impl<'a, B: ComputeBackend + ?Sized> Run<'a, B> {
         let lag = |i: usize| (self.shape[i] - goal[i]).length();
         let pins = (0..cloth).filter(|&i| world.inverse_mass[i] == 0.0);
         self.report.pin_error = pins.map(lag).fold(0.0, f64::max) as f32;
+        if f64::from(self.report.pin_error) > SLACK {
+            return Err("cloth contact prevented a pin from reaching its target");
+        }
         Ok(())
     }
 
@@ -1494,9 +1538,17 @@ impl<'a, B: ComputeBackend + ?Sized> Run<'a, B> {
             let ends = part().flat_map(|v| [from[v], to[v]]);
             part().all(prescribed).then(|| Bounds::of(ends))
         };
-        let met = world.surfaces.listed(self.backend, bounds, 1e-6, |pair| {
-            meet(&pair.corners(&from), &pair.corners(&to), pair.split).then_some(())
-        });
+        let met = world.surfaces.listed(
+            self.backend,
+            bounds,
+            world.surfaces.widest_floor(),
+            |pair| {
+                let (a, b) = (pair.corners(&from), pair.corners(&to));
+                (meet(&a, &b, pair.split)
+                    || contact::breaches(a, b, pair.split, world.surfaces.contact(pair).floor))
+                .then_some(())
+            },
+        );
         if met.is_empty() {
             Ok(())
         } else {

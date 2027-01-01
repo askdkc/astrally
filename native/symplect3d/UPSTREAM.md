@@ -9,5 +9,8 @@
 - Cargo dependency lock: `Cargo.lock`; crates.io is redirected to `vendor/`
   by `.cargo/config.toml`, so builds do not need network access.
 
-The upstream Rust crate, CLI, examples, and feature-gated GPU and adult-motion
-code are kept intact. Astrally's integration code lives outside this directory.
+Local garment changes to the pinned base are in `src/cloth/contact.rs` and
+`src/cloth/layered.rs`. They add distance-offset CCD, reusable inspection
+trees and hard thickness constraints including initial separation and pin
+validation. Keep these changes when updating the vendor tree. The cache
+adapter lives in `../symplect-garment`.

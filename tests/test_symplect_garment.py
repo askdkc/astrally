@@ -5,6 +5,7 @@ import json
 import shutil
 import subprocess
 from copy import deepcopy
+from pathlib import Path
 
 import pytest
 
@@ -210,6 +211,136 @@ def test_invalid_body_and_pin(tmp_path):
     assert not (tmp_path / "open" / "last-good.json").exists()
 
 
+def test_mio_pre_fix_contact():
+    # Inner strips (columns 5–6, rows 3–9) of both original tails, frames 1–3.
+    # mio-r3 solver/cache.json SHA-256
+    # af989ec23f429c524c06b52bddce048c33bf6c0bbef80f969e2cae3b7a7a7b29
+    fixture = Path(__file__).parent / "fixtures/mio-scarf-contact.json"
+    _, report, rows, _ = garment.measure(fixture.read_bytes(), True)
+    assert not report["technical_pass"] and report["failed_frame"] == 1
+    assert rows[0]["minimum_m"][1] == pytest.approx(0.000255159, abs=1e-9)
+    assert rows[0]["gap_m"][1] < 0 and not rows[0]["sample_ok"]
+    assert rows[1]["minimum_m"][1] == pytest.approx(0.0007, abs=1e-9)
+    assert rows[1]["frame"] == 1.25 and rows[1]["sample_ok"]
+    assert not rows[1]["interval_ok"]  # starts in penetration
+    assert rows[4]["sample_ok"] and rows[5]["sample_ok"]
+    assert rows[5]["frame"] == 2.25 and not rows[5]["interval_ok"]
+    assert not any(any(r["hits"] + r["swept"]) for r in rows)
+    assert report["contact"]["thickness"] == [0, 22, 0]
+    assert report["contact"]["thickness_swept"] == [0, 27, 0]
+
+
+def triangles(a, b):
+    d = shot()
+    d["layers"] = [
+        dict(
+            name=name,
+            triangles=[[0, 1, 2]],
+            samples=samples,
+            pins=[],
+            fabric=dict(thickness=0.0005),
+        )
+        for name, samples in (("A", [a] * len(b)), ("B", b))
+    ]
+    return d
+
+
+@pytest.mark.parametrize("height,valid", [(0.00025, False), (0.0005, True), (0.0006, True)])
+def test_vertex_inside_face(height, valid):
+    a = [[-1, -1, 0], [1, -1, 0], [0, 1, 0]]
+    b = [[0, 0, height], [0.01, 0, 1], [0, 0.01, 1]]
+    d = triangles(a, [b, b])
+    _, report, rows, _ = garment.measure(garment.encode(d), True)
+    assert report["technical_pass"] == valid
+    assert rows[0]["minimum_m"][1] == pytest.approx(height)
+    assert rows[0]["thickness"][1] == int(not valid)
+    assert not any(rows[0]["hits"])
+
+
+@pytest.mark.parametrize("height,valid", [(0.0004, False), (0.0006, True)])
+def test_edge_interior_ccd_without_crossing(height, valid):
+    # At y=0 the moving edge has z=height+q**2. Only its interior
+    # approaches the fixed edge, off the midpoint, near t=0.317.
+    a = [[-1, 0, 0], [1, 0, 0], [0, 0, -1]]
+
+    def edge(q):
+        return [[0, q - 1, height + q], [0, q + 1, height - q], [0, q, height + 1]]
+
+    d = triangles(a, [edge(-0.317), edge(0.683)])
+    d["max_strain"] = 1
+    _, report, rows, _ = garment.measure(garment.encode(d), True)
+    assert all(r["sample_ok"] for r in rows)
+    assert not any(rows[1]["swept"])
+    assert rows[1]["thickness_swept"][1] == int(not valid)
+    assert report["technical_pass"] == valid
+    _, _, rows, _ = garment.measure(garment.encode(triangles(a, [edge(0)])), True)
+    assert rows[0]["minimum_m"][1] == pytest.approx(height)
+    assert rows[0]["thickness"][1] == int(not valid)
+
+
+def test_off_center_vertex_face_ccd():
+    # A fast point passes over a very small triangle, staying above its plane.
+    a = [[-0.001, -0.001, 0], [0.001, -0.001, 0], [0, 0.001, 0]]
+
+    def tip(x):
+        return [[x, 0, 0.0004], [x, 1, 1], [x, -1, 1]]
+
+    d = triangles(a, [tip(-2.713), tip(7.287)])
+    _, report, rows, _ = garment.measure(garment.encode(d), True)
+    assert all(r["sample_ok"] for r in rows) and not report["technical_pass"]
+    assert not any(rows[1]["swept"]) and rows[1]["thickness_swept"][1] > 0
+
+
+def test_grid_restarts_with_self_contact():
+    d = shot()
+    a = d["layers"][0]
+    # Fold the two halves of a regular rest grid almost onto each other.
+    a["rest"] = [[x, 0, -z] for z in range(3) for x in range(2)]
+    a["triangles"] += [[2, 3, 4], [3, 5, 4]]
+    for vertices in a["samples"]:
+        vertices.extend([[0, 0.0004, 0], [1, 0.0004, 0]])
+    s, report, rows, _ = garment.measure(garment.encode(d), False)
+    assert s.columns() == 2 and report["solver"] == "LayeredClothWorld"
+    assert report["technical_pass"] and rows[0]["minimum_m"][2] >= 0.001
+
+
+def test_project_free_sheet_but_never_pins():
+    d = shot()
+    d["layers"].append(panel("lining", 0.00025))
+    a, b = d["layers"]
+    a["fabric"]["thickness"], b["fabric"]["thickness"] = 0.0003, 0.0007
+    a["pins"], b["pins"] = list(range(4)), []
+    _, report, rows, _ = garment.measure(garment.encode(d), False)
+    assert report["technical_pass"]
+    assert rows[0]["minimum_m"][1] == pytest.approx(0.0007, abs=1e-9)
+    assert rows[0]["gap_m"][1] == pytest.approx(0.0002, abs=1e-9)
+    assert all(r["xyz"][0] == a["samples"][0] and r["pin"] == 0 for r in rows)
+    b["pins"] = list(range(4))
+    _, report, rows, _ = garment.measure(garment.encode(d), False)
+    assert not rows and not report["technical_pass"] and "thickness" in report["error"]
+    # Even within max_pin_m the solver may not shorten a prescribed pin path.
+    b["samples"] = [panel("lining", y)["samples"][0] for y in [0.0007, 0.00049]]
+    _, report, rows, _ = garment.measure(garment.encode(d), False)
+    assert len(rows) == 1 and not report["technical_pass"]
+
+
+def test_body_and_self_offsets():
+    d = shot()
+    a = d["layers"][0]
+    a["pins"] = []
+    d["body"] = body(0.0004)
+    _, report, rows, _ = garment.measure(garment.encode(d), True)
+    assert not report["technical_pass"] and rows[0]["thickness"][0]
+    assert rows[0]["gap_m"][0] == pytest.approx(-0.0001)
+    del d["body"]
+    a["triangles"] += [[4, 5, 6], [5, 7, 6]]
+    for sample in a["samples"]:
+        sample.extend(panel("fold", 0.0009)["samples"][0])
+    _, report, rows, _ = garment.measure(garment.encode(d), True)
+    assert not report["technical_pass"] and rows[0]["thickness"][2]
+    assert rows[0]["gap_m"][2] == pytest.approx(-0.0001)
+
+
 @pytest.mark.blender
 def test_blender_garment_roundtrip(tmp_path):
     """Preserve binding and playback on a fresh rigged copy, including subframes."""
@@ -244,14 +375,18 @@ def test_blender_garment_roundtrip(tmp_path):
     background([], base, work)
     original = garment.digest(source.read_bytes())
     config = work / "scarf-config.json"
-    short = json.loads(config.read_bytes())
-    short["last"] = 3
-    config.write_bytes(garment.encode(short))
     shot_file = work / "shot.json"
     background([source], bridge, "export", config, shot_file)
     out = work / "new"
     report = garment.run(shot_file, out)
-    assert report["technical_pass"] and report["checked"] == 9
+    assert report["technical_pass"] and report["checked"] == 237
+    contact = report["contact"]
+    assert contact["intervals"] == 236
+    assert not any(contact["thickness"] + contact["thickness_swept"])
+    assert contact["minimum_m"][1] >= 0.0005
+    rows = json.loads((out / "cache.json").read_bytes())[1]
+    assert rows[0]["minimum_m"][1] == pytest.approx(0.0007, abs=1e-8)
+    assert all(r["pin"] == 0 for r in rows)
     background([source], bridge, "apply", shot_file, out, work / "review")
     receipt = json.loads((work / "review/reopened.json").read_bytes())
     assert receipt["cache_sha256"] == report["cache_sha256"]

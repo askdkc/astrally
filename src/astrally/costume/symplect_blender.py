@@ -115,6 +115,9 @@ def apply(args):
         or sha(Path(bpy.data.filepath)) != source["source_sha256"]
         or not summary["technical_pass"]
         or summary["solver"] == "audit"
+        or summary.get("contact", {}).get("intervals") != len(rows) - 1
+        or summary["contact"]["thickness"] != [0, 0, 0]
+        or summary["contact"]["thickness_swept"] != [0, 0, 0]
         or any(report.get(k) != v for k, v in summary.items())
         or report["lispect"]["status"] != "proved"
         or report["cache_sha256"] != sha(args.cache / "cache.json")

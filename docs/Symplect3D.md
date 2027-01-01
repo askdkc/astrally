@@ -94,26 +94,50 @@ Use a config like this for your own scene.
   Pinned audits require explicit targets from the unmodified rig. Audit reads
   all samples even after a contact or threshold failure. Never apply an audit.
 - Omit the body for free sheets. A single regular, rectangular row-major rest
-  grid uses Cloth. Use `self_contact: true` for folding sheets. An irregular
+  grid uses Cloth. If a grid encounters self-contact the adapter discards
+  that attempt and restarts from the original input with LayeredClothWorld.
+  Use `self_contact: true` for folding sheets from the start. An irregular
   mesh, multiple layers or a body always selects LayeredClothWorld. The body
   must be closed with consistent winding for inside tests. Keep positions within
   ±64 m and clear initial gaps. The layered solver requires at least 0.2 mm
   contact distance and 0.8 mm minimum rest triangle altitude for self-contact.
   Fabric uses upstream SI units with required thickness in metres and cotton
   defaults. Arbitrary mesh springs average warp and weft, ignoring shear
-  stiffness. Thickness sets solver clearance. Contact QA checks intersections
-  and containment, without certifying a minimum surface gap.
+  stiffness.
+- Following the distance offset in [Codimensional IPC](https://ipc-sim.github.io/C-IPC/),
+  the local XPBD solver reserves `(thickness_a + thickness_b) / 2` between
+  mid-surfaces. Use zero for the solid side of a body contact. Two 0.5 mm
+  sheets require 0.5 mm. The 0.2 mm solver clearance raises the target to
+  0.7 mm. Only this extra clearance can compress. Initial crossings are
+  rejected. For initially disjoint sheets with insufficient separation,
+  the solver applies mass-weighted contact corrections before frame one,
+  preserving pins, rest data and zero initial velocity. An unresolved
+  violation or blocked pin fails the solve.
 - Sample at 1, 2, 4, 8 or 16 times scene fps, up to 1000 samples including
   endpoints. Substeps are per sample. Iterations affect the layered solver.
   CCD tests linear world-space segments between saved samples using swept box
-  trees, nonincident vertex/triangle and edge/edge tests. The norms of affine
+  trees, nonincident vertex/triangle and edge/edge tests. Inspection refits
+  the same BVHs at each step. The query radius covers the physical offset
+  and the current nearest-distance bound. A separating direction must
+  prove the required separation at both ends of a linear interval for all
+  projected corner pairs. Otherwise CCD subdivides and repeats. It rejects
+  unresolved intervals conservatively at its depth or work limit.
+  The norms of affine
   pin errors and edge vectors reach their maxima at endpoints. Strain is peak
   positive relative edge extension including tessellation edges. Nonlinear
   rig motion and animated object transforms between samples need their own
   playback checks. Increase the saved rate if a straight chord crosses a fold.
 - `cache.json` holds the run header and per-sample results. `hits` and
   `swept` use body, inter-layer, self order. Body hits include inside vertices.
-  Swept counts are feature events. Inspect the failing frame and interval.
+  The same order applies to `minimum_m` (sample distance), `gap_m` (sample
+  distance minus the physical offset), `thickness` and `thickness_swept`.
+  Minima are taken independently across eligible pairs, with null for no
+  pair. A negative gap fails. Thickness and swept counts are feature events,
+  so several can refer to the same region. The summary's `contact` block
+  aggregates sample minima, event counts and interval coverage. A row's
+  `sample_ok` describes its pose and `interval_ok` describes the preceding
+  interval (null on the first row). Both contribute to `ok`. Rebuild the
+  engine and regenerate old caches before applying them in Blender.
   A rejected solve stops. `last-good.json` stores the final contiguous clean
   pose when one exists. Restart from the source to restore velocities.
   A fresh replay compares the canonical cache SHA-256 in eight words and checks
@@ -130,6 +154,10 @@ Use a config like this for your own scene.
   `source`, `out` and `action` of `simulate`, `audit`, `verify` or
   `verify-audit`. Supervised hosts retain the existing gateway policy.
   Run `python -m pytest tests/test_symplect_garment.py` for the native tests.
+  The stored Mio strips reproduce the old 0.255 mm failure, the 0.700 mm
+  valid pose at 1.25 and the interior contact from 2 to 2.25. With
+  `RUN_BLENDER=1` the round trip covers the full scarf for 237 samples and
+  236 intervals, including the original rig targets and reopened cache.
 
 For the sample only, compare against Blender Cloth with the same camera, studio
 light, 60 Hz rig, mass per area and anchor IDs. This baseline uses quality 12,

@@ -217,6 +217,26 @@ def read(path):
     return path.read_bytes()
 
 
+def contact_counts(row):
+    return row["hits"] + row["swept"] + row["thickness"] + row["thickness_swept"]
+
+
+def contact_summary(rows):
+    def minima(key):
+        return [
+            min((r[key][i] for r in rows if r[key][i] is not None), default=None) for i in range(3)
+        ]
+
+    return dict(
+        order=["body", "layers", "self"],
+        intervals=max(0, len(rows) - 1),
+        minimum_m=minima("minimum_m"),
+        gap_m=minima("gap_m"),
+        thickness=[sum(r["thickness"][i] for r in rows) for i in range(3)],
+        thickness_swept=[sum(r["thickness_swept"][i] for r in rows) for i in range(3)],
+    )
+
+
 def measure(raw, audit):
     s = Shot.model_validate_json(raw)
     if audit and any(m.pins and m.targets is None for m in s.layers):
@@ -224,6 +244,20 @@ def measure(raw, audit):
     cols = s.columns()
     if not ENGINE.is_file():
         raise ValueError("run astrally symplect3d build first")
+    result = _measure_native(raw, s, audit, cols)
+    if not audit and cols and result[2]:
+        # The yarn grid has no self-contact response. Restart from rest with
+        # the layered solver on first contact, never splice partial caches.
+        last = result[2][-1]
+        if any(contact_counts(last)):
+            layered = _measure_native(raw, s, audit, 0)
+            for key, elapsed in result[3].items():
+                layered[3][key] += elapsed
+            return layered
+    return result
+
+
+def _measure_native(raw, s, audit, cols):
     proc = subprocess.run(
         [ENGINE],
         input="\n".join(packet(s, audit, cols)),
@@ -239,15 +273,20 @@ def measure(raw, audit):
             raise ValueError("unordered native frames")
         for key in timings:
             timings[key] += row.pop(key)
+        if "gap_m" not in row or "thickness_swept" not in row:
+            raise ValueError("outdated garment engine, run astrally symplect3d build")
         row["frame"] = s.frame(i)
         row["mesh_sha256"] = digest(
             encode([s.frame(i), row["xyz"], s.body.samples[i] if s.body else None])
         )
-        row["ok"] = (
-            not any(row["hits"] + row["swept"])
+        row["sample_ok"] = (
+            not any(row["hits"] + row["thickness"])
+            and all(g is None or g >= 0 for g in row["gap_m"])
             and row["pin"] <= s.max_pin_m
             and row["strain"] <= s.max_strain
         )
+        row["interval_ok"] = not any(row["swept"] + row["thickness_swept"]) if i else None
+        row["ok"] = row["sample_ok"] and row["interval_ok"] is not False
         rows.append(row)
     ok = proc.returncode == 0 and len(rows) == s.count and all(r["ok"] for r in rows)
     good_count = next((i for i, row in enumerate(rows) if not row["ok"]), len(rows))
@@ -258,6 +297,7 @@ def measure(raw, audit):
         solver="audit" if audit else "Cloth" if cols else "LayeredClothWorld",
         expected=s.count,
         checked=len(rows),
+        contact=contact_summary(rows),
         last_good=rows[good_count - 1]["frame"] if good_count else None,
         technical_pass=ok,
         art_review="pending",
@@ -285,7 +325,8 @@ def proof_program(s, recorded, replay):
         tests.append(
             f"(= {int(r['frame'] * s.samples_per_frame)} {s.first * s.samples_per_frame + i})"
         )
-        tests.extend(f"(= {x} 0)" for x in r["hits"] + r["swept"])
+        tests.extend(f"(= {x} 0)" for x in contact_counts(r))
+        tests.extend(f"(<= 0 {bits(g)})" for g in r["gap_m"] if g is not None)
         for value, limit in ((r["pin"], s.max_pin_m), (r["strain"], s.max_strain)):
             tests.append(f"(<= {bits(value)} {bits(limit)})")
     return (

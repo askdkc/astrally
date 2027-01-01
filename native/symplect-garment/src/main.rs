@@ -1,4 +1,4 @@
-// Private, counted whitespace protocol from astrally.garment. No upstream edits.
+// Private, counted whitespace protocol from astrally.garment.
 use glam::{Vec2, Vec3};
 use std::{
     io::{self, Read},
@@ -69,6 +69,9 @@ impl Input<'_> {
                 drag: self.num()?,
                 thickness: self.num()?,
             };
+            if !f.thickness.is_finite() || f.thickness <= 0. {
+                return Err("invalid cloth thickness");
+            }
         }
         Ok(Mesh {
             rest,
@@ -115,6 +118,7 @@ fn run(input: &mut Input) -> Result<()> {
         .iter()
         .map(|m| input.points(m.rest.len()))
         .collect::<Result<Vec<_>>>()?;
+    let init = Instant::now();
     let mut cloth = Vec::new();
     for (m, p) in meshes.iter().zip(&initial).take(layers) {
         let mut sheet = ClothLayer::from_mesh(&m.rest, p, m.faces.clone(), m.f)?;
@@ -168,6 +172,8 @@ fn run(input: &mut Input) -> Result<()> {
         };
         Solver::World(LayeredClothWorld::new(config, cloth, collider)?)
     };
+    let init_us = init.elapsed().as_micros();
+    let mut inspector = inspect::Inspector::new(&meshes, layers);
     let mut prev: Option<Vec<Vec<Vec3>>> = None;
     let mut failed = false;
     for frame in 0..steps {
@@ -241,7 +247,7 @@ fn run(input: &mut Input) -> Result<()> {
                     .collect()
             }
         };
-        let solve_us = start.elapsed().as_micros();
+        let solve_us = start.elapsed().as_micros() + if frame == 0 { init_us } else { 0 };
         if let Some(p) = target {
             pos.push(p);
         }
@@ -254,16 +260,38 @@ fn run(input: &mut Input) -> Result<()> {
                     .distance(p.position.as_dvec3())
             })
             .fold(0., f64::max);
-        let (hits, swept, strain) = inspect::inspect(&meshes, layers, prev.as_deref(), &pos)?;
+        let inspect::Report {
+            hits,
+            swept,
+            strain,
+            thickness,
+            thickness_swept,
+            minimum,
+            gap,
+        } = inspector.inspect(&pos, frame != 0)?;
+        let distances = |values: [Option<f64>; 3]| {
+            values
+                .map(|d| d.map_or_else(|| "null".to_owned(), |x| x.to_string()))
+                .join(",")
+        };
+        let minimum_m = distances(minimum);
+        let gap_m = distances(gap);
         let inspect_us = start.elapsed().as_micros();
         let xyz: Vec<_> = pos[..layers]
             .iter()
             .map(|p| p.iter().map(|v| v.to_array()).collect::<Vec<_>>())
             .collect();
         println!(
-            r#"{{"index":{frame},"hits":{hits:?},"swept":{swept:?},"pin":{pin},"strain":{strain},"pairs":{pairs},"searches":{searches},"solve_us":{solve_us},"inspect_us":{inspect_us},"xyz":{xyz:?}}}"#
+            r#"{{"index":{frame},"hits":{hits:?},"swept":{swept:?},"thickness":{thickness:?},"thickness_swept":{thickness_swept:?},"minimum_m":[{minimum_m}],"gap_m":[{gap_m}],"pin":{pin},"strain":{strain},"pairs":{pairs},"searches":{searches},"solve_us":{solve_us},"inspect_us":{inspect_us},"xyz":{xyz:?}}}"#
         );
-        if hits != [0; 3] || swept != [0; 3] || pin > pin_limit || strain > strain_limit {
+        if hits != [0; 3]
+            || swept != [0; 3]
+            || thickness != [0; 3]
+            || thickness_swept != [0; 3]
+            || gap.iter().flatten().any(|&g| g < 0.)
+            || pin > pin_limit
+            || strain > strain_limit
+        {
             // Inspection of an existing cache must cover later frames too.
             // A live solve stops immediately before it can advance a rejected state.
             if audit == 0 {

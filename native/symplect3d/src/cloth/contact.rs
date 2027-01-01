@@ -35,6 +35,11 @@ where
     runs.into_iter().flatten().collect()
 }
 
+/// Physical mid-surface separation in metres. A solid has zero cloth thickness.
+pub(super) fn thickness_floor(a: f32, b: f32) -> f64 {
+    0.5 * (f64::from(a) + f64::from(b))
+}
+
 /// A vertex and a triangle, or two edges. Side A is the first one or two vertices.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct Pair {
@@ -165,7 +170,7 @@ impl Pair {
     }
 }
 
-fn gap(corners: [DVec3; 4], split: u8) -> Gap {
+pub(super) fn gap(corners: [DVec3; 4], split: u8) -> Gap {
     let weights = if split == 1 {
         point_triangle(corners)
     } else {
@@ -228,6 +233,41 @@ fn slab(corners: &[DVec3; 4], split: u8, normal: DVec3) -> f64 {
 pub(super) fn meet(from: &[DVec3; 4], to: &[DVec3; 4], split: u8) -> bool {
     let at = |t: f64| [0, 1, 2, 3].map(|i| from[i] + (to[i] - from[i]) * t);
     meet_between(&at, split, 0.0, 1.0)
+}
+
+/// Conservative CCD for a positive offset. For any fixed unit normal each
+/// projected corner difference is affine in time. If all of them clear the
+/// offset at both ends, the entire interval is safe, even if the identity of
+/// the closest features changes. Non-coplanarity alone cannot prove this.
+pub(super) fn breaches(from: [DVec3; 4], to: [DVec3; 4], split: u8, floor: f64) -> bool {
+    fn visit(
+        a: [DVec3; 4],
+        b: [DVec3; 4],
+        split: u8,
+        floor: f64,
+        depth: u32,
+        budget: &mut usize,
+    ) -> bool {
+        let mid = [0, 1, 2, 3].map(|i| (a[i] + b[i]) * 0.5);
+        let g = gap(mid, split);
+        if g.distance < floor {
+            return true;
+        }
+        if slab(&a, split, g.normal) >= floor && slab(&b, split, g.normal) >= floor {
+            return false;
+        }
+        // Never accept an uncertified interval, including near tangencies.
+        if depth == 0 || *budget == 0 {
+            return true;
+        }
+        *budget -= 1;
+        visit(a, mid, split, floor, depth - 1, budget)
+            || visit(mid, b, split, floor, depth - 1, budget)
+    }
+    // Work relative to one moving corner to avoid cancellation in the slabs.
+    let relative = |p: [DVec3; 4]| p.map(|v| v - p[0]);
+    let mut budget = 4096;
+    visit(relative(from), relative(to), split, floor, 48, &mut budget)
 }
 
 fn meet_between(at: &impl Fn(f64) -> [DVec3; 4], split: u8, start: f64, end: f64) -> bool {
@@ -300,6 +340,13 @@ impl Bounds {
             min: self.min.min(other.min),
             max: self.max.max(other.max),
         }
+    }
+
+    fn distance_squared(&self, other: &Self) -> f64 {
+        (self.min - other.max)
+            .max(other.min - self.max)
+            .max(DVec3::ZERO)
+            .length_squared()
     }
 
     pub fn meets(&self, other: &Self) -> bool {
@@ -376,8 +423,45 @@ impl Tree {
         self.split(first + half, end);
     }
 
+    /// Keep the partition and leaf IDs for a fixed-topology animation.
+    #[allow(dead_code)] // Used by the garment replay adapter.
+    pub fn refit(&mut self, bounds: impl Fn(usize) -> Bounds) {
+        for (b, id) in &mut self.leaves {
+            *b = bounds(*id as usize);
+        }
+        for i in (0..self.nodes.len()).rev() {
+            let n = &self.nodes[i];
+            self.nodes[i].bounds = if n.second == 0 {
+                let start = n.first_leaf as usize;
+                self.leaves[start..start + n.leaves as usize]
+                    .iter()
+                    .fold(Bounds::EMPTY, |b, l| b.union(l.0))
+            } else {
+                self.nodes[i + 1]
+                    .bounds
+                    .union(self.nodes[n.second as usize].bounds)
+            };
+        }
+    }
+
     /// Replaces `hits` by the indices of all boxes that meet `query`, in rising order.
     pub fn query(&self, query: &Bounds, hits: &mut Vec<u32>) {
+        self.collect(|b| b.meets(query), hits);
+        hits.sort_unstable();
+    }
+
+    /// Prune by Euclidean distance as well as per-axis overlap. A large
+    /// normal separation must not cause a full scan of two parallel sheets.
+    #[allow(dead_code)] // Used by the garment replay adapter.
+    pub fn within(&self, query: &Bounds, radius: f64, hits: &mut Vec<u32>) {
+        let expanded = query.grown(radius);
+        self.collect(
+            |b| b.meets(&expanded) && b.distance_squared(query) <= radius * radius,
+            hits,
+        );
+    }
+
+    fn collect(&self, overlaps: impl Fn(&Bounds) -> bool, hits: &mut Vec<u32>) {
         hits.clear();
         let mut stack = [0_u32; 64];
         let mut waiting = usize::from(!self.nodes.is_empty());
@@ -385,13 +469,13 @@ impl Tree {
             waiting -= 1;
             let index = stack[waiting];
             let node = &self.nodes[index as usize];
-            if !node.bounds.meets(query) {
+            if !overlaps(&node.bounds) {
                 continue;
             }
             if node.second == 0 {
                 let first = node.first_leaf as usize;
                 let leaves = &self.leaves[first..first + node.leaves as usize];
-                hits.extend(leaves.iter().filter(|l| l.0.meets(query)).map(|l| l.1));
+                hits.extend(leaves.iter().filter(|l| overlaps(&l.0)).map(|l| l.1));
             } else {
                 // The halves differ by at most one, so 2^32 boxes have under 32 levels.
                 stack[waiting] = node.second;
@@ -399,7 +483,6 @@ impl Tree {
                 waiting += 2;
             }
         }
-        hits.sort_unstable();
     }
 }
 
@@ -493,10 +576,20 @@ pub fn count_mesh_intersections(
     let a = checked(positions, triangles)?;
     let b = checked(other_positions, other_triangles)?;
     let tree = Tree::over(&b, other_triangles);
+    Ok(mesh_hits(&a, triangles, &b, other_triangles, &tree))
+}
+
+pub(super) fn mesh_hits(
+    a: &[DVec3],
+    triangles: &[[u32; 3]],
+    b: &[DVec3],
+    other_triangles: &[[u32; 3]],
+    tree: &Tree,
+) -> usize {
     let mut hits = Vec::new();
     let mut count = 0;
     for triangle in triangles {
-        tree.query(&bounds_of(&a, triangle), &mut hits);
+        tree.query(&bounds_of(a, triangle), &mut hits);
         let corners = triangle.map(|i| a[i as usize]);
         count += hits
             .iter()
@@ -508,7 +601,7 @@ pub fn count_mesh_intersections(
             })
             .count();
     }
-    Ok(count)
+    count
 }
 
 /// Number of pairs of triangles of one mesh that cross each other, in the way of
@@ -521,10 +614,14 @@ pub fn count_self_intersections(
 ) -> Result<usize, &'static str> {
     let at = checked(positions, triangles)?;
     let tree = Tree::over(&at, triangles);
+    Ok(self_hits(&at, triangles, &tree))
+}
+
+pub(super) fn self_hits(at: &[DVec3], triangles: &[[u32; 3]], tree: &Tree) -> usize {
     let mut hits = Vec::new();
     let mut count = 0;
     for (i, triangle) in (0_u32..).zip(triangles) {
-        tree.query(&bounds_of(&at, triangle), &mut hits);
+        tree.query(&bounds_of(at, triangle), &mut hits);
         for other in hits.iter().filter(|&&j| j > i) {
             let other = &triangles[*other as usize];
             let rest = |of: &[u32; 3], without: &[u32; 3]| -> Vec<DVec3> {
@@ -541,7 +638,7 @@ pub fn count_self_intersections(
             count += usize::from(!apart);
         }
     }
-    Ok(count)
+    count
 }
 
 /// Number of points inside a closed mesh, by the winding number of the mesh around each.
@@ -556,6 +653,15 @@ pub fn count_points_inside(
     let at = checked(positions, triangles)?;
     let points = checked(points, &[])?;
     let tree = Tree::over(&at, triangles);
+    Ok(inside_hits(&points, &at, triangles, &tree))
+}
+
+pub(super) fn inside_hits(
+    points: &[DVec3],
+    at: &[DVec3],
+    triangles: &[[u32; 3]],
+    tree: &Tree,
+) -> usize {
     let mut hits = Vec::new();
     let inside = |&&p: &&DVec3| {
         // Everything that a ray towards +X can reach.
@@ -566,11 +672,11 @@ pub fn count_points_inside(
         tree.query(&ray, &mut hits);
         let turns: i64 = hits
             .iter()
-            .map(|&i| crossing(p, triangles[i as usize], &at))
+            .map(|&i| crossing(p, triangles[i as usize], at))
             .sum();
         turns != 0
     };
-    Ok(points.iter().filter(inside).count())
+    points.iter().filter(inside).count()
 }
 
 /// 1 if the ray from `p` towards +X leaves through the triangle, -1 if it enters, or 0.
@@ -738,6 +844,33 @@ mod tests {
             assert!(!meet(&from, &turned, split), "round {round}");
         }
         assert!(met > 200 && clear > 200, "{met} {clear}");
+    }
+
+    #[test]
+    fn offset_ccd_finds_a_short_vertex_face_encounter() {
+        let at = |x, z| {
+            [
+                DVec3::new(x, 0.0, z),
+                -DVec3::X - DVec3::Y,
+                DVec3::X - DVec3::Y,
+                DVec3::Y,
+            ]
+        };
+        let h = 0.0005;
+        assert!(breaches(at(-11.0, h * 0.99), at(35.0, h * 0.99), 1, h));
+        assert!(!breaches(at(-11.0, h * 1.01), at(35.0, h * 1.01), 1, h));
+    }
+
+    #[test]
+    fn refitted_tree_finds_nearby_boxes_after_reordering() {
+        let point = |x| Bounds::of([DVec3::X * x]);
+        let mut tree = Tree::new((0..100).map(|i| Some(point(i as f64))));
+        tree.refit(|i| point((i * 37 % 100) as f64));
+        let mut hits = Vec::new();
+        for i in 0..100 {
+            tree.within(&point((i * 37 % 100) as f64 + 0.1), 0.2, &mut hits);
+            assert_eq!(hits, [i as u32]);
+        }
     }
 
     #[test]
