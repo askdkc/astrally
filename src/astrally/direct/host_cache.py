@@ -67,6 +67,8 @@ def compiled_host(
         "hybrid_guard",
         "color_metal",
         "edge_metal",
+        "gnm_metal",
+        "gnm_cpu",
         "temporal_parts",
         "muse_rgb",
         "review_pixels",
@@ -105,6 +107,8 @@ def compiled_host(
         "hybrid_guard",
         "color_metal",
         "edge_metal",
+        "gnm_metal",
+        "gnm_cpu",
         "temporal_parts",
         "muse_rgb",
         "review_pixels",
@@ -131,7 +135,7 @@ def compiled_host(
         flags.extend(["-framework", "MetalPerformanceShaders"])
     if name in ("sakuga_flow", "fields_gpu", "school"):
         flags.append("-dynamiclib")
-    if name in ("contact", "sakuga", "fields", "finish_counts", "reference_kernel"):
+    if name in ("contact", "sakuga", "fields", "finish_counts", "reference_kernel", "gnm_cpu"):
         source = source.with_suffix(".cpp")
         compiler = shutil.which("c++")
         if compiler is None:
@@ -178,6 +182,8 @@ def compiled_host(
         kernels = (source.with_name("sdr_guard.lisp"),)
     elif name == "edge_metal":
         kernels = (source.with_name("edge_min.lisp"),)
+    elif name == "gnm_metal":
+        kernels = (source.with_name("gnm_skin.lisp"),)
     if name in ("finish_lispect", "hybrid_guard") or name in bridges or kernels:
         if not kernels:
             source = source.with_name(

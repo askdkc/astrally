@@ -675,6 +675,7 @@ def main() -> int:
     from astrally.face.train import register as register_face_train
     from astrally.face.workflow import register as register_face_workflow
     from astrally.finish.cli import register as register_finish
+    from astrally.gnm.cli import register as register_gnm
     from astrally.hand.cli import register as register_hand
     from astrally.harness.cli import register as register_world
     from astrally.karada_pose import register as register_karada_pose
@@ -734,6 +735,7 @@ def main() -> int:
     register_face_avatar(subparsers)
     register_face_train(subparsers)
     register_face_workflow(subparsers)
+    register_gnm(subparsers)
     register_manga(subparsers)
     register_master(subparsers)
     register_detail(subparsers)
@@ -763,7 +765,9 @@ def main() -> int:
         "face-avatar", "face-train", "posture-fix", "character-study", "motion", "director",
         "music",
         "upscale", "threadfit-contact", "liteca",
-    } or (args.command == "anyhair" and not args.plan):
+    } or (args.command == "gnm" and args.action == "evaluate") or (
+        args.command == "anyhair" and not args.plan
+    ):
         from astrally.project_instructions import ensure_project
 
         try:

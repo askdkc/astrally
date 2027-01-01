@@ -47,6 +47,7 @@ GUIDES = [
     "HumanoitHands",
     "GaitReferences",
     "GameModelDetail",
+    "GNM",
     "HumanoitCharacterWorkflow",
     "JAPANIMATION-WORKFLOW",
     "KaradaPose",

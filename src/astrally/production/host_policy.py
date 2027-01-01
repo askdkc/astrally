@@ -137,6 +137,10 @@ def dispatch(args, argv):
         # Diagnostic only. Protected work is scored exclusively through its pinned job.
         enforce([Path.cwd(), args.ideal, *args.candidates])
         return
+    if args.command == "gnm" and args.action == "benchmark":
+        # Read-only parity and timing against the public upstream model.
+        enforce([Path.cwd(), args.model])
+        return
     if args.command == "tawawa-bake" and args.checkout is None and args.bind is None:
         # This fixed reference uses only the bundled torso and motion presets.
         # Protected paths remain the responsibility of their registered job.
