@@ -75,6 +75,7 @@ def guide_lookup(root: Path, name: str, query: str, offset: int = 0) -> str:
     paths["face-to-face"] = root / "docs/FaceEdges.md"
     paths["anime-3d-shortcuts"] = root / "docs/Anime3DShortcuts.md"
     paths["anime-character-studio"] = root / "docs/AnimeCharacterStudio.md"
+    paths["anime-director"] = root / "docs/AnimeDirector.md"
     paths["humanoit-character"] = root / "docs/HumanoitCharacterWorkflow.md"
     paths["shot-lighting"] = root / "docs/ShotLighting.md"
     paths["color-quality"] = root / "docs/ColorQuality.md"
@@ -770,8 +771,9 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
         plan: Annotated[list[PlanId], Field(min_length=1, max_length=16)] | None = None,
         search: CatalogQuery | None = None,
         source: CatalogQuery | None = None,
+        director_brief: dict[str, object] | None = None,
     ) -> str:
-        """List anime cards with {} or choose search, source or plan (1–16 IDs).
+        """List anime cards with {} or choose search, source, plan or director_brief.
 
         For character making, use plan=["model-sheet"] for the eight-sheet reference pack,
         ["face-library"] for head diagnostics or ["character-modeling"] for a build.
@@ -779,7 +781,15 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
         Pass character_3d with the pack, worksheet, shortcuts and any full character_prompt.
         Use astrally_guide names character-sheet-01 through character-sheet-08 for one section.
         For walk/run recreation use plan=["gait"] and astrally_gait_reference.
+        For Kling prompt writing, pass an astrally.director-brief/1 object with video_prompt.
+        Read the anime-director guide and pass director_brief on its own. Local drafting only.
         """
+        if director_brief is not None:
+            from astrally.production.director_packet import compile_packet
+
+            if any(value is not None for value in (plan, search, source)):
+                raise ValueError("Use director_brief separately from plan, search and source")
+            return compact(compile_packet(director_brief))
         cards, documents = japanimation.lookup(
             guides / japanimation.REFERENCES, ids=plan, query=search, source=source
         )

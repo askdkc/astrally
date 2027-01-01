@@ -85,6 +85,8 @@ Lispect と Z3 で動かせる素材の条件、検査コマ数、同時に表�
 
 ユーザーが選んだ呼び出し元モデルを演出統括に置き（Astra固定ではない）、[演出カット指示と分担票](../.agents/skills/japanimation-workflow/references/director.md)からレイアウト・芝居・二次動作・撮影へ渡す。最終承認は引き続き人間の監督が行う。
 
+Kling 4.5 Preview 向けの原稿は `--director-brief` の `video_prompt` で指定する。Lispect が七つの書式の選択、時間とカットの検査、本文の組み立てを行う。[アニメ演出プロンプトの入力と作例](AnimeDirector.md)
+
 **人間の監督が作品の目標を決め、完成した映像を最終承認する。** 呼び出し元モデルとAstrallyは監督の意図に沿って制作し、
 調査、技術選定、実装、最適化、検証を引き受ける。着手時に監督の指示と承認済みの版を
 [カット作業票](../.agents/skills/japanimation-workflow/references/cut.md)に引き継ぐ。

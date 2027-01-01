@@ -215,4 +215,8 @@ def compile_packet(x):
     )
     if "tools_by_phase" in x:
         result["tool_plan"] = _tool_plan(x["tools_by_phase"])
+    if "video_prompt" in x:
+        from astrally.production.anime_director import compile_prompt
+
+        result["video_prompt"] = compile_prompt(packet, x["beats"], x["video_prompt"])
     return result

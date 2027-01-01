@@ -12,6 +12,7 @@ GUIDES = [
     "3D-CREATION-WORKFLOW",
     "AnimeEyes",
     "AnimeCharacterStudio",
+    "AnimeDirector",
     "Anime3DShortcuts",
     "AnyHair",
     "HairReconstruction",

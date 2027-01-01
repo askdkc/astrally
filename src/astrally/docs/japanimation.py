@@ -307,10 +307,11 @@ def show(args: argparse.Namespace) -> int:
             observations = json.loads(observations_path.read_text(encoding="utf-8"))
             print(json.dumps(review(spec, observations), ensure_ascii=False, indent=2))
             return 0
-        if getattr(args,"director_brief",None) is not None:
+        if getattr(args, "director_brief", None) is not None:
             from astrally.production.director_packet import compile_packet
-            packet=compile_packet(json.loads(args.director_brief.read_text(encoding="utf-8")))
-            print(json.dumps(packet,ensure_ascii=False,indent=2))
+
+            packet = compile_packet(json.loads(args.director_brief.read_text(encoding="utf-8")))
+            print(json.dumps(packet, ensure_ascii=False, indent=2))
             return 0
         cards, documents = lookup(
             production_root() / REFERENCES, ids=args.plan, query=args.search, source=args.source
@@ -352,7 +353,7 @@ def register(commands: argparse._SubParsersAction) -> None:
                       metavar=("SPEC_JSON", "OBSERVATIONS_JSON"),
                       help="Audit guide-bound Muse motion and prepare scoped repair briefs")
     mode.add_argument("--director-brief", type=Path, metavar="BRIEF_JSON",
-                      help="Compile one locked directing brief into separate creation handoffs")
+                      help="Compile directing handoffs and an optional Lispect anime video prompt")
     mode.add_argument("--search", help="Find scene cues in a Japanese cut description or ID")
     mode.add_argument("--source", help="Trace a source ID, title or topic to methods and scenes")
     mode.add_argument("--plan", nargs="+", metavar="ID", help="Combine scene and technique IDs")
