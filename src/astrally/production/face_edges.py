@@ -37,6 +37,13 @@ TARGET = 0.95
 RADIUS = 2
 LEGACY_VERSION = "astrally.face-edges/1"
 VERSION = "astrally.face-edges/2"
+BITS = {part: 1 << i for i, part in enumerate(PARTS)}
+SIDE_VIEWS = ("front_left", "front_right", "left", "right")
+EYES = tuple({prefix + side for prefix in "xib"} for side in "lr")
+
+
+def visible_bits(mask):
+    return int(np.bitwise_or.reduce(mask, axis=None, initial=0))
 
 
 def border(mask):
@@ -244,11 +251,9 @@ def _masks(root, row, used, legacy):
     return refs, pred, planes
 
 
-def _score_view(direction, row, refs, pred, sampling, legacy, failures, scores=None):
+def _hidden(row):
     if row["origin"] not in ("original", "approved_design", "generated_draft"):
         raise ValueError("Unknown face reference origin")
-    if row["origin"] == "generated_draft" or row.get("reviewed") is not True:
-        failures.append(direction + ".unreviewed")
     hidden = row.get("hidden", {})
     if (
         not isinstance(hidden, dict)
@@ -256,24 +261,53 @@ def _score_view(direction, row, refs, pred, sampling, legacy, failures, scores=N
         or any(not isinstance(x, str) or not x.strip() for x in hidden.values())
     ):
         raise ValueError("Invalid face occlusion declaration")
+    return hidden.keys()
+
+
+def _mandatory(direction, hidden, legacy):
     mandatory = {"head", "hair", "texture"}
     if direction == "front":
         mandatory.update(set(PARTS) - {"el", "er"})
         if not legacy:
             # Only a host-registered occlusion with no coverage on either side
             # can exempt a completely hidden eye.
-            for side in "lr":
-                group = {prefix + side for prefix in "xib"}
-                if group <= hidden.keys():
+            for group in EYES:
+                if group <= hidden:
                     mandatory -= group
-            if not any(refs["x" + side].any() for side in "lr"):
-                failures.append(direction + ".visible_eye")
-    if direction in ("front_left", "front_right", "left", "right"):
+    if direction in SIDE_VIEWS:
         mandatory.update(("jaw", "face", "lip", "nose"))
-        if not any(
-            refs["x" + side].any() and refs["b" + side].any() and refs["i" + side].any()
-            for side in "lr"
-        ):
+    return mandatory
+
+
+def _needs_visible_eye(direction, visible):
+    if direction == "front":
+        return not visible.intersection(("xl", "xr"))
+    return direction in SIDE_VIEWS and not any(group <= visible for group in EYES)
+
+
+def reference_coverage(direction, row, bits):
+    """Reject incomplete board annotations before allocating a render job."""
+    hidden = _hidden(row)
+    visible = {name for name in PARTS if bits & BITS[name]}
+    missing = (_mandatory(direction, hidden, False) | (set(PARTS) - hidden)) - visible
+    findings = [f"{name}.missing" for name in PARTS if name in missing]
+    findings.extend(f"{name}.hidden_but_visible" for name in PARTS if name in hidden & visible)
+    if _needs_visible_eye(direction, visible):
+        findings.append("visible_eye")
+    if row["origin"] == "generated_draft" or row.get("reviewed") is not True:
+        findings.append("unreviewed")
+    if findings:
+        raise ValueError(f"{direction}: incomplete face reference coverage: {', '.join(findings)}")
+
+
+def _score_view(direction, row, refs, pred, sampling, legacy, failures, scores=None):
+    hidden = _hidden(row)
+    if row["origin"] == "generated_draft" or row.get("reviewed") is not True:
+        failures.append(direction + ".unreviewed")
+    mandatory = _mandatory(direction, hidden, legacy)
+    if direction in SIDE_VIEWS or (direction == "front" and not legacy):
+        visible = {name for group in EYES for name in group if refs[name].any()}
+        if _needs_visible_eye(direction, visible):
             failures.append(direction + ".visible_eye")
     rows = {}
     for name in PARTS:
@@ -301,6 +335,7 @@ def evaluate(
     captures=None,
     review_art=None,
     native=None,
+    full_diagnostics=False,
 ):
     """Consume per-view references and fresh captures, all bound to a single source."""
     path = Path(path).absolute()
@@ -324,39 +359,46 @@ def evaluate(
     if actor is not None and raw.get("actor") != actor:
         raise ValueError("Face evidence belongs to another actor")
     revision = raw["source"]["sha256"]
-    registration = projection = None
-    if not legacy:
-        if panels is not None and captures is None:
-            raise ValueError("Missing independently measured face captures")
-        registration, projection = face_replay.verify(
-            path.parent, raw, captures=captures, review_art=review_art, native=native
-        )
-    diagnostic = legacy or projection == "study"
     views = raw["views"]
     if not isinstance(views, dict) or set(views) - set(ANGLES):
         raise ValueError("Unknown face direction")
-    failures = []
-    results = {}
-    used = set()
-    scale = None
-    for direction in ANGLES:
-        if direction not in views:
-            failures.append(direction + ".missing")
-            continue
-        row = views[direction]
+    for direction, row in views.items():
         if row["source_sha256"] != revision:
             raise ValueError("Mixed face revisions")
         if panels is not None and row["panel_sha256"] != panels[direction]:
             raise ValueError("Wrong direction or reference panel")
-        if row["capture_camera_sha256"] != fingerprint(row["camera"]):
+        if legacy and row["capture_camera_sha256"] != fingerprint(row["camera"]):
             raise ValueError("Face camera changed")
+    registration = projection = None
+    rejection = None
+    if not legacy:
+        if panels is not None and captures is None:
+            raise ValueError("Missing independently measured face captures")
+        registration, projection, rejection = face_replay.verify(
+            path.parent,
+            raw,
+            captures=captures,
+            review_art=review_art,
+            native=native,
+            full_diagnostics=full_diagnostics,
+        )
+    diagnostic = legacy or projection == "study" or rejection is not None
+    failures = [] if rejection is None else rejection["missing_parts"]
+    results = {}
+    used = set()
+    scale = None
+    for direction in ANGLES if rejection is None else ():
+        if direction not in views:
+            failures.append(direction + ".missing")
+            continue
+        row = views[direction]
         scale, sampling = check_camera(direction, row["camera"], scale)
         refs, pred, planes = _masks(path.parent, row, used, legacy)
         scores = native.scores(*planes, sampling) if native is not None else None
         results[direction] = _score_view(
             direction, row, refs, pred, sampling, legacy, failures, scores
         )
-    if diagnostic:
+    if legacy or projection == "study":
         failures.append(
             "legacy face evidence lacks verified render passes"
             if legacy
@@ -369,7 +411,8 @@ def evaluate(
     return dict(
         version=raw["version"],
         diagnostic_only=diagnostic,
-        provenance_verified=not legacy,
+        provenance_verified=not legacy and rejection is None,
+        **({"preflight_rejection": rejection} if rejection is not None else {}),
         registration_sha256=registration,
         source_sha256=revision,
         manifest_sha256=manifest,
@@ -404,7 +447,7 @@ def command(args):
 
             print(json.dumps(dict(manifest=str(capture(args.manifest)), verified=False)))
             return 0
-        report = evaluate(args.manifest)
+        report = evaluate(args.manifest, full_diagnostics=review is not None)
         if review is not None:
             from .face_review import write_review
 

@@ -180,6 +180,72 @@ def test_visible_replay_required_even_for_exact_fit(registered):
         fit.require_fit(board.checked(lock), lock.parent, source)
 
 
+def test_missing_face_features_stop_replay_even_with_exact_fit(registered, monkeypatch):
+    from astrally.scripts.cel_law import tool_path
+
+    if not all(shutil.which(name, path=tool_path()) for name in ("lispect", "z3")):
+        pytest.skip("Requires Lispect and Z3")
+    path, lock, source = registered
+    # Simulate a fresh capture in which the beauty still matches but the visible
+    # parts were classified as skin. This leaves the large head mask unchanged.
+    read_passes = face_replay.read_passes
+
+    def missing_parts(file, layer):
+        ids, combined, crypto = read_passes(file, layer)
+        if file.stem == "front":
+            owner = crypto[..., 0].view(np.uint32)
+            for part in ("xr", "ir", "br", "lip"):
+                owner[owner == int(ids[part], 16)] = int(ids["face"], 16)
+        return ids, combined, crypto
+
+    monkeypatch.setattr(face_replay, "read_passes", missing_parts)
+    path.unlink()
+    shutil.rmtree(path.parent / "replay")
+    face_replay.capture(path.parent / "registration.json")
+    complete = fe.evaluate(path, full_diagnostics=True)
+    assert complete["provenance_verified"] and not complete["passed"]
+
+    def unexpected_render(*args):
+        pytest.fail("a missing visible part must stop before replay")
+
+    monkeypatch.setattr(face_replay, "_render", unexpected_render)
+    report = fit.measure(lock, source, device="cpu")
+    face = report["face_edges"]["actors"]["lead"]
+    assert report["exact"] and report["initial_fit"]["passed"] and not fit.passed(report)
+    assert not face["provenance_verified"] and not face["art_approved"]
+    assert face["failures"] == ["front.xr", "front.ir", "front.br", "front.lip"]
+    assert face["failures"] == complete["failures"]
+    assert face["preflight_rejection"]["lispect"]["status"] == "proved"
+
+
+def test_incomplete_pinned_reference_stops_capture(registered, monkeypatch):
+    path, _, _ = registered
+    reg = path.parent / "registration.json"
+    data = read_json(reg)
+    view = data["views"]["front"]
+    mask = reg.parent / view["reference_parts"]["file"]
+    with Image.open(mask) as im:
+        parts = fe.unpack(np.asarray(im))
+    parts["lip"][:] = False
+    Image.fromarray(fe.pack(parts)).save(mask)
+    view["reference_parts"]["sha256"] = sha256(mask)
+    view["hidden"]["lip"] = "covered"
+    reg.write_text(json.dumps(data))
+    monkeypatch.setenv("ASTRALLY_FACE_PINS", sha256(reg))
+    path.unlink()
+    shutil.rmtree(path.parent / "replay")
+
+    def unexpected_render(*args):
+        pytest.fail("an incomplete reference must stop before capture")
+
+    monkeypatch.setattr(face_replay, "_render", unexpected_render)
+    with pytest.raises(
+        ValueError, match=r"front: incomplete face reference coverage: lip\.missing"
+    ):
+        face_replay.capture(reg)
+    assert not path.exists()
+
+
 def test_lower_face_registration_and_crop(registered, tmp_path, monkeypatch):
     original, _, _ = registered
     root = tmp_path / "face-border"

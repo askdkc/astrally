@@ -3,6 +3,7 @@
 import hashlib
 import shutil
 import subprocess
+from functools import lru_cache
 from pathlib import Path
 
 from astrally.movie.project import sha256
@@ -49,7 +50,18 @@ def evaluate(function, *args, claims="true"):
     compiler = shutil.which("lispect", path=path)
     if not compiler:
         raise ValueError("Missing Lispect")
+    solver = shutil.which("z3", path=path)
+    if not solver:
+        raise ValueError("Lispect and Z3 are required for workflow transition")
     law = source()
+    answer, proof = _proved_transition(law, path, compiler, solver, function, args, claims)
+    return answer, dict(**proof, policy_sha256=POLICY_SHA256, decision=answer)
+
+
+@lru_cache(maxsize=256)
+def _proved_transition(law, path, compiler, solver, function, args, claims):
+    # Only a closed formula's completed proof is reusable. Callers still gather
+    # current evidence and source() checks the pinned policy on every evaluation.
     expr = f"({function} {' '.join(map(str, args))})"
     # eval also runs defthm forms. Only evaluate the pinned definitions here.
     # The complete policy and the actual decision are proved together below.
@@ -76,7 +88,7 @@ def evaluate(function, *args, claims="true"):
     proof = verify_program(program, 8, subject="workflow transition")
     if sha256(POLICY) != POLICY_SHA256:
         raise ValueError("Changed workflow policy")
-    return int(answer), dict(**proof, policy_sha256=POLICY_SHA256, decision=int(answer))
+    return int(answer), proof
 
 
 def next_tool(done, cast, pending):

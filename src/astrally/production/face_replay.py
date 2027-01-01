@@ -24,7 +24,19 @@ from astrally.direct.shot import Asset
 from astrally.movie.project import Record, Sha, Text, fingerprint, read_json, sha256
 
 from . import face_parts
-from .face_edges import ANGLES, PARTS, VERSION, _file, _image, border, check_camera, unpack
+from .face_edges import (
+    ANGLES,
+    BITS,
+    PARTS,
+    VERSION,
+    _file,
+    _image,
+    border,
+    check_camera,
+    reference_coverage,
+    unpack,
+    visible_bits,
+)
 from .face_passes import _strand_lines, extract, read_passes
 from .overlay import _still
 
@@ -165,12 +177,6 @@ def _job(root, registration, temp):
     suffix = source.suffix.lower()
     if suffix not in (".blend", ".glb"):
         raise ValueError("Face replay requires a saved Blender scene or self-contained GLB")
-    model = temp / ("model" + suffix)
-    shutil.copyfile(source, model)
-    if sha256(model) != registration["source"]["sha256"]:
-        raise ValueError("Changed face model")
-    if suffix == ".glb":
-        _validate_glb(model)
     views = {}
     scale = None
     for direction, view in registration["views"].items():
@@ -191,7 +197,15 @@ def _job(root, registration, temp):
             raise ValueError("Reference mask must be registered to panel and crop")
         if registration["lines"] == FACE_BORDER:
             _check_reference_jaw(mask, view, direction)
+        if registration["projection"] == "board":
+            reference_coverage(direction, view, visible_bits(mask))
         views[direction] = dict(camera=view["camera"], size=panel.size)
+    model = temp / ("model" + suffix)
+    shutil.copyfile(source, model)
+    if sha256(model) != registration["source"]["sha256"]:
+        raise ValueError("Changed face model")
+    if suffix == ".glb":
+        _validate_glb(model)
     job = {key: registration[key] for key in ("frame", "center", "basis", "objects", "projection")}
     job.update(model=model.name, views=views)
     (temp / "job.json").write_text(json.dumps(job, allow_nan=False))
@@ -455,6 +469,7 @@ def _preflight(root, record, registration):
         row = record["views"][direction]
         if (
             row["camera"] != view["camera"]
+            or row["capture_camera_sha256"] != fingerprint(view["camera"])
             or row["crop"] != view["crop"]
             or row["panel_sha256"] != view["panel"]["sha256"]
             or row["capture_parts"]["image_sha256"] != row["capture"]["sha256"]
@@ -488,15 +503,59 @@ def _artifacts(root, views):
             _file(root, row[name])
 
 
-def verify(root, record, *, captures, review_art, native=None):
+def _missing_capture(root, views, registration):
+    """A missing visible part has zero recall regardless of edge tolerance."""
+    from astrally.direct.event_proof import conjunction
+    from astrally.scripts.cel_law import verify_program
+
+    missing = []
+    claims = []
+    for direction in ANGLES:
+        view = registration["views"][direction]
+        ref = _image(root, view["reference_parts"], True)
+        cg = _image(root, views[direction]["capture_parts"], True)
+        left, top, right, bottom = view["crop"]
+        if ref.shape != cg.shape or ref.shape != (bottom - top, right - left):
+            raise ValueError(f"{direction}: mismatched face masks for reopened model")
+        wanted, observed = visible_bits(ref), visible_bits(cg)
+        reference_coverage(direction, view, wanted)
+        gap = wanted & ~observed
+        for part, bit in BITS.items():
+            if gap & bit:
+                missing.append(f"{direction}.{part}")
+                claims.append(f"(missing-face-part {wanted} {observed} {bit})")
+    if not missing:
+        return None
+    # Prove the named omissions from the two measured masks, never from producer scores.
+    # Keep large conjunctions within Lispect's limit.
+    groups = [conjunction(claims[i : i + 32]) for i in range(0, len(claims), 32)]
+    program = f"""
+(defun missing-face-part ((ref i64) (capture i64) (part i64)) bool
+  (and (= (logand ref part) part) (= (logand capture part) 0)))
+(defthm missing-parts ((n i64)) (requires (= n {len(missing)}))
+  (and (> n 0) {conjunction(groups)}))
+"""
+    return dict(missing_parts=missing, lispect=verify_program(program, 1, subject="face coverage"))
+
+
+def verify(root, record, *, captures, review_art, native=None, full_diagnostics=False):
     registration, digest = _registration(root / "registration.json")
     if digest != record["registration_sha256"]:
         raise ValueError("Wrong face registration")
+    if registration["source"] != record["source"] or set(record["views"]) != set(ANGLES):
+        raise ValueError("Incomplete or changed registration for reopened model")
     for direction, expected in (review_art or {}).items():
         if registration["views"][direction]["panel"]["sha256"] != expected:
             raise ValueError("Face panel differs from review artwork")
     _preflight(root, record, registration)
     _artifacts(root, record["views"])
+    if registration["projection"] == "board" and native is None and not full_diagnostics:
+        rejection = _missing_capture(root, record["views"], registration)
+        if rejection is not None:
+            _file(root, registration["source"])
+            if sha256(root / "registration.json") != digest:
+                raise ValueError("Face registration changed during preflight")
+            return digest, registration["projection"], rejection
     with TemporaryDirectory() as tmp:
         temp = Path(tmp)
         actual = _generate(root, registration, digest, temp, native)
@@ -511,4 +570,4 @@ def verify(root, record, *, captures, review_art, native=None):
     if sha256(root / "registration.json") != digest:
         raise ValueError("Face registration changed during replay")
     _artifacts(root, actual["views"])
-    return digest, registration["projection"]
+    return digest, registration["projection"], None

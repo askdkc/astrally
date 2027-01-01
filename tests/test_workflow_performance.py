@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import shutil
 from subprocess import CompletedProcess
 
 import pytest
@@ -42,6 +43,27 @@ def test_duplicate_names_across_batches_fail():
     law = transitions.source().replace("no-partial-finish", "no-shortcut")
     with pytest.raises(ValueError, match="Lispect"):
         cel_law.verify_program(law, 7)
+
+
+def test_repeated_transition_reuses_only_the_identical_proof(tmp_path, monkeypatch):
+    if not all(shutil.which(name, path=cel_law.tool_path()) for name in ("lispect", "z3")):
+        pytest.skip("Requires Lispect and Z3")
+    args = ("advance", 0, 1, 1, 0, 0, 1)
+    policy = tmp_path / "workflow.lisp"
+    policy.write_text(transitions.source())
+    monkeypatch.setattr(transitions, "POLICY", policy)
+    transitions._proved_transition.cache_clear()
+    decision, proof = transitions.evaluate(*args)
+    assert decision == 1 and proof["status"] == "proved"
+    proof["status"] = "changed"
+    assert transitions.evaluate(*args)[1]["status"] == "proved"
+    assert transitions._proved_transition.cache_info().hits == 1
+    with pytest.raises(ValueError, match="Lispect"):
+        transitions.evaluate(*args, claims="false")
+    assert transitions.evaluate("advance", 0, 1, 1, 0, 0, 0)[0] == 0
+    policy.write_text(policy.read_text() + "\n")
+    with pytest.raises(ValueError, match="changed workflow policy"):
+        transitions.evaluate(*args)
 
 
 def test_catalog_edit_and_mutation(tmp_path):

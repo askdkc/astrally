@@ -46,6 +46,8 @@ def prepare(spec, history):
         state = studio_job.character_board(lock)
         if spec.scene:
             evidence["separation"] = check_source(state.board, lock.parent, spec.scene.sha256)
+        if spec.scratch and state.board.character_style not in ("photoreal", "non-humanoid"):
+            _require_face_references(state.board, lock.parent)
         result = preflight.preflight(lock, None, root / "review")
         if result["conflicts"] or result["unmeasured"]:
             raise ValueError("Resolve every opposing character view before production")
@@ -57,6 +59,19 @@ def prepare(spec, history):
         if spec.kind == "film":
             evidence["fit"] = fit.require_fit(state, lock.parent, spec.scene.check())
         return evidence
+
+
+def _require_face_references(design, root):
+    from .face_edges import ANGLES, _image, reference_coverage, visible_bits
+
+    for actor in design.cast:
+        pack = (design.construction or {}).get(actor)
+        if not pack or not pack.face_masks or pack.face_masks.keys() != set(ANGLES):
+            raise ValueError(f"{actor}: pin all eight face references before reconstruction")
+        for direction in ANGLES:
+            mask = pack.face_masks[direction]
+            bits = _image(root, mask.mask.model_dump(), True)
+            reference_coverage(direction, mask.model_dump(), visible_bits(bits))
 
 
 def cameras(spec):
