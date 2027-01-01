@@ -2,6 +2,12 @@
 
 SERVICES = (
     (
+        "sdf",
+        "standalone",
+        "world sdf",
+        "Mesh-free signed distance fields, CSG and periodic scenes in an offline WebGPU viewer",
+    ),
+    (
         "procedural-objects",
         "in-world",
         "world generate; world checkout",

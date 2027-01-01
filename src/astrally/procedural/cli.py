@@ -16,6 +16,12 @@ def register(ops, main):
     from .revise import register as register_revision
 
     register_revision(ops, main)
+    sdf = ops.add_parser("sdf", help="Raymarch a signed distance field in an offline WebGPU viewer")
+    sdf.set_defaults(func=main, procedural=True)
+    sdf.add_argument("recipe", type=Path, help="astrally.sdf/1 JSON")
+    target = sdf.add_mutually_exclusive_group(required=True)
+    target.add_argument("--plan", action="store_true", help="Validate without writing a preview")
+    target.add_argument("--out", "-o", type=Path, help="New standalone .html file")
     recover = ops.add_parser("checkout", help="Recover an editable recipe and its pinned assets")
     recover.set_defaults(func=main, procedural=True)
     recover.add_argument("world", type=Path)
@@ -183,6 +189,14 @@ def _captures(args, world, camera):
 
 
 def command(args):
+    if args.op == "sdf":
+        from astrally.movie.project import read_json
+
+        from .sdf import Scene
+
+        scene = Scene.model_validate(read_json(args.recipe))
+        return scene.plan() if args.plan else scene.export(args.out)
+
     from .compiler import build, load, load_query
     from .observe import query, repair, simulate
 

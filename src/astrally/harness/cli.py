@@ -41,10 +41,12 @@ def main(args):
                 data = cues(World.model_validate(read_json(args.world)))
         elif args.op == "schema":
             from astrally.procedural.schema import WorldV2
+            from astrally.procedural.sdf import Scene
 
             data = {
                 "world": World.model_json_schema(),
                 "world_v2": WorldV2.model_json_schema(),
+                "sdf": Scene.model_json_schema(),
                 "go": Go.model_json_schema(),
                 "review": ArtReview.model_json_schema(),
             }

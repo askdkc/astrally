@@ -6,6 +6,7 @@ include src/astrally/direct/data/gait.json.gz src/astrally/direct/data/gait-LICE
 recursive-include src/astrally/production *.lisp *.html *.cpp CMakeLists.txt
 recursive-include src/astrally/scripts *.py *.m *.metal *.mjs
 recursive-include tests *.py *.smt2
+include tests/sdf_webgpu.cjs
 recursive-include examples *.yaml
 recursive-include src/astrally/face/templates/data *.blend *.json
 include src/astrally/face/avatar.html

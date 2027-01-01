@@ -222,6 +222,10 @@ def check_file(path: Path) -> dict:
         return {"kind": version, **art.check_file(path)}
     if version == "astrally.creation/1":
         return {"kind": "routing", **plan(Creation.model_validate(data))}
+    if version == "astrally.sdf/1":
+        from astrally.procedural.sdf import Scene
+
+        return {"kind": "sdf", **Scene.model_validate(data).plan()}
     if version == "astrally.world/2":
         from astrally.procedural.compiler import build
 
@@ -817,7 +821,7 @@ def create_server(root: Path, *, allow_finish_render: bool = False, global_stdio
 
     @server.tool(annotations=readonly, structured_output=False)
     def astrally_check(files: Annotated[list[str], Field(min_length=1, max_length=16)]) -> str:
-        """Check character YAML, reviews, worlds, boards, locks, music, creation or event plans."""
+        """Check character YAML, reviews, worlds, SDFs, boards, locks, music, creation or events."""
         return compact(check_files(root, files))
 
     @server.tool(annotations=readonly, structured_output=False)

@@ -46,6 +46,7 @@ def test_gateway_restrictions_cli_and_mcp(tmp_path, monkeypatch, account, capsys
     for args in [
         ["agent", "run", "--task", "Create a chart", "--", "/usr/bin/true"],
         ["world", "generate", "recipe.json", "--out", "world"],
+        ["world", "sdf", "recipe.json", "--out", "preview.html"],
         ["model", "prop.sculta", "-o", "prop.glb"],
         ["create-3d", "parts.json", "--art-check"],
         ["blender", "--tool", "env_report"],

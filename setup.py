@@ -160,6 +160,7 @@ def production_files():
         Path("examples/rig_repair/verify.py"),
         Path("tools/benchmark_fiber_live.py"),
         Path("examples/procedural/sections.json"),
+        Path("examples/procedural/sdf-islands.json"),
         Path("examples/procedural/shopfront.json"),
         Path("examples/gait/catalog.json"),
         *(Path("examples/gait") / f"runway-s{i}.mp4" for i in range(1, 6)),

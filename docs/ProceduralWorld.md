@@ -11,6 +11,8 @@ masters and pinned original video in their existing production workflows.
 World v2 cannot grant GO, create an approval receipt or replace a World v1
 review. See [World Harness](WorldHarness.md) and [component routing](3D-CREATION-WORKFLOW.md).
 
+For a mesh-free browser study, use the [signed distance field viewer](#signed-distance-fields).
+
 ## First pass
 
 Use the installed CLI or activate the checkout's virtual environment. The viewer
@@ -61,6 +63,46 @@ Exposure times clamp to the world interval. Frame i samples i / fps for 24, 30,
 after the world ends. Use `--frames` for a shorter prefix. Stereo cues use
 distance attenuation and camera-relative pan at 48 kHz. Only the original station recipe
 includes sound cues. All four cinema studies have a spatial mix.
+
+## Signed distance fields
+
+`world sdf` compiles an ordered list of shapes into a WGSL distance function.
+The [floating islands](../examples/procedural/sdf-islands.json) use a box to
+cut a flat terrace across smoothly joined spheres. Try changing the cutter's
+height or the spacing between islands.
+
+```sh
+astrally world sdf examples/procedural/sdf-islands.json --plan
+astrally world sdf examples/procedural/sdf-islands.json -o build/islands.html
+```
+
+Use a fresh HTML path. Open it in a WebGPU browser. The file contains the
+shader and controls and needs no network or Three.js. Drag to look, use WASD
+to fly and Q/E to descend or ascend. Shift accelerates, the wheel changes
+field of view, R resets the camera and H hides or restores the controls.
+
+The `sdf` entry in `astrally world schema` describes `astrally.sdf/1`.
+The MCP `astrally_check` tool also validates these inputs where available.
+
+- Use metres, Z up. Set the camera's `position`, `target` and optional vertical
+  `fov_y` in degrees. The `sun` vector points toward the light.
+- Each shape references a named material with linear RGB `color` in [0, 1],
+  optional `roughness` in [0, 1] and optional `emission` in [0, 20].
+- Set `center` and choose a `sphere` with `radius`, a `box` with XYZ `half_size`,
+  or a `torus` with `major_radius`, `minor_radius` and optional `axis` (default Z).
+- Start with `union` (the default). Each subsequent `op` combines the new
+  shape with the result so far. `subtract` uses the cutter's material on the
+  cut. `smooth_union` requires a positive `blend_m` and blends the materials.
+- Omit `repeat_m` for one copy. Otherwise the entire result repeats on a square
+  XY grid. Leave 5 cm on each side of the tile, including the conservative
+  expansion of `blend_m / 4` per smooth union. Neighbor checks cover off-center
+  geometry near tile boundaries.
+
+This standalone technical preview traces up to 120 m or 384 steps per ray.
+Small details can disappear at distance. It does not generate World v2
+instances, collisions, Cycles geometry or approval evidence. The usual host
+policy applies. On gateway-required installations direct `world` commands
+are blocked.
 
 ## Atlas background reconstruction
 
