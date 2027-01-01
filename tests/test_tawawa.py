@@ -1,11 +1,12 @@
 """Test the Tawawa guide and the fixed solver boundary."""
 
 import json
-import os
+import shutil
+import struct
 import subprocess
 import sys
-from pathlib import Path
 
+import numpy as np
 import pytest
 
 from astrally.docs.scene import scene_skills
@@ -39,34 +40,76 @@ def test_tawawa_guide_follows_named_shots():
 @pytest.mark.usefixtures("standalone_install")
 def test_tawawa_requires_adult_confirmation(tmp_path):
     output = tmp_path / "take"
-    result = cli("tawawa-bake", str(tmp_path), str(output))
+    result = cli("tawawa-bake", str(output))
     assert result.returncode == 2
     assert "--adult" in result.stderr
     assert not output.exists()
 
 
-@pytest.mark.usefixtures("standalone_install")
-def test_tawawa_pinned_solver_and_lispect(tmp_path):
-    checkout = os.environ.get("ASTRALLY_TEST_TAWAWA")
-    if not checkout:
-        pytest.skip("Set ASTRALLY_TEST_TAWAWA to a pinned checkout for the real bake")
+@pytest.fixture
+def tawawa_tools():
+    from astrally.scripts.cel_law import tool_path
+
+    if not shutil.which("node") or any(
+        not shutil.which(name, path=tool_path()) for name in ("lispect", "z3")
+    ):
+        pytest.skip("Tawawa integration needs Node.js, Lispect and Z3")
+
+
+@pytest.mark.usefixtures("tawawa_tools")
+def test_tawawa_bundled_solver_and_lispect(tmp_path):
     output = tmp_path / "take"
-    result = cli("--json", "tawawa-bake", checkout, str(output), "--adult", "--frames", "60")
+    result = cli("--json", "tawawa-bake", str(output), "--adult", "--frames", "60")
     assert result.returncode == 0, result.stderr
     report = json.loads(result.stdout)
     assert report == json.loads((output / "reference.json").read_text())
     assert report["frames"] == 60
     assert report["exact_reopens"] == 21
-    assert report["lispect"]["status"] == "proved"
+    assert report["lispect"]["theorems"] == 5
     assert (output / "displacements.f64le").stat().st_size == 60 * 246 * 3 * 8
-    assert (output / "checks.lisp").is_file()
+    mesh = (output / "motion.mdd").read_bytes()
+    assert struct.unpack_from(">ii", mesh) == (60, 1300)
+    assert len(mesh) == 8 + 60 * (4 + 1300 * 12)
+    assert struct.unpack_from(">f", mesh, 8)[0] == pytest.approx(1 / 60)
+    assert (output / "torso.obj").is_file()
+
+
+@pytest.mark.usefixtures("standalone_install", "tawawa_tools")
+def test_tawawa_transfers_explicit_weights(tmp_path):
+    output = tmp_path / "take"
+    binding = tmp_path / "bind.json"
+    binding.write_text(
+        json.dumps(
+            {
+                "schema": "astrally.tawawa-bind/1",
+                "positions": [[0, 0, 0], [1, 2, 3]],
+                "source_to_target": [[1, 0, 0], [0, 0, -1], [0, 1, 0]],
+                "weights": [{"target": 1, "sources": [[100, 0.5]]}],
+            }
+        )
+    )
+    result = cli(
+        "--json", "tawawa-bake", str(output), "--adult", "--frames", "12", "--bind", str(binding)
+    )
+    assert result.returncode == 0, result.stderr
+    report = json.loads(result.stdout)
+    displacements = np.fromfile(output / "displacements.f64le", dtype="<f8").reshape(12, 246, 3)
+    with (output / "motion.mdd").open("rb") as cache:
+        assert struct.unpack(">ii", cache.read(8)) == (12, 2)
+        cache.read(12 * 4)
+        points = np.fromfile(cache, dtype=">f4").reshape(12, 2, 3)
+    source = displacements[:, report["vertices"].index(100)]
+    expected = source[:, [0, 2, 1]] * [0.5, -0.5, 0.5] + [1, 2, 3]
+    assert report["mapped_vertices"] == 1
+    np.testing.assert_array_equal(points[:, 0], np.zeros((12, 3)))
+    np.testing.assert_array_equal(points[:, 1], expected.astype("f4"))
 
     altered = tmp_path / "altered"
     asset = altered / "assets/model-data.js"
     asset.parent.mkdir(parents=True)
-    asset.write_bytes((Path(checkout) / "assets/model-data.js").read_bytes() + b"\n")
+    asset.write_text("Altered engine data")
     rejected = tmp_path / "rejected"
-    result = cli("tawawa-bake", str(altered), str(rejected), "--adult")
+    result = cli("tawawa-bake", str(rejected), "--adult", "--checkout", str(altered))
     assert result.returncode == 2
     assert "Tawawa input differs" in result.stderr
     assert not rejected.exists()

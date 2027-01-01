@@ -137,6 +137,11 @@ def dispatch(args, argv):
         # Diagnostic only. Protected work is scored exclusively through its pinned job.
         enforce([Path.cwd(), args.ideal, *args.candidates])
         return
+    if args.command == "tawawa-bake" and args.checkout is None and args.bind is None:
+        # This fixed reference uses only the bundled torso and motion presets.
+        # Protected paths remain the responsibility of their registered job.
+        enforce([Path.cwd(), args.output])
+        return
     if args.command == "produce":
         # The host checks the target, inputs and exact registration before dispatch.
         return

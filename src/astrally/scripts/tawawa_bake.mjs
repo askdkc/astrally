@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {createContext, Script} from 'node:vm';
 
-const [checkout, output, preset, frameCount] = process.argv.slice(2);
+const [output, preset, frameCount, override] = process.argv.slice(2);
+const checkout = override || fileURLToPath(new URL('./tawawa_vendor/', import.meta.url));
 const frames = Number(frameCount);
 const revision = 'f0e52b96778b6b9a628893f040261b98a58e9bd0';
 const hashes = {
@@ -120,6 +122,12 @@ for (let i = 0; i < 21; i++) {
   assert.ok(readFileSync(file).equals(clip.bytes), 'Reopened Tawawa cache differs from fresh solve');
   replayNs.push(elapsed(start));
 }
+const geometry = createContext({atob});
+solver.runInContext(geometry, {timeout: 10_000});
+const mesh = new Script('({rest: Array.from(V0_REST), triangles: Array.from(F)})')
+  .runInContext(geometry, {timeout: 10_000});
+writeFileSync(join(output, 'rest.json'), JSON.stringify(mesh), {flag: 'wx'});
+
 console.log(JSON.stringify({
   schema: 'astrally.tawawa-reference/1',
   revision,

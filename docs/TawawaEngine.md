@@ -10,14 +10,11 @@ stores the two patches' displacements at 60 fps.
 
 ## Bake a reference
 
-Use a standalone Astrally installation, Node.js 22 or later, Lispect and Z3.
-Run outside any protected production project. A gateway-managed project
-continues through its registered production workflow.
+Astrally packages the pinned solver and reference mesh. A bake runs offline
+with Node.js 22 or later, Lispect and Z3.
 
 ```sh
-git clone https://github.com/Cartelet0423/Tawawa_Engine.git Tawawa_Engine
-git -C Tawawa_Engine checkout --detach f0e52b96778b6b9a628893f040261b98a58e9bd0
-astrally --json tawawa-bake Tawawa_Engine tawawa-walk --adult --preset walk --frames 60
+astrally --json tawawa-bake tawawa-walk --adult --preset walk --frames 60
 ```
 
 The command checks the exact source and model hashes before running the solver.
@@ -28,9 +25,12 @@ It writes a new take containing:
 - `reference.json` with the preset, source and cache hashes, vertex IDs,
   timing, patch-volume and displacement measurements, and Lispect receipt.
   The first sample is at 1/60 second. Axes follow the upstream mesh, with Y up.
-- `checks.lisp` with the frame coverage, cache size, fixed timestep, replay
-  count and measured 500× threshold verdict.
+- `torso.obj` and `motion.mdd` with matching vertex order. The MDD contains
+  absolute float32 positions and a 60 fps time table.
+- `checks.lisp` with frame coverage, both cache sizes, fixed timestep,
+  replay count and the measured 500× threshold verdict.
 
+The MDD is reopened and compared with its encoded positions and timestamps.
 Three fresh solves must produce identical displacement bytes. The benchmark
 compares the median solve time, including VM initialization and serialization,
 with the median of 21 warm file reads that verify the entire cache. This
@@ -41,12 +41,34 @@ depends on the approved character, shot and direction.
 
 ## Compare on the approved rig
 
-Use the reference timing and magnitude to author a candidate action or
-corrective deformation on a copy of the approved rig. Tawawa's vertex IDs are
-local to its topology. A geometry transfer requires an explicit
-correspondence and axis mapping for the target rig. Start with a brief
-movement and recovery. Compare the existing animation and the candidate at
-matched camera, pose, lighting and cadence. Inspect both sides, profile
+On a standalone installation, pass an explicit target binding to bake
+`motion.mdd` for an approved mesh copy. In a gateway-managed production use the
+registered workflow for character changes.
+
+```sh
+astrally tawawa-bake mapped-walk --adult --preset walk --bind torso-bind.json
+```
+
+The binding uses ordered target-local rest positions in the destination mesh's
+vertex order. The 3×3 matrix converts upstream displacement vectors into target
+local axes and units. Each source pair contains a Tawawa coarse-mesh vertex ID
+from the reference report and a weight. Per-target weights sum to at most one.
+Unmapped vertices retain their rest positions. This synthetic binding shows
+the schema. Use actual rest positions, axis conversion and reviewed weights
+from the approved target.
+
+```json
+{
+  "schema": "astrally.tawawa-bind/1",
+  "positions": [[0.0, 0.0, 0.0], [0.0, 0.1, 0.0]],
+  "source_to_target": [[1, 0, 0], [0, 0, -1], [0, 1, 0]],
+  "weights": [{"target": 1, "sources": [[100, 0.5]]}]
+}
+```
+
+Load the MDD on a copy with the matching vertex order and calibrate the
+frame offset against the first 1/60-second sample. Check the deformation
+before stacking other rig effects. Compare timing, magnitude, profile
 silhouettes, settling, clothing clearance and intersections across all frames.
 Review the reopened Blender action, including the adjacent cuts. Garment
 support and moving shoulder collisions are outside this bake. Keep any
@@ -54,7 +76,6 @@ production fit, playback and independent review gates.
 
 Tawawa's software is MIT licensed. The upstream torso and mesh-derived data
 are based on HyeonE's *basemash_female_facetypeC* and retain CC BY 4.0. Keep
-attribution with any shared derivative data. The upstream mesh stays in the
-local checkout.
+attribution with any shared derivative data. Astrally includes the pinned mesh with its attribution.
 
 [Upstream licensing and attribution](https://github.com/Cartelet0423/Tawawa_Engine/blob/f0e52b96778b6b9a628893f040261b98a58e9bd0/docs/LICENSING.md)
