@@ -86,7 +86,7 @@ def _proved_transition(law, path, compiler, solver, function, args, claims):
   (and (= {expr} x) {claims}))
 """
     )
-    proof = verify_program(program, 8, subject="workflow transition")
+    proof = verify_program(program, 8, subject="workflow transition", executable=compiler)
     if sha256(POLICY) != POLICY_SHA256:
         raise ValueError("Changed workflow policy")
     return int(answer), proof

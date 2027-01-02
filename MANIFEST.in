@@ -5,6 +5,8 @@ recursive-include src/astrally *.py *.pyi
 recursive-include src/astrally/direct *.html *.mm *.metal *.cpp *.c *.lisp
 include src/astrally/direct/data/gait.json.gz src/astrally/direct/data/gait-LICENSE
 recursive-include src/astrally/production *.lisp *.html *.cpp CMakeLists.txt
+recursive-include src/astrally/core *.lisp
+recursive-include src/astrally/finish *.lisp
 recursive-include src/astrally/movie *.lisp
 recursive-include src/astrally/scripts *.py *.m *.metal *.mjs
 recursive-include tests *.py *.smt2
@@ -13,6 +15,7 @@ recursive-include examples *.yaml
 recursive-include src/astrally/face/templates/data *.blend *.json
 include src/astrally/face/avatar.html
 include src/astrally/face/landmarks.m
+include src/astrally/face/head_depth.lisp
 include src/astrally/face/splat.cpp
 include src/astrally/face/splat.html
 include src/astrally/face/performance.js

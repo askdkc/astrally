@@ -1,23 +1,40 @@
 {
   "lispect": {
-    "binary_sha256": "e569501995de0e1fbe811386ddc0c174b6b0caf6972245d8d14c553d0f5e236c"
+    "version": "0.17.0",
+    "binary_sha256": "899232734dab5303c7a8b7ae6a27b3724166074c42f85dd94131a0317a2f60fb"
   },
   "h3_preflight": {
     "source_sha256": "092042aa82ac96ab314ae044aad3b932484916d6e6b82fbb5e2fa484c4f3c601",
-    "binary_sha256": "02e2519a2e330954dcac0b4c45be9b19f17a589a25a63b032b253f7affc3ff2a",
+    "binary_sha256": "39fc5e2a2e931140561c8bd0b8391187ea5e7d64ade35bc71c3b7730b13cf3bd",
     "theorems": 2,
     "obligations": 4
   },
   "anime_director": {
     "source_sha256": "285c53107b0de338e6b91b426d334938bb0312d7d80569a241dee5465f6d895d",
-    "binary_sha256": "e8076923b6d438d518d4ec9207446788ae7494e99f00872f764df11d9f293db7",
+    "binary_sha256": "99130f244790ed04820b44e9eeb5d984f5002d1369833905a45a8d968b5b1585",
     "theorems": 3,
     "obligations": 79
   },
   "sculta_box": {
     "source_sha256": "829f50b8a645558d6bffd8b0a9c7b3240874d60f465907668122d2546b5a7209",
-    "binary_sha256": "ca075432643e0b48c4306c50209d55196141d50d443e5063bc036ef2ba9d3860",
+    "binary_sha256": "52c3c397d88b07ff33e3f936f91a6c009a56e12e66d698f04bc588d25459713a",
     "theorems": 1,
     "obligations": 2
+  },
+  "core_rules": {
+    "version": "0.17.0",
+    "source_sha256": "be24964ea71384b22993470efafed57ba6caa815afe9a17d3e9d8cf494ac58f8",
+    "binary_sha256": "52f3de256ca49b0751ba95f5c2dbe477367eda202e334f2e4ac35e2d4fcccdbd",
+    "c_sha256": "b908b52d96e46cfa66778ff96390ef749b2cdb120a56c6427f462150c2a552cb",
+    "theorems": 7,
+    "obligations": 14
+  },
+  "finish_counts": {
+    "version": "0.17.0",
+    "source_sha256": "794ace47b4ce64d7a857d2e2ab57978e0e0d492e18db4a0c4d018f5b4047d522",
+    "binary_sha256": "1d5d3004358e65382dac5ced54f5ea76502a8f0720c52f97f22f724e8d9a8211",
+    "c_sha256": "a10502212c110a09daf421016b13bfcc40459483eead904ddde28a6b87085438",
+    "theorems": 4,
+    "obligations": 10
   }
 }

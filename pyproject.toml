@@ -80,7 +80,8 @@ documentation = "https://github.com/askdkc/astrally#readme"
     "_lispect/bootstrap/*.lisp", "_lispect/runtime/*.lisp", "_lispect/native/*/*",
 ]
 "astrally.docs" = ["skills.txt"]
-"astrally.finish" = ["crop.lisp", "crop_bridge.c"]
+"astrally.core" = ["*.lisp"]
+"astrally.finish" = ["*.lisp"]
 "astrally.scripts" = [
     "*.m", "*.metal", "*.mjs", "tawawa-LICENSE.txt",
     "tawawa_vendor/UPSTREAM-LICENSING.md", "tawawa_vendor/assets/*.js",
@@ -95,7 +96,7 @@ documentation = "https://github.com/askdkc/astrally#readme"
 "astrally.production" = ["*.lisp", "*.html", "*.cpp", "CMakeLists.txt", "data/eye-catalog-v1.json", "data/eye-traces-v1.json"]
 "astrally.movie" = ["*.lisp"]
 "astrally.eyes" = ["data/*.json"]
-"astrally.face" = ["avatar.html", "head_depth.c", "head_review.html", "landmarks.m", "splat.cpp", "splat.html", "performance.js", "data/*.npz", "*.metal", "humanoit.mjs"]
+"astrally.face" = ["avatar.html", "head_depth.lisp", "head_review.html", "landmarks.m", "splat.cpp", "splat.html", "performance.js", "data/*.npz", "*.metal", "humanoit.mjs"]
 "astrally.hair" = [
     "data/Hair-Fur/*.md", "data/Hair-Fur/*.txt", "data/Hair-Fur/*.jpg",
     "data/Hair-Fur/*/*.blend", "data/Hair-Fur/licenses/*.txt",

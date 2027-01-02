@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import os
 import platform
 import shutil
@@ -11,10 +12,78 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory, gettempdir
-from typing import Literal
 
 from astrally import lispect
 from astrally.movie.project import fingerprint, sha256
+
+_CPU_HOSTS = {
+    "contact": "c++17",
+    "reference_kernel": "c++20",
+    "sakuga": "c++20",
+}
+_METAL_LIBRARIES = {"sakuga_flow", "fields_gpu", "school"}
+_LISPECT_KERNELS = {
+    "finish_metal": ("finish_range", "finish_check"),
+    "color_metal": ("color_endpoints",),
+    "coupled_metal": ("coupled_predict", "coupled_check"),
+    "depth_metal": ("depth_tiles",),
+    "plate_metal": ("sdr_guard",),
+    "edge_metal": ("edge_min",),
+    "gnm_metal": ("gnm_skin",),
+}
+_LISPECT_BATCHES = {
+    "finish_lispect": (
+        "(sum flags (u32 4 0 1 2) (u16 4 3)) "
+        "(any positive (u16 4 0 1 2)) (any zero (u16 4 0 1 2)) "
+        "(any different (u16 1 0) (u16 1 0))"
+    ),
+    "muse_rgb": "(sum word-stats (u16 1 0) (u16 1 0))",
+}
+_BUFFER_PROGRAMS = {"clock_math", "fields", "gnm_cpu", "head_depth"}
+_PORTABLE_UNITS = {"core_rules", "finish_lispect"}
+_LISPECT_UNITS = {"hybrid_guard", "gnm_model", "muse_rgb"} | _BUFFER_PROGRAMS
+_BRIDGES = {
+    "temporal_parts", "review_pixels", "color_scan", "mesh_scan",
+    "cel_paint", "manga", "motion_scan", "placements", "mesh_check", "layer_scan",
+    "pixel_stack", "part_split", "scene_infer", "surface_recovery", "score_mix",
+    "crop", "fiber_damage",
+}
+_BUFFER_BRIDGES = {
+    "cel_paint", "color_scan", "crop", "fiber_damage", "layer_scan", "manga", "mesh_scan",
+    "motion_scan", "part_split",
+    "pixel_stack", "placements", "review_pixels", "scene_infer", "score_mix", "surface_recovery",
+    "temporal_parts",
+}
+_PLATFORM_ADAPTERS = {"color_scan", "manga"}
+_PACKAGE_SOURCES = {
+    "clock_math": "core/clock_math.lisp",
+    "core_rules": "core/core_rules.lisp",
+    "crop": "finish/crop.lisp",
+    "fiber_damage": "surface/fiber_damage.lisp",
+    "finish_lispect": "direct/finish_counts.lisp",
+    "head_depth": "face/head_depth.lisp",
+}
+_HOSTS = (
+    {"character", "host"} | _CPU_HOSTS.keys() | _METAL_LIBRARIES | _LISPECT_KERNELS.keys()
+    | _LISPECT_UNITS | _PORTABLE_UNITS | _BRIDGES
+)
+
+
+def bridge_sources(name: str) -> tuple[Path, ...]:
+    """Return the inputs to a verified bridge in build order for provenance pins."""
+    if name not in _BRIDGES:
+        raise ValueError("Unknown Lispect bridge")
+    directory = Path(__file__).parent
+    source = (
+        directory.parent / _PACKAGE_SOURCES[name]
+        if name in _PACKAGE_SOURCES else directory / (name + ".lisp")
+    )
+    inputs = [source]
+    if name in _BUFFER_BRIDGES:
+        inputs.extend((source.with_name(name + "_buffers.lisp"), directory / "buffer_emit.lisp"))
+    if name not in _BUFFER_BRIDGES or name in _PLATFORM_ADAPTERS:
+        inputs.append(source.with_suffix(".c"))
+    return tuple(inputs)
 
 
 def _private_cache() -> Path | None:
@@ -47,87 +116,8 @@ def _writable_cache(root: Path) -> Path | None:
 
 
 @contextmanager
-def compiled_host(
-    name: Literal[
-        "character",
-        "host",
-        "contact",
-        "sakuga",
-        "sakuga_flow",
-        "fields",
-        "fields_gpu",
-        "school",
-        "finish_counts",
-        "reference_kernel",
-        "finish_lispect",
-        "finish_metal",
-        "plate_metal",
-        "depth_metal",
-        "coupled_metal",
-        "hybrid_guard",
-        "color_metal",
-        "edge_metal",
-        "gnm_metal",
-        "gnm_cpu",
-        "gnm_model",
-        "temporal_parts",
-        "muse_rgb",
-        "review_pixels",
-        "color_scan",
-        "mesh_scan",
-        "cel_paint",
-        "manga",
-        "motion_scan",
-        "placements",
-        "mesh_check",
-        "layer_scan",
-        "pixel_stack",
-        "part_split",
-        "scene_infer",
-        "surface_recovery",
-        "score_mix",
-    ],
-    log: Path | None = None,
-) -> Iterator[Path]:
-    if name not in (
-        "character",
-        "host",
-        "contact",
-        "sakuga",
-        "sakuga_flow",
-        "fields",
-        "fields_gpu",
-        "school",
-        "finish_counts",
-        "reference_kernel",
-        "finish_lispect",
-        "finish_metal",
-        "plate_metal",
-        "depth_metal",
-        "coupled_metal",
-        "hybrid_guard",
-        "color_metal",
-        "edge_metal",
-        "gnm_metal",
-        "gnm_cpu",
-        "gnm_model",
-        "temporal_parts",
-        "muse_rgb",
-        "review_pixels",
-        "color_scan",
-        "mesh_scan",
-        "cel_paint",
-        "manga",
-        "motion_scan",
-        "placements",
-        "mesh_check",
-        "layer_scan",
-        "pixel_stack",
-        "part_split",
-        "scene_infer",
-        "surface_recovery",
-        "score_mix",
-    ):
+def compiled_host(name: str, log: Path | None = None) -> Iterator[Path]:
+    if name not in _HOSTS:
         raise ValueError("unknown packaged host")
     source = Path(__file__).with_name(name + ".mm")
     flags = ["/usr/bin/clang++", "-std=c++20", "-O2", "-fobjc-arc"]
@@ -135,16 +125,16 @@ def compiled_host(
         flags.extend(["-framework", framework])
     if name == "host":
         flags.extend(["-framework", "MetalPerformanceShaders"])
-    if name in ("sakuga_flow", "fields_gpu", "school"):
+    if name in _METAL_LIBRARIES:
         flags.append("-dynamiclib")
-    if name in ("contact", "sakuga", "fields", "finish_counts", "reference_kernel"):
+    if name in _CPU_HOSTS:
         source = source.with_suffix(".cpp")
         compiler = shutil.which("c++")
         if compiler is None:
             raise RuntimeError("Native solver requires a C++ compiler")
         flags = [
             compiler,
-            "-std=c++17" if name in ("contact", "finish_counts") else "-std=c++20",
+            f"-std={_CPU_HOSTS[name]}",
             "-O3",
             "-ffp-contract=off",
             "-shared",
@@ -153,88 +143,81 @@ def compiled_host(
     env = None
     dependencies = []
     bridge = None
-    emit = None
-    bridges = (
-        "temporal_parts",
-        "muse_rgb",
-        "review_pixels",
-        "color_scan",
-        "mesh_scan",
-        "cel_paint",
-        "manga",
-        "motion_scan",
-        "placements",
-        "mesh_check",
-        "layer_scan",
-        "pixel_stack",
-        "part_split",
-        "scene_infer",
-        "surface_recovery",
-        "score_mix",
-    )
-    kernels = ()
-    if name == "finish_metal":
-        kernels = tuple(source.with_name(k + ".lisp") for k in ("finish_range", "finish_check"))
-    elif name == "color_metal":
-        kernels = (source.with_name("color_endpoints.lisp"),)
-    elif name == "coupled_metal":
-        kernels = tuple(source.with_name(k + ".lisp") for k in ("coupled_predict", "coupled_check"))
-    elif name == "depth_metal":
-        kernels = (source.with_name("depth_tiles.lisp"),)
-    elif name == "plate_metal":
-        kernels = (source.with_name("sdr_guard.lisp"),)
-    elif name == "edge_metal":
-        kernels = (source.with_name("edge_min.lisp"),)
-    elif name == "gnm_metal":
-        kernels = (source.with_name("gnm_skin.lisp"),)
-    lispect_units = ("finish_lispect", "hybrid_guard", "gnm_model", "gnm_cpu")
-    if name in lispect_units or name in bridges or kernels:
-        if not kernels:
-            source = source.with_name(
-                "finish_counts.lisp" if name == "finish_lispect" else name + ".lisp"
-            )
+    emit = []
+    portable = None
+    kernels = tuple(source.with_name(k + ".lisp") for k in _LISPECT_KERNELS.get(name, ()))
+    emitter = source.with_name("buffer_emit.lisp")
+    if name in _PACKAGE_SOURCES:
+        source = source.parents[1] / _PACKAGE_SOURCES[name]
+    if name in _PORTABLE_UNITS and (name == "core_rules" or not os.getenv("LISPECT")):
+        # Build only pinned C or prove the checked-in source using host tools.
+        from astrally.scripts.cel_law import tool_path
+
+        path = tool_path()
+        portable = lispect.verified_c_bundle(source)
+        if portable:
+            clang = shutil.which("clang", path=path) or shutil.which("cc", path=path)
+            if not clang:
+                raise RuntimeError("A C compiler is required for the bundled Lispect rules")
+            env = {"PATH": path, "TMPDIR": gettempdir()}
+            flags = [clang, "-O3", "-std=c11", "-shared", "-fPIC", "-I", str(portable.parent),
+                     "-pthread", "-lm"]
+            dependencies.extend([sha256(portable), sha256(portable.with_name("lispect.h"))])
+        else:
+            tool = lispect.compiler(trusted_path=path)
+            if not tool:
+                raise RuntimeError("Lispect is required for the production rules")
+            env = lispect.compiler_env(tool, trusted_path=path)
+            flags = [tool, "build", "--shared", "--verified"]
+            if name in _LISPECT_BATCHES:
+                flags.extend(["--jobs", "8", "--batch", _LISPECT_BATCHES[name]])
+            dependencies.extend(sha256(p) for p in lispect.build_inputs(Path(tool).resolve(), env))
+    elif name in _LISPECT_UNITS or name in _LISPECT_BATCHES or name in _BRIDGES or kernels:
+        if not kernels and name not in _PACKAGE_SOURCES:
+            source = source.with_suffix(".lisp")
         tool = lispect.compiler(prefer_venv=bool(kernels))
         if not tool:
             raise RuntimeError("Lispect unavailable")
         exe = Path(tool).resolve()
-        # The standalone compiler needs its matching runtime. The Cargo CLI embeds it.
-        runtime = lispect.runtime_dir(exe)
-        header = runtime / "lispect.h" if runtime else None
         env = lispect.compiler_env(exe)
-        dependencies.append(sha256(exe))
-        if header and header.is_file():
-            dependencies.append(sha256(header))
-            # A release wrapper can remain unchanged while its compiler is upgraded.
-            compiler = exe.parent / "target" / "arm64" / "lispect"
-            if compiler.is_file():
-                dependencies.append(sha256(compiler))
+        runtime = env.get("LISPECT_RUNTIME_DIR")
+        dependencies.extend(sha256(path) for path in lispect.build_inputs(exe, env))
         clang = shutil.which("clang")
+        if name in {"crop", "fiber_damage"} and clang is None:
+            clang = shutil.which("cc")
         if clang:
             dependencies.extend([clang, Path(clang).stat().st_mtime_ns])
         if kernels:
-            if not header:
-                raise RuntimeError("Set LISPECT_RUNTIME_DIR to the Lispect compiler directory")
-            metal = header.with_name("lispect-metal.h").resolve()
-            if not metal.is_file():
+            metal = Path(runtime) / "lispect-metal.h" if runtime else None
+            if not metal or not metal.is_file():
                 raise RuntimeError("Set LISPECT_RUNTIME_DIR to the Lispect compiler directory")
             flags.extend(["-dynamiclib", "-I", str(metal.parent)])
             dependencies.extend([sha256(metal), *(sha256(k) for k in kernels)])
         elif name in ("hybrid_guard", "gnm_model"):
             flags = [str(exe), "build", "--shared", "--verified"]
-        elif name == "gnm_cpu":
+        elif name in _BUFFER_PROGRAMS:
             if not clang:
-                raise RuntimeError("GNM requires Clang for the native Lispect target")
-            emitter = source.with_name("gnm_emit.lisp")
-            emit = [str(exe), "run", str(emitter), str(source)]
-            flags = [clang, "-O3", "-ffp-contract=off", "-std=c11", "-shared", "-fPIC", "-lm"]
-            dependencies.extend([emit, sha256(emitter)])
-        elif name in bridges:
+                raise RuntimeError(f"{name} requires Clang for the native Lispect target")
+            emit.append([str(exe), "run", str(emitter), str(source)])
+            flags = [clang, "-O3", "-std=c11", "-shared", "-fPIC", "-lm"]
+            if name in {"fields", "gnm_cpu"}:
+                flags.append("-ffp-contract=off")
+            dependencies.append(sha256(emitter))
+        elif name in _BRIDGES:
             if not clang:
                 raise RuntimeError(f"{name} requires Clang")
-            bridge = source.with_suffix(".c")
-            emit = [str(exe), "emit-c", "--shared", "--verified", str(source)]
+            source, *inputs = bridge_sources(name)
+            emit.append([str(exe), "emit-c", "--shared", "--verified", str(source)])
+            if name in _BUFFER_BRIDGES:
+                buffer, generator = inputs[:2]
+                emit.append([str(exe), "run", str(generator), str(buffer)])
+            if inputs[-1].suffix == ".c":
+                bridge = inputs[-1]
+            dependencies.extend(sha256(item) for item in inputs)
             flags = [clang, "-O3", "-std=c11", "-shared", "-fPIC", "-x", "c"]
-            if name in ("mesh_scan", "motion_scan", "placements", "layer_scan", "score_mix"):
+            if name in {
+                "mesh_scan", "motion_scan", "placements", "layer_scan", "score_mix", "fiber_damage",
+            }:
                 flags.insert(2, "-ffp-contract=off")
             if name == "mesh_check":
                 import sysconfig
@@ -246,9 +229,8 @@ def compiled_host(
                 if sys.platform == "darwin":
                     flags.extend(["-undefined", "dynamic_lookup"])
                 dependencies.extend([sys.version, sysconfig.get_config_var("SOABI")])
-            if header and header.is_file():
-                flags.extend(["-I", str(header.parent.resolve())])
-            dependencies.extend([emit, sha256(bridge)])
+            if runtime and (Path(runtime) / "lispect.h").is_file():
+                flags.extend(["-I", runtime])
         else:
             flags = [
                 str(exe),
@@ -258,15 +240,14 @@ def compiled_host(
                 "--jobs",
                 "8",
                 "--batch",
-                "(sum flags (u32 4 0 1 2) (u16 4 3)) "
-                "(any positive (u16 4 0 1 2)) (any zero (u16 4 0 1 2)) "
-                "(any different (u16 1 0) (u16 1 0))",
+                _LISPECT_BATCHES[name],
             ]
     key = fingerprint(
         [
             name,
             sha256(source),
             flags,
+            emit,
             *dependencies,
             platform.machine(),
             platform.release(),
@@ -308,12 +289,21 @@ def compiled_host(
             (Path(tmp) / (kernel.stem + ".inc")).write_bytes(code.stdout)
         if kernels:
             flags.extend(["-I", tmp])
-        if emit is not None:
-            code = subprocess.run(emit, capture_output=True, timeout=60, env=env, cwd=stage)
-            if code.returncode:
-                raise RuntimeError(code.stderr.decode(errors="replace")[-2000:] or "Lispect failed")
+        if portable:
             source = Path(tmp) / "verified.c"
-            source.write_bytes(code.stdout + (b"\n" + bridge.read_bytes() if bridge else b""))
+            source.write_bytes(gzip.decompress(portable.read_bytes()))
+        elif emit:
+            sections = []
+            for command in emit:
+                code = subprocess.run(command, capture_output=True, timeout=60, env=env, cwd=stage)
+                if code.returncode:
+                    message = code.stderr.decode(errors="replace")[-2000:]
+                    raise RuntimeError(message or "Lispect failed")
+                sections.append(code.stdout)
+            if bridge:
+                sections.append(bridge.read_bytes())
+            source = Path(tmp) / "generated.c"
+            source.write_bytes(b"\n".join(sections))
         result = subprocess.run(
             [*flags, str(source), "-o", str(binary)],
             capture_output=True,

@@ -1,8 +1,6 @@
 """Shared quad head and bob. Model space is millimetres, +depth forward, +height down."""
 
 import ctypes
-import subprocess
-import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -213,20 +211,9 @@ def template():
 
 
 def compile_raster():
-    with tempfile.TemporaryDirectory() as tmp:
-        lib = Path(tmp) / "head.so"
-        subprocess.run(
-            [
-                "cc",
-                "-O3",
-                "-shared",
-                "-fPIC",
-                str(Path(__file__).with_name("head_depth.c")),
-                "-o",
-                str(lib),
-            ],
-            check=True,
-        )
+    from astrally.direct.host_cache import compiled_host
+
+    with compiled_host("head_depth") as lib:
         routine = ctypes.CDLL(str(lib)).raster
         routine.argtypes = [ctypes.c_int] * 3 + [ctypes.c_void_p] * 5
         routine.restype = None

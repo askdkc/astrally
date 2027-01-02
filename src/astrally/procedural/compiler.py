@@ -385,6 +385,8 @@ def copy_assets(source, root, target):
 
 
 def build(path: Path, root: Path | None = None, *, detail=True):
+    from astrally.direct.host_cache import bridge_sources
+
     source = read_json(path)
     world = WorldV2.model_validate(source)
     art = _art(world, path.parent)[1] if world.board else None
@@ -403,9 +405,9 @@ def build(path: Path, root: Path | None = None, *, detail=True):
             for p in (
                 *package.glob("*.py"),
                 *(
-                    package.parent / "direct" / f"{name}.{ext}"
+                    p
                     for name in ("placements", "mesh_check")
-                    for ext in ("py", "lisp", "c")
+                    for p in (package.parent / "direct" / f"{name}.py", *bridge_sources(name))
                 ),
             )
             if p.stem not in ("explore", "render", "blender_procedural", "cli", "audio", "inspect")

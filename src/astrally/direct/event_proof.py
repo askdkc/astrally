@@ -1,11 +1,8 @@
 """Closed Lispect verification units. Batch claims only under a common domain."""
 
-import json
-import subprocess
 from fractions import Fraction
 
 from astrally import lispect
-from astrally.scripts.cel_law import verify_batches
 
 # Keep the size of Lispect's short-circuit expressions bounded.
 BLOCK = 64
@@ -116,35 +113,14 @@ def prove(program, count, executable):
         if not executable:
             raise ValueError("Lispect is required for the event proof")
 
-    def verify(batch, size):
-        _verify(batch, size, executable)
-
-    verify_batches(program, count, executable, "event plan", verify, timeout=120)
-    return dict(status="proved", theorems=count, obligations=2 * count + program.count("(/ "))
-
-
-def _verify(program, count, executable):
-    result = subprocess.run(
-        [executable, "--json", "verify", "-"],
-        input=program,
-        text=True,
-        capture_output=True,
+    # Retime formulas have one additional safety obligation for each division.
+    obligations = lispect.verify_proofs(
+        executable,
+        program,
+        count,
+        "event plan",
+        count_divisions=True,
+        env=lispect.compiler_env(executable),
         timeout=120,
-        check=False,
     )
-    if result.returncode:
-        raise ValueError((result.stderr or result.stdout).strip() or "Lispect failed")
-    evidence = json.loads(result.stdout)
-    # Each generated requires has a consistency check. Each theorem also has
-    # its goal and one safety obligation per division in the emitted program.
-    expected = 2 * count + program.count("(/ ")
-    if (
-        not isinstance(evidence, dict)
-        or not count
-        or evidence.get("ok") is not True
-        or type(evidence.get("theorems")) is not int
-        or evidence["theorems"] != count
-        or type(evidence.get("obligations")) is not int
-        or evidence["obligations"] != expected
-    ):
-        raise ValueError("Incomplete Lispect proof evidence")
+    return dict(status="proved", theorems=count, obligations=obligations)

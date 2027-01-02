@@ -58,6 +58,7 @@ def test_real_closed_proof():
 
 def test_absent_verifier(monkeypatch):
     monkeypatch.setattr(gate.cel_law, "tool_path", lambda: "/missing-lispect")
+    monkeypatch.setattr(gate.cel_law.lispect, "native_binary", lambda: None)
     with pytest.raises(ValueError, match="Lispect and Z3"):
         gate.prove(BASE, *facts())
 

@@ -4,7 +4,6 @@ import argparse
 import json
 import os
 import platform
-import shutil
 import statistics
 import tempfile
 import tracemalloc
@@ -16,6 +15,7 @@ from unittest.mock import patch
 import numpy as np
 from PIL import Image, ImageDraw
 
+from astrally import lispect
 from astrally.direct import temporal_parts as parts
 from astrally.direct import temporal_quality
 from astrally.direct.temporal import _archive
@@ -130,13 +130,14 @@ def main():
         parser.error("Use at least five rounds and 1–256 parts")
     if not all(1 <= v <= 16384 for v in (args.width, args.height)):
         parser.error("Use 1–16384 pixels per axis")
-    exe = shutil.which(os.getenv("LISPECT") or "lispect")
+    exe = lispect.compiler()
     report = dict(
         **vars(args),
         python=platform.python_version(),
         numpy=np.__version__,
         platform=platform.platform(),
         compiler=exe,
+        compiler_version=lispect.version(exe) if exe else None,
         compiler_sha256=sha256(Path(exe)) if exe else None,
     )
     with tempfile.TemporaryDirectory() as folder:

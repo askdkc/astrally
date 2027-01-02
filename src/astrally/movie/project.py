@@ -9,6 +9,8 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
+from astrally.core.clock_math import floor_ratio, frame_at_sample
+
 Name = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_-]{0,63}$")]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 Dimension = Annotated[int, Field(ge=16, le=4096, multiple_of=2)]
@@ -296,7 +298,7 @@ class Project(Record):
 
     def sample(self, frame: int) -> int:
         # Floor absolute boundaries. Even if rate/fps is fractional, windows tile exactly.
-        return frame * self.rate // self.fps
+        return floor_ratio(frame * self.rate, self.fps)
 
     @property
     def video(self) -> dict[str, int]:
@@ -310,7 +312,7 @@ class Project(Record):
             "beats": [
                 {
                     "sample": b - start,
-                    "frame": ((b + 1) * self.fps - 1) // self.rate - shot.start,
+                    "frame": frame_at_sample(b, self.rate, self.fps) - shot.start,
                 }
                 for b in self.beats
                 if start <= b < end

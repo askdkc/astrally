@@ -18,6 +18,7 @@ from pathlib import Path
 import cv2 as cv
 from benchmark_production import run
 
+from astrally import lispect
 from astrally.movie.project import read_json, sha256
 
 
@@ -116,6 +117,9 @@ def color_report(edit, job):
 
 
 def prepare(studio, project, root):
+    compiler = lispect.compiler()
+    if not compiler:
+        raise RuntimeError("Lispect is required for the Mirror Court clock")
     stage = root / "sky-duet"
     scene = stage / "production/dance"
     scene.mkdir(parents=True)
@@ -142,7 +146,7 @@ def prepare(studio, project, root):
     shutil.copyfile(studio / "production/dance/orbit/panorama.jpg", scene / "orbit/panorama.jpg")
     subprocess.run(
         [
-            os.getenv("LISPECT") or "lispect",
+            compiler,
             "build",
             "--shared",
             "--verified",
@@ -150,6 +154,7 @@ def prepare(studio, project, root):
             "-o",
             stage / "clock.dylib",
         ],
+        env=lispect.compiler_env(compiler),
         check=True,
     )
     edit = root / "sky-finale"

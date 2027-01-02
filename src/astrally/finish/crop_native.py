@@ -1,70 +1,22 @@
 """Batch bridge for the Lispect crop kernels. No silent backend substitution."""
 
 import ctypes as ct
-import shutil
-import subprocess
 from functools import cache
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 import numpy as np
 
-from astrally import lispect
+from astrally.direct.host_cache import compiled_host
 from astrally.movie.project import sha256
 
 KERNEL = Path(__file__).with_name("crop.lisp")
-BRIDGE = Path(__file__).with_name("crop_bridge.c")
+BRIDGE = Path(__file__).with_name("crop_buffers.lisp")
 ONE = 1 << 20
 
 
 @cache
 def library():
-    exe = lispect.compiler()
-    if not exe:
-        raise RuntimeError("Install Lispect with shared support and Z3, or set LISPECT")
-    exe = str(Path(exe).resolve())
-    cc = shutil.which("clang") or shutil.which("cc")
-    if not cc:
-        raise RuntimeError("A C compiler is needed to link the Lispect crop kernel")
-    with TemporaryDirectory(prefix="astrally-crop-") as work:
-        env = lispect.compiler_env(exe)
-        include = []
-        if env.get("LISPECT_RUNTIME_DIR"):
-            include = ["-I", str(Path(env["LISPECT_RUNTIME_DIR"]).resolve())]
-        binary = Path(work) / "crop.so"
-        result = subprocess.run(
-            [exe, "emit-c", "--shared", "--verified", str(KERNEL)],
-            cwd=work,
-            env=env,
-            capture_output=True,
-            timeout=90,
-        )
-        if result.returncode:
-            raise RuntimeError(
-                "Lispect verification failed: " + result.stderr.decode(errors="replace")[-1500:]
-            )
-        linked = subprocess.run(
-            [
-                cc,
-                *include,
-                "-std=c11",
-                "-O3",
-                "-fPIC",
-                "-shared",
-                "-x",
-                "c",
-                "-",
-                "-o",
-                str(binary),
-            ],
-            input=result.stdout + b"\n" + BRIDGE.read_bytes(),
-            cwd=work,
-            env=env,
-            capture_output=True,
-            timeout=60,
-        )
-        if linked.returncode:
-            raise RuntimeError(linked.stderr.decode(errors="replace")[-1500:])
+    with compiled_host("crop") as binary:
         lib = ct.CDLL(str(binary))
     lib.crop_resample.argtypes = [ct.c_int] * 5 + [ct.c_void_p] * 4
     lib.crop_spans.argtypes = [ct.c_int] * 3 + [ct.c_size_t] + [ct.c_void_p] * 3

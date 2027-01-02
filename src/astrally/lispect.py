@@ -5,10 +5,12 @@ import hashlib
 import json
 import os
 import platform
+import re
 import shutil
 import stat
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from functools import cache
 from pathlib import Path
 from tempfile import TemporaryDirectory, gettempdir
@@ -110,12 +112,13 @@ def _bundled(cc, path):
 
 
 @cache
+def _bundle_manifest():
+    manifest = _NATIVE / "manifest.json"
+    return json.loads(manifest.read_bytes()) if manifest.is_file() else {}
+
+
 def _native_manifest():
-    if sys.platform == "darwin" and platform.machine() == "arm64":
-        manifest = _NATIVE / "manifest.json"
-        if manifest.is_file():
-            return json.loads(manifest.read_bytes())
-    return {}
+    return _bundle_manifest() if sys.platform == "darwin" and platform.machine() == "arm64" else {}
 
 
 @cache
@@ -161,6 +164,18 @@ def native_policy(program):
     return None
 
 
+def verified_c_bundle(program):
+    """Return the previously verified C translation for the exact source revision."""
+    entry = _bundle_manifest().get(program.stem, {})
+    pin = entry.get("c_sha256")
+    if not pin or hashlib.sha256(program.read_bytes()).hexdigest() != entry["source_sha256"]:
+        return None
+    archive = _SOURCE / f"{program.stem}.c.gz"
+    if hashlib.sha256(archive.read_bytes()).hexdigest() != pin:
+        raise RuntimeError(f"Bundled Lispect translation changed: {program.stem}")
+    return archive
+
+
 def policy_command(program, path, subject):
     if binary := native_policy(program):
         return [binary], {"PATH": ""}
@@ -194,6 +209,15 @@ def compiler(*, trusted_path=None, prefer_venv=False):
     return shutil.which("lispect", path=trusted_path) or venv
 
 
+def version(executable):
+    """Report the selected compiler's version, including local overrides."""
+    result = subprocess.run(
+        [executable, "--version"], capture_output=True, text=True, timeout=10, check=False
+    )
+    label, _, number = result.stdout.strip().partition(" ")
+    return number if result.returncode == 0 and label == "lispect" and number else None
+
+
 def runtime_dir(executable, *, use_override=True):
     path = Path(executable).resolve()
     root = path.parent
@@ -223,3 +247,77 @@ def compiler_env(executable, *, trusted_path=None):
         if trusted_path is not None and headers.parent.name.startswith(_PREFIX):
             env["TMPDIR"] = _private_temporary_cache().name
     return env
+
+
+def build_inputs(executable, env):
+    """List compiler files that must invalidate a cached native build."""
+    yield executable
+    if directory := env.get("LISPECT_RUNTIME_DIR"):
+        header = Path(directory) / "lispect.h"
+        if header.is_file():
+            yield header
+    # tools/lispect can stay the same while its release or build is upgraded.
+    if executable.parent.name == "tools":
+        root = executable.parent.parent
+        for binary in (
+            root / "lispect",
+            root / "target" / "arm64" / "lispect",
+            root / "target" / "x86_64" / "lispect",
+        ):
+            if binary.is_file():
+                yield binary
+
+
+def run_json(executable, action, source, subject, **options):
+    result = subprocess.run(
+        [executable, "--json", action, "-"],
+        input=source,
+        text=True,
+        capture_output=True,
+        check=False,
+        **options,
+    )
+    if result.returncode:
+        diagnostic = (result.stderr or result.stdout).strip()
+        raise ValueError(f"Lispect rejected {subject}: {diagnostic or 'no diagnostic'}")
+    try:
+        answer = json.loads(result.stdout)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Invalid Lispect response for {subject}") from exc
+    if not isinstance(answer, dict) or answer.get("ok") is not True:
+        raise ValueError(f"Incomplete Lispect {subject} proof")
+    return answer
+
+
+def verify_proofs(executable, source, count, subject, *, count_divisions=False, **options):
+    """Verify generated theorems and return the total number of discharged obligations."""
+    if type(count) is not int or count < 1:
+        raise ValueError(f"Incomplete Lispect {subject} proof")
+
+    def obligations(program, size):
+        return 2 * size + (program.count("(/ ") if count_divisions else 0)
+
+    def verify(program, size):
+        answer = run_json(executable, "verify", program, subject, **options)
+        for key, expected in (("theorems", size), ("obligations", obligations(program, size))):
+            if type(answer.get(key)) is not int or answer[key] != expected:
+                raise ValueError(f"Incomplete Lispect {subject} proof")
+
+    workers = min(4, os.cpu_count() or 1, count)
+    prefix, *laws = re.split(r"(?m)^(?=\(defthm )", source)
+    if count < 4 or workers < 2 or len(laws) != count or any("(defun " in law for law in laws):
+        verify(source, count)
+    else:
+        # Check the complete source before splitting, including cross-batch name collisions.
+        checked = run_json(executable, "check", source, subject, **options)
+        if type(checked.get("theorems")) is not int or checked["theorems"] != count:
+            raise ValueError(f"Incomplete Lispect {subject} proof")
+        size = (count + workers - 1) // workers
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            jobs = []
+            for start in range(0, count, size):
+                batch = laws[start : start + size]
+                jobs.append(pool.submit(verify, prefix + "".join(batch), len(batch)))
+            for job in jobs:
+                job.result()
+    return obligations(source, count)

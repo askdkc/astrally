@@ -1,55 +1,16 @@
-"""Compile once per process, without loading binaries from the panel directory."""
+"""Load the bundled, verified fabric bridge."""
 
 import ctypes as ct
-import shutil
-import subprocess
 from functools import cache
-from pathlib import Path
-from tempfile import TemporaryDirectory
 
 import numpy as np
 
-from astrally import lispect
+from astrally.direct.host_cache import compiled_host
 
 
 @cache
 def library():
-    exe = lispect.compiler()
-    cc = shutil.which("clang") or shutil.which("cc")
-    if not exe or not cc:
-        raise RuntimeError("Lispect, Z3 and a C compiler are required for --backend lispect")
-    source = Path(__file__).resolve().with_name("fiber_damage.lisp")
-    env = lispect.compiler_env(exe)
-    include = ["-I", env["LISPECT_RUNTIME_DIR"]] if env.get("LISPECT_RUNTIME_DIR") else []
-    with TemporaryDirectory(prefix="astrally-fabric-") as tmp:
-
-        def run(args, data=None):
-            result = subprocess.run(
-                args, input=data, capture_output=True, cwd=tmp, env=env, timeout=90
-            )
-            if result.returncode:
-                raise RuntimeError(result.stderr.decode(errors="replace")[-1500:])
-            return result.stdout
-
-        code = run([str(Path(exe).resolve()), "emit-c", "--shared", "--verified", str(source)])
-        binary = Path(tmp) / "fabric.so"
-        run(
-            [
-                cc,
-                *include,
-                "-O3",
-                "-ffp-contract=off",
-                "-std=c11",
-                "-shared",
-                "-fPIC",
-                "-x",
-                "c",
-                "-",
-                "-o",
-                str(binary),
-            ],
-            code + b"\n" + source.with_suffix(".c").read_bytes(),
-        )
+    with compiled_host("fiber_damage") as binary:
         lib = ct.CDLL(str(binary))
     array = np.ctypeslib.ndpointer
     vector = array(np.float64, flags="C_CONTIGUOUS")

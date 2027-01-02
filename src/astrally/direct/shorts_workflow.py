@@ -5,6 +5,7 @@ from typing import Annotated
 
 from pydantic import Field
 
+from astrally.core.clock_math import floor_ratio, frame_at_sample
 from astrally.movie.project import Dimension, Name, Record, Text
 from astrally.scripts.cel_law import verify_program
 
@@ -41,9 +42,9 @@ def plan(spec: Shorts, parts: dict) -> dict:
             raise ValueError(f"{name}: choose an assigned 3D part for {cue.part}")
         # Bound all i64 products before forming the proof. Use the same absolute
         # sample boundaries as movie.Project.window, including fractional steps.
-        if cue.sample >= frames * rate // fps:
+        if cue.sample >= floor_ratio(frames * rate, fps):
             raise ValueError(f"{name}: sample {cue.sample} outside the cut")
-        frame = ((cue.sample + 1) * fps - 1) // rate
+        frame = frame_at_sample(cue.sample, rate, fps)
         left, right = frame - 1, frame + 1
         if spec.loop:
             left, right = left % frames, right % frames
@@ -60,7 +61,7 @@ def plan(spec: Shorts, parts: dict) -> dict:
     capture_frames = sorted(capture)
     poses = []
     for frame in capture_frames:
-        index = frame // spec.cel_hold
+        index = floor_ratio(frame, spec.cel_hold)
         pose = index * spec.cel_hold
         checks.append(f"(cel-exposure {frame} {spec.cel_hold} {index} {pose})")
         poses.append(pose)

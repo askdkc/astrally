@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+from astrally.core.clock_math import ceil_ratio
+
 from .backends import Data
 from .pose import Rig
 
@@ -28,7 +30,7 @@ class Timeline:
         return frame * (MOTION_HZ // self.source)
 
     def display(self, tick: int) -> int:
-        return (tick + self.stride - 1) // self.stride
+        return ceil_ratio(tick, self.stride)
 
     @property
     def stride(self) -> int:

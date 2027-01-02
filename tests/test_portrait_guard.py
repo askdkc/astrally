@@ -151,6 +151,7 @@ def test_scale_and_two_pixel_boundary(tmp_path, monkeypatch):
     report = portrait_guard.verify(spec, tmp_path)["art_guard"]
     assert report["actors"]["lead"]["measurements"]["front"]["error_px"]["neck"] < 2
     monkeypatch.setattr(cel_law, "tool_path", lambda: str(tmp_path))
+    monkeypatch.setattr(cel_law.lispect, "native_binary", lambda: None)
     with pytest.raises(ValueError, match="Lispect"):
         portrait_guard.verify(spec, tmp_path)
 

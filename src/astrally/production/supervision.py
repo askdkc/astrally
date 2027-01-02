@@ -272,10 +272,10 @@ def grant(state, routes, inventory):
 
 def choose_trial(state, row, accepted, proof):
     """Share comparison timing and the winning revision with read-only history review."""
-    if state["comparison"]:
-        state["comparison"] -= 1
-    elif row["strategy"] == "independent_redesign":
-        state["comparison"] = 2
+    from astrally.core.rules import decide
+
+    state["comparison"] = decide("comparison_trials_left", state["comparison"],
+                                 row["strategy"] == "independent_redesign")
     scores = row["inspection"]["measurements"]
     if accepted and (
         not state["winner"] or all(scores[k] >= state["winner"]["scores"][k] for k in scores)
@@ -285,6 +285,8 @@ def choose_trial(state, row, accepted, proof):
 
 def decision(state, row, thresholds, count):
     """No averaging or borrowing scores. Only an intact revision can replace the base."""
+    from astrally.core.rules import decide
+
     scores = row["inspection"]["measurements"]
     if scores.keys() != thresholds.keys():
         raise ValueError("Incomplete inspection coverage")
@@ -317,13 +319,14 @@ def decision(state, row, thresholds, count):
     # Compare the independent design, targeted fix and alternative from the same base.
     # Keep the diagnosis, but do not let a visual veto promote a higher-scoring
     # revision to the next maker's base.
-    if not lost and not row["inspection"]["technical_limit"] and (not review or accepted):
-        current = state["preferred"]
-        if not current or (
-            any(scores[k] > current["scores"].get(k, -1) for k in scores)
-            and all(scores[k] >= current["scores"][k] for k in current["scores"])
-        ):
-            state["preferred"] = dict(id=row["id"], scores=scores)
+    current = state["preferred"]
+    improved = bool(current and any(scores[k] > current["scores"].get(k, -1) for k in scores))
+    preserved = bool(
+        current and all(scores.get(k, -1) >= value for k, value in current["scores"].items())
+    )
+    if decide("promote_repair", bool(lost), row["inspection"]["technical_limit"], bool(review),
+              accepted, bool(current), improved, preserved):
+        state["preferred"] = dict(id=row["id"], scores=scores)
     if not state["comparison"] and state["preferred"]:
         state.update(best=state["preferred"]["id"], scores=state["preferred"]["scores"])
     if state["winner"] and not state["comparison"]:

@@ -236,7 +236,7 @@ def test_missing_or_incomplete_proof_never_published(edit, tmp_path, monkeypatch
         verify(edit, out=out, lispect=str(tmp_path / "absent"))
     assert not out.exists()
     monkeypatch.setattr(
-        event_proof.subprocess,
+        event_proof.lispect.subprocess,
         "run",
         lambda *a, **kw: CompletedProcess(
             [], 0, stdout='{"ok": true, "theorems": 1, "obligations": 1}'
@@ -432,7 +432,7 @@ def test_i64_wrap_never_certified(tmp_path, clock):
 
 def test_truncated_obligations_fail_even_with_correct_theorem_count(monkeypatch):
     monkeypatch.setattr(
-        event_proof.subprocess,
+        event_proof.lispect.subprocess,
         "run",
         lambda *a, **kw: CompletedProcess([], 0, stdout='{"ok":true,"theorems":1,"obligations":2}'),
     )

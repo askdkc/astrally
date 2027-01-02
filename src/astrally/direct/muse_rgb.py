@@ -31,9 +31,13 @@ def scanner(backend: str):
         raise ValueError(f"Unknown RGB backend: {backend}")
     try:
         with compiled_host("muse_rgb") as binary:
-            scan = ct.CDLL(str(binary)).muse_rgb
-        scan.argtypes = [ct.c_uint32, ct.c_char_p, ct.c_char_p, ct.POINTER(ct.c_uint32)]
-        scan.restype = ct.c_int
+            library = ct.CDLL(str(binary))
+        scan = library.lispect_sum_word_stats
+        scan.argtypes = [ct.c_size_t, ct.c_char_p, ct.c_size_t, ct.c_char_p, ct.c_size_t,
+                         ct.POINTER(ct.c_uint64)]
+        tail = library.lispect_call_word_stats
+        tail.argtypes = [ct.c_int64, ct.c_int64, ct.POINTER(ct.c_int64)]
+        scan.restype = tail.restype = ct.c_int
     except (AttributeError, OSError, RuntimeError, TimeoutExpired) as exc:
         if backend == "auto":
             return numpy_stats
@@ -41,9 +45,15 @@ def scanner(backend: str):
 
     def stats(current: bytes, previous: bytes) -> tuple[int, int]:
         n = _checked_size(current, previous)
-        result = (ct.c_uint32 * 2)()
-        if scan(n, current, previous, result):
+        result = ct.c_uint64()
+        if scan(n // 2, current, n, previous, n, ct.byref(result)):
             raise RuntimeError("Lispect RGB scan failed")
-        return result[0], result[1]
+        total = result.value
+        if n % 2:
+            last = ct.c_int64()
+            if tail(current[-1], previous[-1], ct.byref(last)):
+                raise RuntimeError("Lispect RGB scan failed")
+            total += last.value
+        return total & 0xFFFFFFFF, total >> 32
 
     return stats

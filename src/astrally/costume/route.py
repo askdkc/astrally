@@ -1,5 +1,7 @@
 """A deterministic craft plan shared by the CLI, review output and skill."""
 
+from astrally.core.rules import decide
+
 STEPS = {
     "reference": (
         "reference-image-analysis",
@@ -115,18 +117,17 @@ def plan(spec, pin):
             structural.update([probe.owner, *probe.absent])
             if probe.under:
                 structural.add(probe.under)
+    step_numbers = {step: number for number, step in enumerate(STEPS)}
+    panel_parts = {panel.part for panel in spec.panels}
+    coverage = []
+    for part in sorted(spec.parts, key=lambda p: p.layer):
+        kind, _ = SUBTYPES[part.category]
+        mask = decide("costume_stages", step_numbers[kind], part.category == "garment",
+                      part.id in panel_parts, part.id in structural)
+        coverage.append((part.id, mask))
     for key, (file, deps, task) in STEPS.items():
-        owners = []
-        for p in sorted(spec.parts, key=lambda v: v.layer):
-            applies = {SUBTYPES[p.category][0], "reference", "surface", "motion", "review"}
-            if p.category == "garment":
-                applies.update(("panels", "folds"))
-            if any(q.part == p.id for q in spec.panels):
-                applies.add("panels")
-            if p.id in structural:
-                applies.add("structure")
-            if key in applies:
-                owners.append(p.id)
+        bit = 1 << step_numbers[key]
+        owners = [part for part, mask in coverage if mask & bit]
         if owners:
             needs = deps
             if key == "layers":

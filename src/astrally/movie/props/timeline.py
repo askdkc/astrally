@@ -8,6 +8,8 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field, model_validator
 
+from astrally.core.clock_math import floor_ratio, frame_at_sample
+
 from ..project import Dimension, Name, Record, Text
 
 Frame = Annotated[int, Field(ge=0)]
@@ -154,7 +156,7 @@ class Scene(Record):
     def sample(self, frame: float) -> int:
         """Floor absolute frame boundaries exactly like Project.sample for integer frames."""
         if isinstance(frame, int):
-            return frame * self.rate // self.fps
+            return floor_ratio(frame * self.rate, self.fps)
         exact = frame * self.rate / self.fps
         # Analytic inversion can place an exact sample a few ulps before its boundary.
         nearest = round(exact)
@@ -176,7 +178,7 @@ class Scene(Record):
                     sample = self.sample(event_frame) + cue.offset_samples
                     if not 0 <= sample < self.sample(self.frames):
                         raise ValueError(f"Offset moves {obj.id}/{cue.id} outside timeline")
-                    owner = ((sample + 1) * self.fps - 1) // self.rate
+                    owner = frame_at_sample(sample, self.rate, self.fps)
                     results.append(
                         dict(
                             entity=obj.id,

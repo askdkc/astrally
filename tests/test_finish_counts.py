@@ -1,16 +1,18 @@
 """Cross-check the actual finish kernel, its portable fallback and the Lispect proof."""
 
+import gzip
 import json
 import os
 import shutil
 import subprocess
-from pathlib import Path
 
 import numpy as np
 import pytest
 
+from astrally import lispect
 from astrally.direct import host_cache
 from astrally.finish import composite, counts, render
+from astrally.scripts.cel_law import tool_path
 
 LISPECT = os.getenv("LISPECT") or shutil.which("lispect")
 
@@ -24,8 +26,8 @@ def reference(frame, half):
 def count(request, monkeypatch):
     if request.param == "numpy":
         monkeypatch.setattr(counts, "_kernel", lambda: None)
-    elif not shutil.which("c++"):
-        pytest.skip("No C++ compiler")
+    elif not (lispect.native_policy(counts.PROGRAM) or shutil.which("clang") or shutil.which("cc")):
+        pytest.skip("No native Lispect bundle or C compiler")
     else:
         assert counts._kernel() is not None
     return counts.count_pixels
@@ -95,11 +97,14 @@ def test_missing_compiler(monkeypatch):
         raise RuntimeError("No compiler")
 
     monkeypatch.setattr(counts, "compiled_host", unavailable)
+    monkeypatch.setattr(lispect, "native_policy", lambda program: None)
+    counts._shared.cache_clear()
     counts._kernel.cache_clear()
     try:
         frame = np.array([[[1.5, 0, 0, 0.75]]], dtype="f")
         assert counts.count_pixels(frame, frame.astype("e")) == (1, 1)
     finally:
+        counts._shared.cache_clear()
         counts._kernel.cache_clear()
 
 
@@ -131,35 +136,31 @@ def test_render_records_pre_rounding_rgb_and_stored_alpha(tmp_path, count):
     np.testing.assert_array_equal(composite.read(dest / "master/frame-000000.exr"), frame)
 
 
-@pytest.mark.skipif(not LISPECT or not shutil.which("z3"), reason="needs Lispect and Z3")
+@pytest.mark.skipif(not shutil.which("z3"), reason="needs Z3")
 def test_verified_lispect_body(tmp_path):
-    source = Path(host_cache.__file__).with_name("finish_counts.lisp")
-    proof = json.loads(subprocess.check_output([LISPECT, "--json", "verify", source], timeout=60))
+    path = tool_path()
+    executable = lispect.compiler(trusted_path=path)
+    if not executable:
+        pytest.skip("Needs the pinned Lispect compiler")
+    env = lispect.compiler_env(executable, trusted_path=path)
+    source = counts.PROGRAM
+    proof = json.loads(subprocess.check_output(
+        [executable, "--json", "verify", source], env=env, timeout=60
+    ))
     assert proof["ok"] and proof["theorems"] == 4 and proof["obligations"] == 10
-    code = subprocess.check_output([LISPECT, "emit-c", "--verified", source], text=True, timeout=60)
-    # Pin the allocation-free leaf. Only slot lifetime and error propagation
-    # differ from Lispect's checked translation. Never override the global GC.
-    if "{V s[54]={0};" in code:
-        start = "static V f0(V self,V *a){V s[54]={0};\n"
-        end = 'if(!s[41].n)LP_FAIL(lit("'
-        tail = "return s[0];}"
-    else:
-        start = "static V f0(V self,V *a){V *s=enter(54);\n"
-        end = 'if(!s[41].n)p_error(lit("'
-        tail = "return leave(s,s[0]);}"
-    body = code.split(start)[1].split(end)[0]
-    assert code.split(end)[1].splitlines()[1] == tail
-    expected = (
-        "inline V flags(const V *a) { V s[54]{};\n"
-        + body
-        + "if(!s[41].n)return num(-1);\nreturn s[0];}\n"
+    code = subprocess.check_output(
+        [executable, "emit-c", "--shared", "--verified", "--jobs", "8",
+         "--batch", host_cache._LISPECT_BATCHES["finish_lispect"], source],
+        env=env, timeout=60,
     )
-    native = source.with_suffix(".cpp").read_text()
-    assert native.split("// BEGIN Lispect flags\n")[1].split("// END Lispect flags")[0] == expected
+    bundle = lispect.verified_c_bundle(source)
+    assert bundle and gzip.decompress(bundle.read_bytes()) == code
 
     mutant = tmp_path / "inclusive.lisp"
     mutant.write_text(source.read_text().replace("(> r 1065353216)", "(>= r 1065353216)"))
-    result = subprocess.run([LISPECT, "verify", mutant], capture_output=True, text=True, timeout=60)
+    result = subprocess.run(
+        [executable, "verify", mutant], env=env, capture_output=True, text=True, timeout=60
+    )
     assert (
         result.returncode and "counterexample" in result.stderr and "r=1065353216" in result.stderr
     )

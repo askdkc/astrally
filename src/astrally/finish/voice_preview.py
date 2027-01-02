@@ -13,6 +13,7 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
+from astrally.core.clock_math import sample_at_edit_frame
 from astrally.movie.project import Name, Record, Text, read_json, sha256
 
 from .storage import new_take, write
@@ -48,7 +49,7 @@ class Preview(Record):
         return self
 
     def tick(self, frame):
-        return round(Fraction(frame * 48000) / Fraction(self.fps))
+        return sample_at_edit_frame(frame, 48000, self.fps)
 
 
 @dataclass(frozen=True)

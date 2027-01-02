@@ -1,12 +1,15 @@
 """Bit and file parity checks for the full-resolution finishing path."""
 
+import os
 import shutil
 import subprocess
+import sys
 
 import numpy as np
 import pytest
 from PIL import Image
 
+from astrally import lispect
 from astrally.direct import layer_scan, review_pixels
 from astrally.lispect import runtime_dir
 
@@ -26,6 +29,34 @@ def test_lispect_release_and_build_tree(tmp_path, monkeypatch):
     assert runtime_dir(tmp_path / "target" / "selfhost" / "lispect") == header.parent
     monkeypatch.setenv("LISPECT_RUNTIME_DIR", str(tmp_path))
     assert runtime_dir(tmp_path / "lispect") == tmp_path
+
+
+def test_bundled_lispect_native_version():
+    executable = lispect.native_binary()
+    if not executable:
+        pytest.skip("Requires the Apple silicon bundle")
+    assert lispect.version(executable) == "0.17.0"
+
+
+def test_bundled_lispect_c_bootstrap_and_runtime(tmp_path):
+    clang = shutil.which("clang")
+    if not clang or sys.platform not in ("darwin", "linux"):
+        pytest.skip("Requires the portable Lispect bundle and Clang")
+    staging = tmp_path / "astrally-lispect-test"
+    lispect._build(staging, clang, os.environ["PATH"])
+    executable = staging / "lispect"
+    assert lispect.version(executable) == "0.17.0"
+    assert runtime_dir(executable) == staging / "compiler"
+    result = subprocess.run(
+        [executable, "run", "--c", "-"],
+        input="(print (+ 20 22))\n",
+        env=lispect.compiler_env(executable),
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    )
+    assert result.stdout == "42\n"
 
 
 @native

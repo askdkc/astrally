@@ -376,6 +376,12 @@ def cmd_check_env(args: argparse.Namespace) -> int:
     except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
         env["lispect"] = None
         env["lispect_error"] = str(exc)
+    env["lispect_version"] = None
+    if env["lispect"]:
+        try:
+            env["lispect_version"] = lispect.version(env["lispect"])
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            env["lispect_error"] = str(exc)
     env["z3"] = shutil.which("z3")
 
     blender_ok = env.get("blender_available", False)
@@ -403,6 +409,10 @@ def cmd_check_env(args: argparse.Namespace) -> int:
     print(f"  Build script: {'✓ Found' if env.get('build_script') else '✗ Not found'}")
     print(f"  Sculta:      {env.get('sculta_error') or env['sculta'] or 'Not found (model)'}")
     print(f"  RIFE Metal:  {env['rife_metal'] or 'Not found (direct inbetween --backend metal)'}")
+    lispect_status = env.get("lispect_error") or env["lispect"] or "Not found"
+    if env["lispect_version"]:
+        lispect_status = f"{env['lispect_version']} ({lispect_status})"
+    print(f"  Lispect:     {lispect_status}")
     if "metal_compute" in env:
         print("  Metal compute: " + (env["metal_compute"] or "unavailable"))
         print("  OpenCV Metal: " + (env["opencv_metal"] or "optional bridge unavailable"))

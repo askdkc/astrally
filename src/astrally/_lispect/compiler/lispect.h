@@ -3,6 +3,9 @@
 #define LISPECT_H
 #define _DARWIN_C_SOURCE
 #define _POSIX_C_SOURCE 200809L
+#if !defined(__APPLE__) && !defined(_WIN32) && !defined(_XOPEN_SOURCE)
+#define _XOPEN_SOURCE 700
+#endif
 #include <errno.h>
 #include <inttypes.h>
 #include <limits.h>
@@ -587,6 +590,41 @@ static V p_console(V operation, V data) {
     if (!strcmp(op, "runtime")) {
         const char *dir = getenv("LISPECT_RUNTIME_DIR");
         return lit(dir ? dir : "compiler");
+    }
+    // Match the native report transport. This capability is only
+    // available through the existing effect-checked console primitive.
+    if (!strcmp(op, "file-kind")) {
+        struct stat info;
+        if (lstat(str(data), &info))
+            return lit(errno == ENOENT || errno == ENOTDIR ? "" : "error");
+        return lit(S_ISDIR(info.st_mode) ? "directory" :
+                   S_ISREG(info.st_mode) ? "file" : S_ISLNK(info.st_mode) ? "link" : "other");
+    }
+    if (!strcmp(op, "realpath")) {
+        char *path = realpath(str(data), NULL);
+        if (!path) return lit("");
+        size_t len = strlen(path);
+        Object *o = alloc_obj(len + 1);
+        memcpy(o->data, path, len + 1);
+        free(path);
+        return ref(o);
+    }
+    if (!strcmp(op, "write-text-new")) {
+        const char *path = str(data), *split = strchr(path, '\n');
+        char dest[PATH_MAX];
+        if (!split || split == path || (size_t)(split-path) >= sizeof dest)
+            die("missing output path");
+        memcpy(dest, path, (size_t)(split-path));
+        dest[split-path] = 0;
+        FILE *file = fopen(dest, "wbx");
+        if (!file) die("cannot create output file");
+        size_t length = strlen(split+1);
+        bool ok = fwrite(split+1, 1, length, file) == length;
+        if (fclose(file) || !ok) {
+            unlink(dest);
+            die("output write failed");
+        }
+        return p_decimal(num((int64_t)length));
     }
     if (!strcmp(op, "tty")) return lit(isatty(0) && isatty(1) ? "yes" : "");
     if (!strcmp(op, "line")) {

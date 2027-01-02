@@ -6,12 +6,10 @@ to the independently reviewed inventory before motion is accepted.
 """
 
 import hashlib
-import json
 import os
 import re
 import shutil
 import subprocess
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 if __package__:
@@ -77,46 +75,6 @@ def program(facts, frames):
 
 def prove_cels(facts, frames):
     return verify_program(program(facts, frames), 4)
-
-
-def run_lispect(compiler, action, source, subject, **options):
-    result = subprocess.run(
-        [compiler, "--json", action, "-"],
-        input=source,
-        text=True,
-        capture_output=True,
-        check=False,
-        **options,
-    )
-    if result.returncode:
-        raise ValueError(f"Lispect rejected {subject}: {(result.stderr or result.stdout)[:500]}")
-    answer = json.loads(result.stdout)
-    if not isinstance(answer, dict) or answer.get("ok") is not True:
-        raise ValueError(f"Incomplete Lispect {subject} proof")
-    return answer
-
-
-def verify_batches(source, count, compiler, subject, verify, **options):
-    """Split only generated programs with shared definitions then closed theorems."""
-    workers = min(4, os.cpu_count() or 1, count)
-    if count < 4 or workers < 2:
-        return verify(source, count)
-    prefix, *laws = re.split(r"(?m)^(?=\(defthm )", source)
-    if len(laws) != count or any("(defun " in law for law in laws):
-        return verify(source, count)
-
-    # Check the original unit first, including cross-batch name collisions.
-    checked = run_lispect(compiler, "check", source, subject, **options)
-    if type(checked.get("theorems")) is not int or checked["theorems"] != count:
-        raise ValueError(f"Incomplete Lispect {subject} proof")
-    size = (count + workers - 1) // workers
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        jobs = []
-        for start in range(0, count, size):
-            batch = laws[start : start + size]
-            jobs.append(pool.submit(verify, prefix + "".join(batch), len(batch)))
-        for job in jobs:
-            job.result()
 
 
 _CONSTANT = re.compile(r"-?(?:0|[1-9][0-9]{0,18})\Z")
@@ -194,7 +152,7 @@ def _verify_closed(source, count, subject):
     if not units or not (compiler := lispect.native_binary()):
         return False
     options = dict(env={"PATH": ""}, cwd=Path(compiler).parent, timeout=60)
-    checked = run_lispect(compiler, "check", source, subject, **options)
+    checked = lispect.run_json(compiler, "check", source, subject, **options)
     if type(checked.get("theorems")) is not int or checked["theorems"] != count:
         raise ValueError(f"Incomplete Lispect {subject} proof")
     result = subprocess.run(
@@ -230,22 +188,15 @@ def verify_program(source, count, *, subject="cel motion", executable=None):
     if not compiler:
         raise ValueError(f"Lispect and Z3 are required for {subject}")
 
-    def verify(batch, size):
-        answer = run_lispect(compiler, "verify", batch, subject, **options)
-        if (
-            type(answer.get("theorems")) is not int
-            or type(answer.get("obligations")) is not int
-            or answer["theorems"] != size
-            or answer["obligations"] != 2 * size
-        ):
-            raise ValueError(f"Incomplete Lispect {subject} proof")
-
-    options = dict(
+    lispect.verify_proofs(
+        compiler,
+        source,
+        count,
+        subject,
         env=lispect.compiler_env(compiler, trusted_path=path),
         cwd=Path(compiler).parent,
         timeout=60,
     )
-    verify_batches(source, count, compiler, subject, verify, **options)
     return receipt
 
 

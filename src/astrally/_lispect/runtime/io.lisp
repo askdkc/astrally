@@ -206,6 +206,8 @@
                      ; COPYFILE_DATA | EXCL | NOFOLLOW_SRC | NOFOLLOW_DST
                      ((= op 1) (sys_copyfile p b 0 917512))
                      ((= op 2) (sys_renamex_np p b 4))
+                     ; Darwin RENAME_SWAP, atomic even for nonempty directories.
+                     ((= op 6) (sys_renamex_np p b 2))
                      ((= op 3) (sys_symlink p b))
                      ((= op 4) (sys_setenv p b 1))
                      (else (sys_rename p b)))))

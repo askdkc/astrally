@@ -1,25 +1,34 @@
 """Count finite master pixels after save_exr has checked the half-float range."""
 
 import ctypes
+import os
 from functools import cache
+from pathlib import Path
 from subprocess import TimeoutExpired
 
 import numpy as np
 
+from astrally import lispect
 from astrally.direct.host_cache import compiled_host
+
+PROGRAM = Path(__file__).resolve().parents[1] / "direct" / "finish_counts.lisp"
 
 
 @cache
 def _shared():
     try:
-        with compiled_host("finish_lispect") as binary:
-            library = ctypes.CDLL(str(binary))
-            functions = (
-                library.lispect_sum_flags,
-                library.lispect_any_positive,
-                library.lispect_any_zero,
-                library.lispect_any_different,
-            )
+        binary = None if os.getenv("LISPECT") else lispect.native_policy(PROGRAM)
+        if binary:
+            library = ctypes.CDLL(binary)
+        else:
+            with compiled_host("finish_lispect") as binary:
+                library = ctypes.CDLL(str(binary))
+        functions = (
+            library.lispect_sum_flags,
+            library.lispect_any_positive,
+            library.lispect_any_zero,
+            library.lispect_any_different,
+        )
     except (OSError, AttributeError, RuntimeError, TimeoutExpired):
         return None
     for fn, buffers in zip(functions, (2, 1, 1, 2), strict=True):
@@ -34,24 +43,16 @@ def _shared():
 
 @cache
 def _kernel():
-    if (shared := _shared()) is not None:
-
-        def packed(frame, half, n):
-            result = ctypes.c_uint64()
-            if shared[0](n, frame, 16 * n, half, 8 * n, ctypes.byref(result)):
-                raise RuntimeError("Lispect pixel count failed")
-            return result.value
-
-        return packed
-    try:
-        with compiled_host("finish_counts") as binary:
-            kernel = ctypes.CDLL(str(binary)).astrally_finish_counts
-    except (OSError, RuntimeError, TimeoutExpired):
-        # A C++ toolchain and executable build cache are optional for finishing.
+    if (shared := _shared()) is None:
         return None
-    kernel.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32]
-    kernel.restype = ctypes.c_uint64
-    return kernel
+
+    def packed(frame, half, n):
+        result = ctypes.c_uint64()
+        if shared[0](n, frame, 16 * n, half, 8 * n, ctypes.byref(result)):
+            raise RuntimeError("Lispect pixel count failed")
+        return result.value
+
+    return packed
 
 
 def _numpy_counts(frame, half):

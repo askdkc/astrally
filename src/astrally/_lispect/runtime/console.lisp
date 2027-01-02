@@ -67,6 +67,7 @@
           ((equal_text op (addr "change-directory")) (decimal_out d (sys_chdir (text data))))
           ((equal_text op (addr "make-executable")) (decimal_out d (sys_chmod (text data) 493)))
           ((equal_text op (addr "copy-new")) (io_pair d (text data) 1))
+          ((equal_text op (addr "rename-swap")) (io_pair d (text data) 6))
           ((equal_text op (addr "rename-new")) (io_pair d (text data) 2))
           ((equal_text op (addr "symlink-new")) (io_pair d (text data) 3))
           ((equal_text op (addr "set-environment")) (io_pair d (text data) 4))

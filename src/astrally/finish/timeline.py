@@ -8,6 +8,8 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from pydantic import Field
 
+from astrally.core import clock_math
+from astrally.core.rules import decide
 from astrally.movie.project import Dimension, Name, Record, Text
 
 from .composite import Node, blend, linear
@@ -32,20 +34,11 @@ class Clip(Span):
     cel_scene: Text | None = None
 
     def source_frame(self, frame):
-        # Sum a linear ramp analytically. The final interval has speed 'ramp'.
-        i = frame - self.start
-        speed = Fraction(self.speed)
-        pos = self.first + i * speed
-        if self.ramp:
-            pos += (
-                (Fraction(self.ramp) - speed)
-                * i
-                * (i - 1)
-                / (2 * max(1, self.end - self.start - 2))
-            )
-        if pos < 0:
+        coefficients = clock_math.coefficients(self.speed, self.ramp, self.end - self.start)
+        sample = clock_math.retime(self.first, frame - self.start, *coefficients)
+        if sample < 0:
             raise ValueError(f"Negative source frame on {self.id}")
-        return pos.numerator // pos.denominator
+        return sample
 
 
 class Sound(Span):
@@ -68,6 +61,25 @@ class Title(Span):
     y: float = Field(default=0.85, ge=0, le=1)
 
 
+def _join_error(clip, previous, older_end):
+    join = previous.end if previous else 0
+    previous_start = previous.start if previous else -1
+    if max(clip.end, clip.fade_in, clip.fade_out, join, older_end) < 1 << 63:
+        return decide(
+            "edit_join", clip.track == 0, clip.start, clip.end, clip.fade_in, clip.fade_out,
+            previous_start, join, older_end, clip.transition != "cut",
+        )
+    if clip.track == 0 and join < clip.start:
+        return 1
+    if clip.end <= join or clip.fade_in + clip.fade_out > clip.end - clip.start:
+        return 2
+    if (join > clip.start) != (clip.transition != "cut"):
+        return 3
+    if join > clip.start and (join - clip.start < 3 or clip.start <= previous_start):
+        return 4
+    return 5 if older_end > clip.start else 0
+
+
 class Edit(Record):
     workflow: Literal["japanimation-cel"] | None = None
     fps: Text
@@ -86,7 +98,7 @@ class Edit(Record):
         return max(c.end for c in self.clips)
 
     def tick(self, f, rate=48000):
-        return round(Fraction(f * rate) / Fraction(self.fps))
+        return clock_math.sample_at_edit_frame(f, rate, self.fps)
 
     def intervals(self):
         """Yield half-open spans in a checked edit, preserving compositing order."""
@@ -126,19 +138,14 @@ class Edit(Record):
         older_end = {}
         for c in self.clips:
             prev = previous.get(c.track)
-            join = prev.end if prev else 0
-            if c.track == 0 and join < c.start:
-                raise ValueError("Gap in primary video")
-            if c.end <= join or c.fade_in + c.fade_out > c.end - c.start:
-                raise ValueError(f"Invalid duration on {c.id}")
-            if (join > c.start) != (c.transition != "cut"):
-                raise ValueError(f"Expected an explicit overlap for transition on {c.id}")
-            if join > c.start and (join - c.start < 3 or c.start <= prev.start):
-                raise ValueError("Transition needs three frames and ordered shots")
-            # Ends increase strictly on each track. Only the penultimate end matters.
-            if older_end.get(c.track, 0) > c.start:
-                raise ValueError("Triple overlap")
-            older_end[c.track] = join
+            error = _join_error(c, prev, older_end.get(c.track, 0))
+            if error:
+                raise ValueError((
+                    "Gap in primary video", f"Invalid duration on {c.id}",
+                    f"Expected an explicit overlap for transition on {c.id}",
+                    "Transition needs three frames and ordered shots", "Triple overlap",
+                )[error - 1])
+            older_end[c.track] = prev.end if prev else 0
             previous[c.track] = c
         if 0 not in previous or previous[0].end != frames:
             raise ValueError("Missing primary video coverage")

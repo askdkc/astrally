@@ -1,22 +1,4 @@
-#include <stdint.h>
-#include <stddef.h>
-
-// At most 255 contributions per byte, so no carry crosses a counter.
-static int scan_range(size_t n, const uint8_t *rgba, uint64_t out[4]) {
-    while (n) {
-        size_t batch = n > UINT8_MAX ? UINT8_MAX : n;
-        uint32_t sum = 0;
-        for (size_t i = 0; i < batch; ++i, rgba += 4) {
-            int64_t flags;
-            if (lispect_call_endpoints(rgba[0], rgba[1], rgba[2], rgba[3], &flags)) return 1;
-            sum += (uint32_t)flags;
-        }
-        for (unsigned j = 0; j < 4; ++j) out[j] += (sum >> (8*j)) & UINT8_MAX;
-        n -= batch;
-    }
-    return 0;
-}
-
+// Platform adapter for scheduling independent Lispect color scans.
 #ifdef __APPLE__
 #include <dispatch/dispatch.h>
 

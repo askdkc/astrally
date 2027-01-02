@@ -86,6 +86,7 @@ def test_no_override_and_no_publish_without_lispect(tmp_path, monkeypatch):
         creation.Creation(**spec.model_dump(), model_guard={"approved": True})
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     monkeypatch.setattr(cel_law, "tool_path", lambda: str(tmp_path))
+    monkeypatch.setattr(cel_law.lispect, "native_binary", lambda: None)
     monkeypatch.setattr(creation, "stage", lambda *args: ({}, {}))
 
     def worker(_script, args, **kwargs):

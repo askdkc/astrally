@@ -5,11 +5,12 @@ from __future__ import annotations
 from bisect import bisect_right
 from fractions import Fraction
 from itertools import pairwise
-from math import ceil
 from typing import Literal
 
 from pydantic import Field
 
+from astrally.core import clock_math
+from astrally.core.clock_math import ceil_ratio, floor_ratio
 from astrally.movie.project import Name, Record, Sha, Text
 
 from .backends import Data
@@ -90,9 +91,12 @@ def rate(value: int | str) -> Fraction:
 
 def ranges(windows, start, end):
     """Union half-open windows and retain every gap."""
+    windows = sorted(windows)
+    if result := clock_math.coverage(windows, start, end):
+        return result
     merged, gaps = [], []
     cursor = start
-    for a, b in sorted(windows):
+    for a, b in windows:
         if a > cursor:
             gaps.append([cursor, a])
         if merged and a <= cursor:
@@ -116,10 +120,10 @@ class Timeline:
             if ratio.denominator != 1 or ratio <= 1:
                 raise ValueError("compare_fps must be an integer multiple above fps")
             self.multiple = int(ratio)
-        self.start = ceil(plan.shots[0].start / self.step)
-        self.end = ceil(plan.shots[-1].end / self.step)
-        self.compare_start = ceil(plan.shots[0].start * self.multiple / self.step)
-        self.compare_end = ceil(plan.shots[-1].end * self.multiple / self.step)
+        self.start = self._first_frame(plan.shots[0].start)
+        self.end = self._first_frame(plan.shots[-1].end)
+        self.compare_start = self._first_frame(plan.shots[0].start * self.multiple)
+        self.compare_end = self._first_frame(plan.shots[-1].end * self.multiple)
         if self.end > 1_000_000 or self.compare_end > 1_000_000:
             raise ValueError("Frame number exceeds the six-digit sequence range")
         self.events: list[Data] = []
@@ -138,6 +142,10 @@ class Timeline:
         for event in self.events:
             self._display(event)
 
+    def _first_frame(self, tick):
+        return ceil_ratio(tick.numerator * self.step.denominator,
+                          tick.denominator * self.step.numerator)
+
     def _compile(self):
         plan = self.plan
         cursor = plan.shots[0].start
@@ -152,7 +160,7 @@ class Timeline:
             prev = None
             for seg in shot.segments or [None]:
                 end = seg.until if seg else shot.end
-                if end > shot.end or ceil(cursor / self.step) >= ceil(end / self.step):
+                if end > shot.end or self._first_frame(cursor) >= self._first_frame(end):
                     raise ValueError(f"Empty or undisplayed segment on {shot.id}")
                 self.starts.append(cursor)
                 self.parts.append((shot, seg))
@@ -226,7 +234,7 @@ class Timeline:
         # Boundaries are integer ticks. Retain the full numerator for the retime.
         numerator = frame * self.step.numerator
         denominator = self.step.denominator * scale
-        idx = bisect_right(self.starts, numerator // denominator) - 1
+        idx = bisect_right(self.starts, floor_ratio(numerator, denominator)) - 1
         cut, seg = self.parts[idx]
         seconds = Fraction(frame * self.fps.denominator, self.fps.numerator * scale)
         row = dict(cut=cut.id, frame=frame, seconds=str(seconds))
@@ -234,7 +242,9 @@ class Timeline:
             start = self.starts[idx]
             speed = Fraction(seg.stop - seg.first, seg.until - start)
             offset = numerator - start * denominator
-            number = seg.first + offset * speed.numerator // (denominator * speed.denominator)
+            number = seg.first + floor_ratio(
+                offset * speed.numerator, denominator * speed.denominator
+            )
             cels = []
             for keys in self.tracks.get(seg.source, {}).values():
                 pos = bisect_right(keys, number, key=lambda k: k.frame)
@@ -253,8 +263,8 @@ class Timeline:
         return row
 
     def add(self, tick, kind, **fields):
-        frame = ceil(tick / self.step)
-        radius = ceil(self.fps / 5)
+        frame = self._first_frame(tick)
+        radius = ceil_ratio(self.fps.numerator, 5 * self.fps.denominator)
         a = max(self.start, frame - radius)
         b = min(self.end, frame + radius + int(kind != "regular"))
         row = dict(
@@ -266,7 +276,7 @@ class Timeline:
             **fields,
         )
         if self.multiple > 1:
-            row["compare_frame"] = ceil(tick * self.multiple / self.step)
+            row["compare_frame"] = self._first_frame(tick * self.multiple)
             row["compare_window"] = self.compare_range(a, b)
         self.events.append(row)
 

@@ -1,0 +1,75 @@
+; Q20 span coverage and the separable Q32.32 Lanczos resample.
+(export i32 crop_spans ((i32 w) (i32 h) (i32 samples) (usize n) (in_i64 rows)
+                        (in_i64 spans) (out_i32 out))
+  (for i 0 n
+    (var i64 y (at rows i))
+    (var i64 left (at spans (* 2 i)))
+    (var i64 right (at spans (+ (* 2 i) 1)))
+    (when (or (lt y 0) (ge y h) (lt left 0) (lt right left) (gt right (shl (cast i64 w) 20)))
+      (return 1))
+    (for x (shr left 20) (shr (+ right 1048575) 20)
+      (var i64 weight 0)
+      (when (lispect_call_covered left right x (addr weight)) (return 1))
+      (var i64 pixel (+ (* y w) x))
+      (var i64 value (+ (at out pixel) weight))
+      (when (gt value (* (cast i64 samples) 1048576)) (return 1))
+      (set (at out pixel) (cast i32 value))))
+  (return 0))
+
+(fn i32 filter_taps ((in_i64 values) (index weights) (out_i64 out))
+  (return (lispect_call_filter_eight
+    (at values 0) (at values 1) (at values 2) (at values 3)
+    (at values 4) (at values 5) (at values 6) (at values 7)
+    (at weights 0) (at weights 1) (at weights 2) (at weights 3)
+    (at weights 4) (at weights 5) (at weights 6) (at weights 7) out)))
+
+(export i32 crop_resample ((i32 sw) (i32 sh) (i32 channels) (i32 w) (i32 h)
+                           (index src) (in_i64 transform) (index lut) (out_i32 out))
+  (for j 0 h
+    (for i 0 w
+      (var i64 u 0)
+      (var i64 v 0)
+      (when (or (lispect_call_sample_axis i j (at transform 0) (at transform 1)
+                                         (at transform 2) (addr u))
+                (lispect_call_sample_axis i j (at transform 3) (at transform 4)
+                                         (at transform 5) (addr v)))
+        (return 1))
+      (var index wx (+ lut (* 8 (logand u 4095))))
+      (var index wy (+ lut (* 8 (logand v 4095))))
+      (array i64 x 8)
+      (array i64 y 8)
+      (for k 0 8
+        (when (or (lispect_call_tap_index u k sw (addr (at x k)))
+                  (lispect_call_tap_index v k sh (addr (at y k))))
+          (return 1))
+        (set (at y k) (* (at y k) sw)))
+      (for c 0 channels
+        (array i64 column 8)
+        (for row 0 8
+          (array i64 pixels 8)
+          (for k 0 8
+            (set (at pixels k) (at src (+ (* (+ (at y row) (at x k)) channels) c))))
+          (when (filter_taps pixels wx (+ column row)) (return 1)))
+        (var i64 value 0)
+        (var i64 bounded 0)
+        (var i64 x0 (* (at x 3) channels))
+        (var i64 x1 (* (at x 4) channels))
+        (var i64 y0 (+ (* (at y 3) channels) c))
+        (var i64 y1 (+ (* (at y 4) channels) c))
+        (when (or (filter_taps column wy (addr value))
+                  (lispect_call_limited value (at src (+ y0 x0)) (at src (+ y0 x1))
+                                              (at src (+ y1 x0)) (at src (+ y1 x1))
+                                              (addr bounded)))
+          (return 1))
+        (set (at out (+ (* (+ (* j w) i) channels) c)) (cast i32 bounded)))))
+  (return 0))
+
+(export i32 crop_over ((usize n) (index fg) (index alpha) (index bg) (out_i32 out))
+  (for i 0 n
+    (for c 0 3
+      (var i64 value 0)
+      (var usize offset (+ (* 3 i) c))
+      (when (lispect_call_composite (at fg offset) (at alpha i) (at bg offset) (addr value))
+        (return 1))
+      (set (at out offset) (cast i32 value))))
+  (return 0))

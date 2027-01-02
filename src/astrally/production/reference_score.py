@@ -8,6 +8,7 @@ from functools import lru_cache
 import numpy as np
 from PIL import Image
 
+from astrally.core.rules import decide
 from astrally.scripts.cel_law import verify_program
 
 from . import _reference_regions as regions
@@ -244,13 +245,12 @@ def grade(report, threshold, *, exact=False, layer_order=()):
     checks = [report["registration"], *report.get("layers", [])]
     report["layer_order"] = list(layer_order)
     report["exact_required"] = exact or bool(layer_order)
-    report["exact"] = all(r["exact"] for r in checks)
-    report["score_ppm"] = min(
-        report["minimum"], *(min(r["line_ppm"], r["same_ppm"]) for r in checks)
-    )
-    report["passed"] = report["score_ppm"] >= threshold and (
-        not report["exact_required"] or report["exact"]
-    )
+    result = (report["minimum"] << 1) | 1
+    for row in checks:
+        result = decide("layer_score", result, row["line_ppm"], row["same_ppm"], row["exact"])
+    report["exact"] = bool(result & 1)
+    report["score_ppm"] = result >> 1
+    report["passed"] = bool(decide("accept_score", result, threshold, report["exact_required"]))
     report["lispect"] = prove(report, threshold)
     return report
 
